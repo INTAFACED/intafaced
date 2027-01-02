@@ -19,7 +19,7 @@ const FAILED: Readonly<Record<NonNullable<Reading['failure']>, { readonly why: C
     why: 'nothing to copy',
     words: 'What this address holds is in vaults, staking, predictions or coins we don’t have yet.',
   },
-  no_answer: { why: 'no answer', words: 'Hyperliquid didn’t answer. Nothing has changed here. Try again.' },
+  no_answer: { why: 'no answer', words: 'Hyperliquid not responding. Nothing has changed here. Try again.' },
   unreadable: { why: 'unreadable', words: 'Something in this account can’t be read yet. Nothing has changed here.' },
   too_many_waiting: { why: 'too many people', words: 'Very many people are reading an account right now. Try again in a minute.' },
   too_often: { why: 'too often', words: 'You had many accounts read just now. Wait a minute, or make an account here.' },

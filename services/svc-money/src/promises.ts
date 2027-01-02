@@ -68,7 +68,11 @@ interface Look extends Seen {
   /** The last block that nothing can take back. This one lies on its branch. */
   readonly after: bigint;
 }
-async function look(app: App, wallet: Address, numbers: readonly { readonly room: Room; readonly nonce: Hex }[]): Promise<Look> {
+async function look(
+  app: App,
+  wallet: Address,
+  numbers: readonly { readonly room: Room; readonly nonce: Hex; readonly by?: Address | null }[],
+): Promise<Look> {
   try {
     const known = await proven(app.sql);
     if (known === null) throw new Error('nobody has seen the network yet');
@@ -76,7 +80,9 @@ async function look(app: App, wallet: Address, numbers: readonly { readonly room
       if (!(await app.network.under(known.final, block)))
         throw new Error('a node shows a block that isn’t on the branch of the last final one');
       const open = await openOf(app.sql, wallet, known.final.number);
-      const looked = new Map([...open, ...numbers].map(({ room, nonce }) => [nameOf({ room, wallet, nonce }), { room, wallet, nonce }]));
+      const looked = new Map(
+        [...open, ...numbers].map(({ room, nonce, by }) => [nameOf({ room, wallet, nonce, by }), { room, wallet, nonce, by }]),
+      );
       const [has, gone] = await Promise.all([app.network.has(wallet, block), app.network.taken([...looked.values()], block)]);
       await sawTime(app.sql, known, block.time);
       const now = known.newestTime > block.time ? known.newestTime : block.time;
@@ -139,28 +145,32 @@ export async function take(app: App, room: Room, { userId, wallet: given, takes 
   await everybodyHasCarried(app);
   if (room === 'save' && takes.some((one) => !network.savings.some((at) => at === one.to))) throw no('money.not_there');
   const wallet = lowerHex(given);
+  // Only the cards of `people-pay` are ever in somebody else's hands.
+  if (takes.some(({ by }) => by !== undefined && (room !== 'people-pay' || by === wallet)))
+    throw new Refusal('money.input_invalid', 'Whoever signs for another wallet holds a card of it.');
   const keys = takes.map((one) => one.key);
-  const nonces = takes.map((one) => lowerHex(one.nonce));
+  const numbers = takes.map(({ nonce, by }) => ({ room, nonce: lowerHex(nonce), by: by === undefined ? null : lowerHex(by) }));
+  const nonces = numbers.map(({ nonce }) => nonce);
   const underKeys = (db: Db) => db<PromiseRow[]>`SELECT * FROM promises WHERE room = ${room} AND key IN ${db(keys)}`;
   const kept = (rows: readonly PromiseRow[]) => rows.map((row) => keptOf(row, network.chainId));
 
   for (let left = LOOKS; ; left--) {
-    const seen = await look(
-      app,
-      wallet,
-      nonces.map((nonce) => ({ room, nonce })),
-    );
+    const seen = await look(app, wallet, numbers);
     const { frozen, asked } = await frozenNow(app, userId);
     const said = await sql.begin(async (tx) => {
       await onePerson(tx, userId);
       await oneAtATime(tx, wallet);
       const [ward, whose, latest, refused] = await Promise.all([
-        allowed(tx, app, { userId, wallet, nonces }),
+        allowed(tx, app, {
+          userId,
+          wallet,
+          takes: numbers.map(({ nonce, by }, i) => ({ nonce, by, units: toUnits(takes[i]?.amount ?? '0') })),
+        }),
         owned(tx, wallet),
         proven(tx),
         tx<Refused[]>`SELECT key, code FROM refused WHERE room = ${room} AND key IN ${tx(keys)}`,
       ]);
-      const [open, known, numbers, announced] = await Promise.all([
+      const [open, known, same, announced] = await Promise.all([
         openOf(tx, wallet, seen.after),
         underKeys(tx),
         tx<PromiseRow[]>`SELECT * FROM promises WHERE wallet = ${wallet} AND nonce IN ${tx(nonces)}`,
@@ -189,7 +199,7 @@ export async function take(app: App, room: Room, { userId, wallet: given, takes 
         takes,
         open: waiting(app, open, seen),
         known: kept(known),
-        numbers: kept(numbers),
+        numbers: kept(same),
         refunded,
         announced,
         seen: latest !== null && latest.newestTime > seen.now ? { ...seen, now: latest.newestTime } : seen,
@@ -217,7 +227,11 @@ export async function take(app: App, room: Room, { userId, wallet: given, takes 
       if (performance.now() - asked > ANSWER_LASTS_MS) return null;
       if (frozen) throw unseen('everything of theirs is frozen, and what was agreed to before waits until they thaw it');
       // The token has taken the number of something that was never promised here. It will take it for nothing else.
-      if (said.fresh.some((terms) => seen.gone.has(nameOf({ room, wallet, nonce: lowerHex(terms.nonce) }))))
+      if (
+        said.fresh.some(({ nonce, by }) =>
+          seen.gone.has(nameOf({ room, wallet, nonce: lowerHex(nonce), by: by === undefined ? null : lowerHex(by) })),
+        )
+      )
         return refuse('money.number_used');
       if (said.fresh.length > 0) await itIsTheirs(tx, { userId, wallet });
       for (const terms of said.lower) await alsoFor(tx, { room, terms });

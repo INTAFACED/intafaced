@@ -11,6 +11,7 @@ import type { z } from 'zod';
 import type { App } from './app.js';
 import type { Db } from './db.js';
 import { hashOf } from './ids.js';
+import { unseen } from './promises.js';
 import { collectedHere } from './rows.js';
 
 /** Whoever is signed in, with what the front door said about them. It lasts a minute, and only for asking who people are. */
@@ -73,9 +74,11 @@ export class Directory {
     return { handle: me.handle, wallet: status.wallet === null ? null : lowerHex(status.wallet.address) };
   }
   /** The wallets of their own that they connected for trading, and whose connection stands now. */
-  async connected(who: Who): Promise<readonly Address[]> {
+  async connected(who: Who): Promise<readonly { readonly wallet: Address; readonly since: Date }[]> {
     const { connections } = await this.ask(this.at.protocolUrl, PROTOCOL_VENUE_WALLET_STATUS, { who });
-    return connections.filter((one) => one.status === 'live').map((one) => lowerHex(one.address));
+    return connections
+      .filter((one) => one.status === 'live')
+      .map((one) => ({ wallet: lowerHex(one.address), since: new Date(one.connectedAt) }));
   }
   resolve(who: Who, handle: string) {
     return this.ask(this.at.identityUrl, IDENTITY_USERS_RESOLVE_HANDLE, { who, input: { handle } });
@@ -291,11 +294,28 @@ export async function somebody(app: App, who: Who, typed: string) {
 }
 export const notYours = () =>
   new Refusal('personal_pay.not_your_wallet', 'This wallet isn’t connected to your account here. Nothing was sent.');
-/** `from`: a wallet they brought. They have to have shown that it is theirs, and it still takes its own signature to pay. Left out: the one we made. */
-export async function payerOf(app: App, who: Who, from: string | undefined): Promise<Row & { wallet: Address }> {
-  if (from === undefined) return walletOf(app, who);
+/** Said only to somebody who has shown that the wallet is theirs, or whose wallet we made. */
+export const otherAccount = () =>
+  new Refusal('personal_pay.other_account', 'Another account here pays from this wallet, so it can’t pay from this one. Nothing was sent.');
+const isContract = () =>
+  new Refusal(
+    'personal_pay.wallet_is_contract',
+    'This wallet is a smart account, and payments here need a wallet with a key of its own. Nothing was sent.',
+  );
+/** Where it is paid from. `brought`: not the wallet that the app made for them, and then `since` names the connection. */
+export interface From {
+  readonly wallet: Address;
+  readonly brought: boolean;
+  readonly since: Date | null;
+}
+/**
+ * `from`: a wallet they brought. They have to have shown that it is theirs, and it still takes its own signature to pay. What a contract signs we can't tell
+ * (`signedBy`), so none pays, and they hear it before they sign. Left out: the one we made.
+ */
+export async function payerOf(app: App, who: Who, from: string | undefined): Promise<Row & From> {
+  if (from === undefined) return { ...(await walletOf(app, who)), brought: false, since: null };
   const [me, wallet] = [await app.people.me(who), lowerHex(from)];
-  if (wallet === me.wallet) return { ...me, wallet };
+  if (wallet === me.wallet) return { ...me, wallet, brought: false, since: null };
   const theirs = await app.directory.connected(who).catch((err: unknown) => {
     app.log.warn({ err }, 'which wallets somebody connected could not be asked');
     throw new Refusal(
@@ -303,8 +323,14 @@ export async function payerOf(app: App, who: Who, from: string | undefined): Pro
       'We can’t look up your wallets right now. Nothing was sent. Try again in a moment.',
     );
   });
-  if (!theirs.includes(wallet)) throw notYours();
-  return { ...me, wallet };
+  const its = theirs.find((one) => one.wallet === wallet);
+  if (!its) throw notYours();
+  const contract = await app.network.isThere(wallet).catch((err: unknown) => {
+    app.log.warn({ err }, 'whether a wallet is a contract could not be asked');
+    throw unseen();
+  });
+  if (contract) throw isContract();
+  return { ...me, wallet, brought: true, since: its.since };
 }
 export async function walletOf(app: App, who: Who): Promise<Row & { wallet: Address }> {
   const me = await app.people.me(who);

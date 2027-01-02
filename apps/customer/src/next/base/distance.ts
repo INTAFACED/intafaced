@@ -24,6 +24,20 @@ export const waitingSize = (o: Pick<Order, 'size' | 'filled'>): Dec =>
 /** An entry that the exchange holds until the price breaks through. */
 export const stopEntry = (o: Pick<Order, 'kind' | 'role' | 'closesOnly'>): boolean =>
   o.role === 'entry' && o.kind === 'stop' && !o.closesOnly;
+/**
+ * What a list calls an order, in the words of every other screen and never in the code's own. A stop that may open something is never called a stop loss,
+ * also where nobody read its role: it protects nothing.
+ */
+export const orderType = (o: Pick<Order, 'kind' | 'role' | 'closesOnly'>): string =>
+  stopEntry(o) || (o.kind === 'stop' && !o.role && !o.closesOnly)
+    ? 'Stop entry'
+    : o.kind === 'stop'
+      ? 'Stop loss'
+      : o.kind === 'target'
+        ? 'Take profit'
+        : o.kind === 'limit'
+          ? 'Limit'
+          : 'Market';
 /** What the exchange does with a stop entry, the same words wherever one is set up. */
 export const goesItself = (up: boolean): string =>
   `${up ? 'Buys once the mark price rises' : 'Sells once the mark price falls'} to the trigger. The exchange holds the order, also with the app closed.`;

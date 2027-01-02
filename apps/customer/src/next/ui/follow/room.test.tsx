@@ -440,7 +440,7 @@ describe.each([
         const said = [
           at.querySelector('.fo-starts p')!.textContent!,
           day.getAttribute('aria-label')!,
-          [...at.querySelectorAll('h2, h3, summary, button')].map((one) => one.textContent!).find((one) => one.includes('slower'))!,
+          [...at.querySelectorAll('h2, h3, summary, button')].map((one) => one.textContent!).find((one) => /By delay/.test(one))!,
         ];
         act(() => root?.unmount());
         document.body.replaceChildren();

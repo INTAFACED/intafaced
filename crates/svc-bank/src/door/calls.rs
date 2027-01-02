@@ -43,7 +43,7 @@ impl Slice {
 }
 
 /// Every call, sorted by path.
-pub static CALLS: [Call; 155] = [
+pub static CALLS: [Call; 159] = [
     Call {
         path: "addMoney.methods",
         kind: Kind::Query,
@@ -407,6 +407,57 @@ pub static CALLS: [Call; 155] = [
         }),
         slice: Slice::Automations,
         has_input: true,
+    },
+    Call {
+        path: "bankPay.tillAsk",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "bank:write",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+        }),
+        slice: Slice::Automations,
+        has_input: true,
+    },
+    Call {
+        path: "bankPay.tillAskNo",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "bank:write",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+        }),
+        slice: Slice::Automations,
+        has_input: true,
+    },
+    Call {
+        path: "bankPay.tillAsks",
+        kind: Kind::Query,
+        access: Access::Scope(Scoped {
+            scope: "bank:read",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+        }),
+        slice: Slice::Automations,
+        has_input: false,
     },
     Call {
         path: "bankPay.tillBook",
@@ -1374,6 +1425,18 @@ pub static CALLS: [Call; 155] = [
         kind: Kind::Mutation,
         access: Access::Scope(Scoped {
             scope: "admin:treasury",
+            tier: None,
+            person: false,
+            region: None,
+        }),
+        slice: Slice::OpsDesk,
+        has_input: true,
+    },
+    Call {
+        path: "ops.settleShopAlarm",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "admin:write",
             tier: None,
             person: false,
             region: None,

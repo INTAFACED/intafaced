@@ -10,9 +10,9 @@ import { usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Plug } from '../../plug.ts';
 import type { Place, StuckPart, Way as Road, Where } from '../../plug/money.ts';
 import { inCents, madeInCents } from '../../base/total.ts';
-import { SPENDING_STAYS, isFeeCoin, placesOf } from '../columns/can.ts';
+import { SPENDING_STAYS, feeCoinWords, isFeeCoin, placesOf } from '../columns/can.ts';
 import { BecauseOf } from '../columns/because.tsx';
-import { EARNS_HERE, NOT_SAID, heldAt, isWayIn, useByName, useLeaves } from '../columns/leaves.ts';
+import { EARNS_HERE, heldAt, isWayIn, notSaid, useByName, useLeaves } from '../columns/leaves.ts';
 import {
   Face,
   HouseIs,
@@ -147,10 +147,12 @@ export function Picture({
       <div className="f-left">
         <Trading p={of('trading')} plan={plan} lit={lit('trading')} />
         {few ? (
-          <Pane className="offers" label="Coins you can own">
-            <Title>Coins you can own</Title>
-            <Offers has={own.split(',')} />
-          </Pane>
+          <div className="f-rest">
+            <Pane className="offers" label="Coins you can own">
+              <Title>Coins you can own</Title>
+              <Offers has={own.split(',')} />
+            </Pane>
+          </div>
         ) : null}
       </div>
       <div className={`f-right${ways.some((w) => w.from === 'spending' && w.to === 'somebody') ? ' pays' : ''}`}>
@@ -315,8 +317,8 @@ const Coin = memo(function Coin({ asset, where, size }: { asset: string; where: 
 });
 
 const HELD: Partial<Record<Place['stuck'][number]['why'], string>> = {
-  positions: 'Behind trades',
-  orders: 'Behind orders',
+  positions: 'Margin in use',
+  orders: 'Held by orders',
   loan: 'Borrowed',
   lent: 'Lent out',
 };
@@ -356,7 +358,7 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
         may && p?.read !== 'unknown' && (p?.stuck.length || because) ? (
           <button type="button" className="v-may" onClick={() => open('', { k: 'shift', from: 'trading', to: 'wallet' })}>
             <small>{may.label}</small>
-            <b>{may.amount === null ? NOT_SAID : cash(may.amount)}</b>
+            <b>{may.amount === null ? notSaid(p) : cash(may.amount)}</b>
           </button>
         ) : null
       }
@@ -385,7 +387,7 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
             {held.map((s) => (
               <Held
                 key={s.why + s.words}
-                name={HELD[s.why] ?? s.words.replace(/^Held back by the exchange$/, 'Kept back')}
+                name={HELD[s.why] ?? s.words.replace(/^Held back (by the exchange|for positions and orders)$/, 'Kept back')}
                 words={s.words}
                 amount={s.amount}
                 parts={s.parts}
@@ -416,7 +418,7 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
                 onClick={() => open('', Number(p.value) ? { k: 'shift', from: 'trading', to: 'wallet' } : { k: 'add' })}
               >
                 <Sign of={Number(p.value) ? 'out' : 'in'} />
-                {Number(p.value) ? 'Move it to your wallet' : 'Add money'}
+                {Number(p.value) ? 'Withdraw' : 'Add money'}
               </button>
             </nav>
           </div>
@@ -487,6 +489,7 @@ function Wallet({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: strin
     byName = useByName(p),
     on = useCountedOn();
   useKnown(plug.money?.ways);
+  useKnown(plug.money?.feeCoinFrom);
   return (
     <Vessel
       where="wallet"
@@ -503,7 +506,7 @@ function Wallet({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: strin
           .filter((x) => isFeeCoin(plug, x.asset))
           .map((x) => (
             <p key={x.asset} className="v-group">
-              <span className="name">{`${x.asset} pays your wallet’s network fees`}</span>
+              <span className="name">{feeCoinWords(plug, x.asset, `${x.asset} pays your wallet’s network fees`)}</span>
             </p>
           ))}
         {byName ? (
@@ -566,7 +569,7 @@ function Spending({ p, plan, lit, pour }: { p: Place | undefined; plan: Plan; li
         moves && may && p?.stuck.length ? (
           <span className="v-may">
             <small>{may.label}</small>
-            <b>{may.amount === null ? NOT_SAID : cash(may.amount)}</b>
+            <b>{may.amount === null ? notSaid(p) : cash(may.amount)}</b>
           </span>
         ) : null
       }

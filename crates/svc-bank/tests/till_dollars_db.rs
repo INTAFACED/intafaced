@@ -21,6 +21,10 @@ struct Sale {
     amount: String,
     state: &'static str,
     backs: Vec<(String, &'static str, bool)>,
+    /// When they were seen.
+    back_at: &'static str,
+    back_open: &'static str,
+    refused_until: Option<&'static str>,
 }
 type Sales = Arc<Mutex<BTreeMap<String, Sale>>>;
 fn said(id: &str, sale: &Sale) -> Json {
@@ -30,7 +34,7 @@ fn said(id: &str, sale: &Sale) -> Json {
         Json::obj([
             ("id", Json::str(id)),
             ("amount", Json::str(*amount)),
-            ("at", Json::str(AT)),
+            ("at", Json::str(sale.back_at)),
             ("final", Json::Bool(*done)),
         ])
     };
@@ -42,6 +46,11 @@ fn said(id: &str, sale: &Sale) -> Json {
         ("payment", only(&format!("pay-{id}"))),
         ("at", only(AT)),
         ("backs", Json::Array(sale.backs.iter().map(back).collect())),
+        ("backOpen", Json::str(sale.back_open)),
+        (
+            "refusedUntil",
+            sale.refused_until.map_or(Json::Null, Json::str),
+        ),
     ])
 }
 /// Every call of it can be made again. The first answer to a sale gets lost.
@@ -67,6 +76,9 @@ fn counter() -> (String, Sales) {
                         amount: text(&asked, "amount"),
                         state: "open",
                         backs: vec![],
+                        back_at: AT,
+                        back_open: "0",
+                        refused_until: None,
                     });
                     said(&id, sale)
                 }
@@ -87,7 +99,8 @@ fn counter() -> (String, Sales) {
                     let sales = all
                         .iter()
                         .filter(|(id, sale)| {
-                            sale.owner == owner && (has(id) || !sale.backs.is_empty())
+                            sale.owner == owner
+                                && (has(id) || !sale.backs.is_empty() || sale.back_open != "0")
                         })
                         .map(|(id, sale)| said(id, sale));
                     Json::obj([("sales", Json::Array(sales.collect()))])
@@ -176,8 +189,19 @@ fn a_day_in_dollars_has_its_own_cashiers_and_closes_to_the_cent() {
     assert_eq!(sales.lock().unwrap()[&coffee].amount, "4.50");
     assert_eq!(sales.lock().unwrap()[&coffee].owner, HOLDER);
 
-    // On its way it isn't paid. Then it is, whoever looks.
     let seen = |user: &str| list(&ask(&k, user, "tillSales", &[]).ok(), "sales");
+    // A refused payment keeps the code for a while, and whoever stands at the till reads until when.
+    for (until, says) in [(Some(AT), Json::str("1798804800000")), (None, Json::Null)] {
+        sales
+            .lock()
+            .unwrap()
+            .get_mut(&coffee)
+            .unwrap()
+            .refused_until = until;
+        assert_eq!(seen(OTHER)[0].get("refusedUntilMs"), Some(&says));
+    }
+
+    // On its way it isn't paid. Then it is, whoever looks.
     set(&sales, &coffee, "received");
     assert_eq!(text(&seen(OTHER)[0], "onWay"), "received");
     assert_eq!(seen(OTHER)[0].get("arrivedMs"), Some(&Json::Null));
@@ -232,6 +256,9 @@ fn a_day_in_dollars_has_its_own_cashiers_and_closes_to_the_cent() {
             amount: "9.005".into(),
             state: "paid",
             backs: vec![(uuid(), "1.255", true)],
+            back_at: AT,
+            back_open: "3",
+            refused_until: None,
         },
     );
     // Of this till's own sale it is named, and never rounded into the day.
@@ -272,8 +299,37 @@ fn a_day_in_dollars_has_its_own_cashiers_and_closes_to_the_cent() {
     for _ in 0..2 {
         ask(&k, HOLDER, "tillClose", &close).ok();
     }
+    // What is going back isn't in the day yet, so the day waits for it: first only signed, then in a block, then for good. It is a sale of the day before.
+    let last = uuid();
+    for (signed, seen, going) in [
+        ("3.25", None, "325"),
+        ("0", Some(false), "325"),
+        ("0", Some(true), "0"),
+    ] {
+        {
+            let mut all = sales.lock().unwrap();
+            let one = all.get_mut(&quick).unwrap();
+            one.back_open = signed;
+            one.backs = seen
+                .map(|done| (last.clone(), "3.25", done))
+                .into_iter()
+                .collect();
+        }
+        let days = ask(&k, HOLDER, "tillDays", &[]).ok();
+        assert_eq!(text(&days, "going"), going);
+        assert!(list(&days, "gaps").is_empty());
+        if going != "0" {
+            assert_eq!(
+                ask(&k, HOLDER, "tillClose", &[("id", &*uuid())]).code(),
+                "bank.till_refund_open"
+            );
+        }
+    }
+    ask(&k, HOLDER, "tillClose", &[("id", &*uuid())]).ok();
     let closed = list(&ask(&k, HOLDER, "tillDays", &[]).ok(), "days");
-    assert_eq!(closed.len(), 1);
+    assert_eq!(closed.len(), 2);
+    assert_eq!(text(&closed[0], "net"), "-325");
+    let closed = &closed[1..];
     assert_eq!(text(&closed[0], "net"), "1325");
     assert_eq!(text(closed[0].get("cash").unwrap(), "off"), "0");
     let Json::Array(lines) = ask(&k, HOLDER, "tillBook", &[("day", "1")]).ok() else {
@@ -281,6 +337,101 @@ fn a_day_in_dollars_has_its_own_cashiers_and_closes_to_the_cent() {
     };
     // Two with a code, one in cash and one back.
     assert_eq!(lines.len(), 4);
+}
+
+// Catches: a cashier who can't ask while the guest still stands there, and a "no" on the owner's Home to dollars that they signed already.
+#[test]
+fn a_cashier_asks_before_the_sale_is_final_and_a_signed_refund_answers_it() {
+    let Some((k, sales, _bank)) = kit() else {
+        return;
+    };
+    ask(&k, HOLDER, "tillShop", &[("name", "Corner")]).ok();
+    let made = uuid();
+    let hire = [("id", &*made), ("name", "Made"), ("pin", "482913")];
+    ask(&k, HOLDER, "tillHire", &hire).ok();
+    let enter = [("staff", &*made), ("pin", "482913")];
+    ask(&k, OTHER, "tillEnter", &enter).ok();
+    let sale = uuid();
+    sell(&k, OTHER, &sale, "4500");
+    sell(&k, OTHER, &sale, "4500").ok();
+
+    let first = uuid();
+    let wants = |id: &str, minor: &str| {
+        let input = [("id", id), ("sale", sale.as_str()), ("minor", minor)];
+        ask(&k, OTHER, "tillAsk", &input)
+    };
+    let home = || {
+        let said = call_as(
+            &k,
+            principal_in(HOLDER, CUSTOMER, ONE),
+            "bankPay.tillAsks",
+            &Json::Null,
+        );
+        list(&said.ok(), "asks")
+    };
+    let reads = |user: &str| list(&ask(&k, user, "tillSales", &[]).ok(), "asks");
+    let signs = |cents: &'static str| {
+        sales.lock().unwrap().get_mut(&sale).unwrap().back_open = cents;
+    };
+    // Nobody has paid, or somebody is only about to.
+    for state in ["open", "busy"] {
+        set(&sales, &sale, state);
+        assert_eq!(wants(&first, "4050").code(), "bank.shop_refund_refused");
+    }
+    set(&sales, &sale, "received");
+    assert_eq!(wants(&first, "4501").code(), "bank.shop_refund_refused");
+    for _ in 0..2 {
+        wants(&first, "4050").ok();
+    }
+    assert_eq!(home().len(), 1);
+    assert_eq!(text(&home()[0], "till"), "usd");
+
+    // The owner signs, and it waits for the sale to be final. Nobody asks them any more, and the cashier reads that it is agreed.
+    signs("40.50");
+    assert!(home().is_empty());
+    assert!(reads(HOLDER).is_empty());
+    assert_eq!(reads(OTHER)[0].get("agreed"), Some(&Json::Bool(true)));
+    assert_eq!(wants(&uuid(), "100").code(), "bank.shop_refund_refused");
+    // They cancel it, so the question stands again.
+    signs("0");
+    assert_eq!(home().len(), 1);
+    assert_eq!(reads(OTHER)[0].get("agreed"), Some(&Json::Bool(false)));
+
+    // It left once the sale was final.
+    {
+        let mut all = sales.lock().unwrap();
+        let one = all.get_mut(&sale).unwrap();
+        one.state = "paid";
+        one.backs = vec![(uuid(), "40.50", false)];
+        one.back_at = "2099-01-01T12:00:00.000Z";
+    }
+    assert!(reads(HOLDER).is_empty());
+    assert!(reads(OTHER).is_empty());
+    assert!(home().is_empty());
+}
+
+// Catches: a question on Home about a sale that the network took back, which nobody could answer.
+#[test]
+fn an_ask_goes_with_a_payment_that_the_network_took_back() {
+    let Some((k, sales, _bank)) = kit() else {
+        return;
+    };
+    ask(&k, HOLDER, "tillShop", &[("name", "Corner")]).ok();
+    let made = uuid();
+    let hire = [("id", &*made), ("name", "Made"), ("pin", "482913")];
+    ask(&k, HOLDER, "tillHire", &hire).ok();
+    let enter = [("staff", &*made), ("pin", "482913")];
+    ask(&k, OTHER, "tillEnter", &enter).ok();
+    let (sale, id) = (uuid(), uuid());
+    sell(&k, OTHER, &sale, "4500");
+    sell(&k, OTHER, &sale, "4500").ok();
+    set(&sales, &sale, "received");
+    let input = [("id", &*id), ("sale", &*sale), ("minor", "4050")];
+    ask(&k, OTHER, "tillAsk", &input).ok();
+    let asks = || list(&ask(&k, HOLDER, "tillSales", &[]).ok(), "asks").len();
+    assert_eq!(asks(), 1);
+    set(&sales, &sale, "open");
+    assert_eq!(asks(), 0);
 }
 
 #[test]

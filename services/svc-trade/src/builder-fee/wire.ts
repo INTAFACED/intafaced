@@ -8,6 +8,7 @@ import { parseBuilderFee, type UserVenueDoor } from '../venue/user-venue-door.js
 import { UnsupportedVenueCapabilities, isNotOfferedError } from '../venue/venue-capabilities.js';
 import type { BuilderFeeShare, UserVenue, UserVenueAccount } from '@intafaced/venue-contracts';
 import { missedLeaderParts } from '../partner-desk/desk-orders.js';
+import type { ForgottenOrder } from '../partner-desk/forgotten-orders.js';
 import { collectBuilderFees, type BuilderFeeClaimReader } from './builder-fee-collect.js';
 import { bringClaimsOver, claimOwnFees, type OwnFundsClaimRun, type OwnFundsMoveRun } from './own-funds-claim.js';
 import { SqlOwnFundsSweepStore } from './own-funds-sweep-store.js';
@@ -16,8 +17,8 @@ import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { postBuilderFees, type BuilderFeePosterDeps } from './builder-fee-poster.js';
-import { bookFoundFees } from './builder-fee-found.js';
-import { builderFeeRecon, type BuilderFeeReconDeps } from './builder-fee-recon.js';
+import { bookFoundFees, forgottenOrders } from './builder-fee-found.js';
+import { builderFeeRecon, type BuilderFeeReconDeps, type BuilderFeeReconLine } from './builder-fee-recon.js';
 import { SqlBuilderFeeStore } from './builder-fee-store.js';
 import { checkBuilderModes, parseAlertContact, type BuilderModeDeps } from './builder-mode.js';
 import { SqlBuilderModeAlertStore } from './builder-mode-store.js';
@@ -31,9 +32,11 @@ export function wireBuilderFees(deps: {
   userVenueDoors: readonly UserVenueDoor[];
   /** Who got parts of the fee on an account's orders at that moment. Absent: nobody does. */
   leadersSharesAt?: ((owner: string, at: Date) => Promise<readonly BuilderFeeShare[]>) | undefined;
+  /** Tells the leaders' desk of orders that a lost database took from both of us. */
+  tellForgotten?: ((venue: UserVenue, forgotten: readonly ForgottenOrder[]) => Promise<number>) | undefined;
   log: Pick<FastifyBaseLogger, 'error' | 'warn'> & Partial<Pick<FastifyBaseLogger, 'info'>>;
 }) {
-  const { sql, ledger, userVenue, userVenueDoors, leadersSharesAt, log } = deps;
+  const { sql, ledger, userVenue, userVenueDoors, leadersSharesAt, tellForgotten, log } = deps;
   const cameBackAt = env.TRADE_CAME_BACK_AT ?? null;
   const unsupportedCapabilities = new UnsupportedVenueCapabilities();
   const builderFeeStore = new SqlBuilderFeeStore(sql);
@@ -84,8 +87,9 @@ export function wireBuilderFees(deps: {
           routedOrders: (venueId, ids) => venueActions.builderFeeOrders(venueId, ids),
           ourOrders: (venueId, account, ids) => venueActions.builderFeeSharesOf(venueId, account, ids),
           ...(leadersSharesAt && cameBackAt
-            ? { forgottenShares: async ({ owner }, filledAt) => (filledAt < cameBackAt ? leadersSharesAt(owner, filledAt) : []) }
+            ? { forgottenShares: async ({ owner }, orderedAt) => (orderedAt < cameBackAt ? leadersSharesAt(owner, orderedAt) : []) }
             : {}),
+          cameBackAt,
           builder: parseBuilderFee(env.TRADE_USER_VENUE_BUILDER_ADDRESS, env.TRADE_USER_VENUE_BUILDER_FEE_BPS)?.address ?? null,
           now: () => new Date(),
         },
@@ -361,7 +365,10 @@ export function wireBuilderFees(deps: {
             log.warn({ job: 'venue.builder_fee_recon', code: v.code }, 'builder-fee recon: the venue could not be read');
           } else if (v.verdict === 'break') {
             if (env.TRADE_BUILDER_FEE_POSTER === 'on') {
-              const found = await bookFoundFees({ ledger, store: builderFeeStore, now: () => new Date(), cameBackAt }, v);
+              const tellLeadersDesk = async (lines: readonly BuilderFeeReconLine[]) => {
+                await tellForgotten?.(await userVenue.venue(), forgottenOrders(v.venueId, lines));
+              };
+              const found = await bookFoundFees({ ledger, store: builderFeeStore, now: () => new Date(), cameBackAt, tellLeadersDesk }, v);
               if (found.late + found.forgotten > 0)
                 log.warn(
                   { job: 'venue.builder_fee_recon', venueId: v.venueId, ...found },

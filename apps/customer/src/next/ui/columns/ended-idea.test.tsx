@@ -101,12 +101,13 @@ const PRODUCTS = [
 it.each(PRODUCTS)('names an idea that ended by itself and brings its money back in one press, on %s', async (_, card) => {
   const one = theirs(is([run()]));
   await show(one.plug, card);
-  for (const words of ['An idea ended by itself', '“Buy the dip” on BTC', WHY, '$998.12 waits in its account.'])
+  for (const words of ['An idea stopped trading', '“Buy the dip” on BTC', WHY, '$998.12 is still in its account.'])
     expect(box.textContent).toContain(words);
-  await press('Bring its $998.12 back');
+  await press('Withdraw its $998.12');
   expect(pressed).toEqual(['r1']);
   // The list is still of a moment before, and no second press may stand there.
-  expect(box.textContent).toContain('$998.12 is back with the rest of your money.');
+  // The button promised no cent that might not be there. What came is a fact, and is written as Home writes it.
+  expect(box.textContent).toContain('$998.13 is back in your trading account.');
   expect(buttons()).toEqual(['OK']);
   await one.now(is([run({ worth: '0' })]));
   await press('OK');
@@ -118,31 +119,31 @@ it.each(PRODUCTS)('names an idea that ended by itself and brings its money back 
 it('stays after a wallet that said no, says why, and goes for good once it is put away', async () => {
   const one = theirs(is([run()]), { ok: false, words: 'Your wallet didn’t sign, so its money stays where it is.' });
   await show(one.plug, PRODUCTS[0][1]);
-  await press('Bring its $998.12 back');
+  await press('Withdraw its $998.12');
   expect(box.querySelector('[role="alert"]')?.textContent).toContain('didn’t sign');
-  expect(buttons()).toContain('Bring its $998.12 back');
-  await press('Put away');
+  expect(buttons()).toContain('Withdraw its $998.12');
+  await press('Dismiss');
   expect(box.textContent).toBe('');
   // A trade that only their wallet can close is news, also after that.
   const holds = [{ side: 'long', size: '0.01', coin: 'BTC', stop: null }] as const;
   await one.now(is([run({ needsThem: true, holds })]));
-  await press('Close its trade and bring its money back');
+  await press('Close its position and withdraw its balance');
   expect(pressed.at(-1)).toBe('r1 and close');
 });
 it('offers no money before it can come, and says what can’t be read as unread', async () => {
   const one = theirs(is([run({ closing: true, holds: [{ side: 'long', size: '0.01', coin: 'BTC', stop: null }] })]));
   await show(one.plug, PRODUCTS[0][1]);
-  expect(box.textContent).toContain('What it held is still being closed.');
+  expect(box.textContent).toContain('Its position is still being closed.');
   // Nobody can say what it holds, so nothing is said to be closing either (#21042).
   await one.now(is([run({ closing: true, holds: null })]));
-  expect(box.textContent).toContain('What it holds can’t be read right now.');
+  expect(box.textContent).toContain('Its position can’t be read right now.');
   expect(box.textContent).not.toContain('being closed');
-  expect(buttons()).toEqual(['Put away', 'See what it did']);
+  expect(buttons()).toEqual(['Dismiss', 'See what it did']);
   await press('See what it did');
   expect(went).toEqual([{ room: 'lab', part: 'r1' }]);
   await one.now(is([run({ worth: null, unread: true })]));
-  expect(box.textContent).toContain('How much waits in its account can’t be read right now.');
-  expect(buttons()).toContain('Bring its money back');
+  expect(box.textContent).toContain('Its balance can’t be read right now.');
+  expect(buttons()).toContain('Withdraw its balance');
   await one.now({ is: 'unknown', why: 'No answer.' });
   expect(box.textContent).toContain('Whether one of them ended can’t be read right now.');
 });
@@ -187,7 +188,7 @@ it.each([
     page,
   );
   expect(box.textContent).toContain('Your idea trades it');
-  expect(box.textContent).toContain('Trades by itself. Holds 0.01 BTC bought');
+  expect(box.textContent).toContain('Automated. Holds 0.01 BTC bought');
   expect(box.textContent).not.toContain('Other');
   await act(async () => [...box.querySelectorAll('button')].find((one) => one.textContent?.includes('Buy the dip'))!.click());
   expect(went).toEqual([{ room: 'lab', part: 'on' }]);

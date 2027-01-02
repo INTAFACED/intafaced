@@ -153,6 +153,7 @@ export function assessSafeStatus(facts: SafeAccountFacts, precomputedBound?: Ret
     suggestedFromBills: targetRes.suggestedFromBills === null ? null : formatDec(targetRes.suggestedFromBills),
     extraCushion: formatDec(targetRes.extraCushion),
     outsideSafe: outsideSafe === null ? null : formatDec(outsideSafe),
+    ...(outsideRes.cents === undefined ? {} : { outsideCents: formatDec(outsideRes.cents) }),
     inTransitToSafe: formatDec(outsideRes.inTransitToSafe),
     shortfall: shortfall === null ? null : formatDec(shortfall),
     covered,

@@ -98,6 +98,7 @@ export const SHOPS_CREATE = defineProcedure({
     ...PLACE,
     'get_paid.names_unavailable': 'SERVICE_UNAVAILABLE',
     'get_paid.no_wallet': 'PRECONDITION_FAILED',
+    'get_paid.over': 'CONFLICT',
     /** Messages go only to shops that whoever runs this service has named. Orders can be read all the same. */
     'get_paid.hook_refused': 'BAD_REQUEST',
   },

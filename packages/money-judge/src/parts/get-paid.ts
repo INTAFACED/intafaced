@@ -133,6 +133,7 @@ export const GET_PAID: PartKind = {
       GET_PAID_POLL_MS: '20',
       GET_PAID_RETRY_SECONDS: '1',
       IDENTITY_URL: people.url,
+      LEDGER_URL: people.url,
       PROTOCOL_URL: people.url,
       INTERNAL_SERVICE_SECRET: betweenServices(seed),
       INTERNAL_SERVICE_BODY_BIND: 'require',
@@ -290,6 +291,14 @@ export class GetPaid implements Part {
       { weight: 3, does: some(offers, (o) => this.members(o)) },
       { weight: 5, does: () => this.tight(who()) },
       { weight: 9, does: some(buys, (b) => this.nextMonth(b)) },
+      {
+        // Seldom by chance alone: it needs an account, a month that is still ahead, and a look at it before its time is over.
+        weight: 3,
+        does: some(
+          () => this.buys.filter((b) => b.who.hasAccount && b.key === null && !b.who.frozen.now && this.ahead(b).length > 0),
+          (b) => this.nextMonth(b, 'freezes'),
+        ),
+      },
       {
         weight: 5,
         does: some(
@@ -482,6 +491,7 @@ export class GetPaid implements Part {
       part: PART,
     });
     b.deal.isBack = true;
+    b.deal.gives = b.of;
     this.looksAt(b.deal, one);
     const signatures = [{ id: one.id, signature: await signWords(b.by, one) }];
     await this.hands(this.me(b.by), [b.deal], { record: call.BACK_SIGN, id: b.id, signatures });
@@ -610,11 +620,11 @@ export class GetPaid implements Part {
     }
   }
   /** The next month of somebody comes, and just before it they stop, freeze everything or hear that it costs less. */
-  private async nextMonth(b: Buy): Promise<void> {
+  private async nextMonth(b: Buy, sure?: 'freezes'): Promise<void> {
     const { dice, people, book, world, rounds } = this.town;
     const [next] = this.ahead(b).sort((x, y) => Number(x.validAfter - y.validAfter));
     if (next === undefined) return;
-    const how = dice.one(['freezes', 'freezes', 'stops', 'costs less', 'costs less', 'is short', 'is short', 'nothing'] as const);
+    const how = sure ?? dice.one(['freezes', 'freezes', 'stops', 'costs less', 'costs less', 'is short', 'is short', 'nothing'] as const);
     if (how === 'freezes' && b.who.hasAccount && !b.who.frozen.now) people.freeze(b.who, true);
     book.say(`${b.who.key} ${how}, and then the day of ${next.name} comes`);
     if (how === 'stops') await this.stop(b, dice.chance(0.5));
@@ -641,7 +651,14 @@ export class GetPaid implements Part {
     }
     await until(next.validAfter + 5n);
     if (dice.chance(0.5)) await until(next.validBefore - BigInt(dice.whole(60, 2_900)));
-    if (how === 'freezes' && b.who.hasAccount && dice.chance(0.6)) people.freeze(b.who, false);
+    if (how === 'freezes' && b.who.hasAccount && (sure !== undefined || dice.chance(0.6))) {
+      people.freeze(b.who, false);
+      // Whoever opens it again mostly looks at once at what it kept back, and wants that month after all.
+      if (dice.chance(0.7)) {
+        await rounds();
+        await this.goesOn(b, { all: true });
+      }
+    }
     if (dice.chance(0.5)) await world.blocks(2);
   }
   /** They get what there is to sign, look at it and sign all of it or the first months. */
@@ -707,7 +724,9 @@ export class GetPaid implements Part {
     const signatures = await Promise.all(some.map(async (one) => ({ id: one.id, signature: await signWords(who, one) })));
     // The words are the same as before the freeze. That they want it now has to be said beside it, and now and then somebody doesn't say it.
     const isKept = some.some(({ id }) => purchase.payments.some((p) => p.id === id && p.why === 'frozen'));
-    const payNow = isKept && dice.chance(0.8);
+    // While a press that didn't say it is still on its way, nobody could tell later which of the two got the yes. So until then they don't say it.
+    const isPressed = deals.some((d) => this.kept.has(d) && d.handing > 0);
+    const payNow = isKept && !isPressed && dice.chance(0.65);
     const own = some.flatMap(({ id }) => parts.get(id) ?? []);
     const agreed = () => {
       for (const part of own) {

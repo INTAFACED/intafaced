@@ -245,7 +245,7 @@ test('the phone send form says each warning once', () => {
       return { read: () => now, watch: () => () => undefined };
     };
   const undo = 'You can’t undo it.',
-    network = 'It arrives on Hyperliquid. Be sure that they take USDC there.';
+    network = 'It arrives on Hyperliquid. Make sure the recipient accepts USDC there.';
   const way = partial<Way>({
       id: 'w',
       from: 'wallet',
@@ -593,6 +593,7 @@ test.each(['trade', 'buy'] as const)('the safe size of a %s stands in the bar wi
     none = live([]),
     plug = partial<Plug>({
       mode: 'test',
+      who: live({ as: 'person', name: 'A', blocked: null } as never),
       account: live(partial<Account>(short)),
       positions: none,
       orders: none,
@@ -712,7 +713,7 @@ test('a stop entry waits past the price of now, and its stop loss is counted fro
     expect(box.textContent).toContain(
       'Buys once the mark price rises to the trigger. The exchange holds the order, also with the app closed.',
     );
-    act(() => named('Now')!.click());
+    act(() => named('Market')!.click());
     expect(last()).not.toHaveProperty('when');
     show('short');
     act(() => named('Stop entry')!.click());
@@ -798,7 +799,7 @@ test.each([
     // the unit alone changes nothing
     expect(field().value).toBe(offered);
     write(box.querySelector('input')!, '60');
-    press('At a price');
+    press('Limit');
     press(step);
     expect(clear(last())).toBe(true);
     write(field(), side === 'long' ? '90000' : '110000');
@@ -1037,7 +1038,7 @@ function marginSheet() {
           ownMargin: {
             asset: 'USDC',
             most,
-            keeps: '100',
+            keeps: '99.2912',
             before: { margin: '400', free: '600' },
             after: !above && cmp(amount, '0') > 0 ? { margin: sub('400', amount), free: add('600', amount) } : null,
           },
@@ -1109,6 +1110,17 @@ test('a pick of margin stands in the amount and stays marked while the price mov
     act(() => button('Add margin').click());
     expect(box.querySelector<HTMLInputElement>('input[aria-label="Put into this trade"]')!.value).toBe('');
     expect(marked()).toEqual([]);
+  } finally {
+    close();
+  }
+});
+
+// Catches: the row a cent under the sentence below it, which rounds what has to stay up (#23162).
+test('the minimum margin is rounded up, as in the sentence that refuses more', () => {
+  const { close, box } = marginSheet();
+  try {
+    const row = [...box.querySelectorAll('.facts > *')].find((x) => x.textContent!.startsWith('Minimum margin'))!;
+    expect(row.textContent).toBe('Minimum margin$99.30');
   } finally {
     close();
   }

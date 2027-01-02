@@ -40,6 +40,7 @@ const side = vi.fn();
 vi.mock('./boxes/Boxes', () => ({
   Bench: ({ children }: { children: ReactNode }) => <>{children}</>,
   Bolder: () => null,
+  useBench: () => ({ store: { read: () => ({ desk: { boxes: {} } }), show: () => {}, add: () => {} } }),
   useDesk: () => ({ desk: { boxes: {} } }),
   Desk: () => {
     const { review } = useShell(),
@@ -279,7 +280,7 @@ test('the same window keeps the typed text and focus while Search loads', async 
   expect(files.pasted).not.toContain(false);
   expect(field()!.closest('dialog')).toBe(waiting);
   expect(document.activeElement).toBe(field());
-  expect(document.querySelector('.workArea')?.hasAttribute('inert')).toBe(true);
+  expect(document.querySelector('.workArea')?.hasAttribute('data-shut')).toBe(true);
   await type(' s');
   expect(field()?.value).toBe('sol s');
   quiet();

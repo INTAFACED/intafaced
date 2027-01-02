@@ -9,8 +9,8 @@ import { Refusal } from '@intafaced/feature-kit';
 import type { Purchase, ToSend } from '@intafaced/get-paid-contract';
 import type { Address } from 'viem';
 import type { App } from './app.js';
-import { SHUT, whole } from './buys.js';
-import type { Buyer } from './people.js';
+import { notMoved, SHUT, whole } from './buys.js';
+import { notStopped, type Buyer } from './people.js';
 import { unseen } from './promises.js';
 import { keepUp, seenNow } from './purse.js';
 import { FEE_GAS } from './network.js';
@@ -58,7 +58,10 @@ export async function lastLook(
   if (!passes) throw new Refusal('get_paid.wallet_cannot', says.cannot);
   // The founders name the sellers, also for what goes back.
   await gate.take({ id: pay.id, seller: pay.kind === 'back' ? terms.from : terms.to, units: terms.units });
-  await sql`UPDATE payments SET sent_at = now() WHERE id = ${pay.id} AND outcome IS NULL`;
+  // From here on it can arrive. One that was given up in this very moment is never handed out.
+  const [out] = await sql`
+    UPDATE payments SET sent_at = now(), was_sent = true WHERE id = ${pay.id} AND outcome IS NULL AND dead_at IS NULL AND signature IS NOT NULL RETURNING id`;
+  if (!out) throw over('It changed at this very moment. Look at it again. Nothing was sent.');
   return { payment: pay.id, chainId: network.at.chainId, to: network.at.token, data };
 }
 
@@ -70,6 +73,9 @@ export async function toSend(app: App, buyer: Buyer, id: string): Promise<{ purc
   if (pay === undefined) throw over('There is nothing to send here.');
   if (pay.outcome === 'paid' || pay.seen === 'paid') return said(null);
   if (now.offer.state === 'ended' || now.member.stop_asked_at !== null || !isToSend(pay)) throw over('This one is over. Nothing was sent.');
+  notMoved(now);
+  // Whoever pays here may have no account, so nobody else asks it for them.
+  await notStopped(app);
   await keepUp(app);
   if (pay.valid_before < seenNow(app).time + AT_LEAST) throw over('The time to send this is over. Open the link again. Nothing was sent.');
   // Ours is the only one that can have been signed here. Whatever came first all the same, this one would be the second.

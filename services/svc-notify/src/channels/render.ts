@@ -77,7 +77,7 @@ export function renderNotification(notification: Notification, locale: string, c
 
 /** What somebody has, moved or could lose. A price is no secret: everybody sees the same one. */
 const AMOUNTS: ReadonlySet<string> = new Set(
-  'qty ofTotal amount result fee stillOpen cost left was used value margin asked contracts notional'.split(' '),
+  'qty ofTotal amount result fee stillOpen cost left before was used value margin asked contracts notional'.split(' '),
 );
 /** Their own words can hold a size, so they lose every number. */
 const OWN_WORDS: ReadonlySet<string> = new Set(['sentence', 'message']);

@@ -11,7 +11,7 @@ import './months.css';
 import './taxes.css';
 
 export const NO_MONTH = 'Your first statement starts with your first deposit.';
-export const MONTH_FILE = 'Save it as a file';
+export const MONTH_FILE = 'Export as a file';
 export interface Step {
   name: string;
   v: Dec;

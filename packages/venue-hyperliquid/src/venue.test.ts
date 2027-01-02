@@ -3975,6 +3975,31 @@ describe("public market data: best prices, prints and candles, no account (the d
   });
 });
 
+// Catches: orders that the exchange counts and we don't, so that on a busy day the pages spend room that is gone, and the exchange refuses the next close.
+it('an order that went out is counted in the minute, and one still goes out when nothing is left of it', async () => {
+  const fake = fakeVenue();
+  const venue = new HyperliquidTestnetUserVenue({
+    appEnv: 'test',
+    fetch: fake.fetch,
+    clock: () => new Date(NOW),
+    readBackGapMs: 0,
+    budget: { limit: 100, background: 1, backgroundFloor: 0, orderFloor: 0, perAccount: 100, waitMs: 0 },
+    lane: () => 'exit',
+  });
+  const orders = [{ symbol: 'ETH-PERP', venueClientOrderId: `0x${'a1'.repeat(16)}` }];
+  const prepared = await venue.prepare(account, ownerSigner, { kind: 'cancel_orders', orders });
+  const signature = await sign(ownerKey, prepared);
+  const left: (number | null)[] = [];
+  for (let i = 0; i < 101; i += 1) {
+    fake.exchange.push(ok({ type: 'cancel', data: { statuses: ['success'] } }));
+    left.push(venue.weightLeft());
+    await venue.submit(prepared, signature);
+  }
+  expect(left[0]! - left[1]!).toBe(1);
+  expect(left.at(-1)).toBe(0);
+  expect(fake.exchangeBodies).toHaveLength(101);
+});
+
 // Catches: a stop that follows the price and goes out as a plain one, in other bytes than were signed, or with a size, side or distance that isn't what was
 // asked; and after a lost answer one that is taken for never sent, so that a second one goes out. The answers are those of Hyperliquid's test network, 1 January 2027.
 describe('a stop that follows the price', () => {
@@ -5831,6 +5856,23 @@ describe('an entry signed together with its take profit and stop loss: the venue
       ['timeout', 'unknown'],
     ];
     for (const [answer, expected] of cases) expect(words((await sent(answer)).outcome), JSON.stringify(answer)).toEqual(expected);
+  });
+
+  // Catches: an entry that the exchange's own answer says has filled, handed on as not known because its list shows it seconds later (2 January 2027).
+  it('an entry that filled is known from the answer itself, and its stop only once the exchange shows it', async () => {
+    const fake = fakeVenue();
+    fake.info.orderStatus = () => ({ status: 'unknownOid' });
+    fake.exchange.push(statuses(filled, 'waitingForTrigger'));
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, agentSigner, group(entry(), stop));
+    const outcome = await venue.submit(prepared, await sign(agentKey, prepared));
+    expect(outcome).toMatchObject({
+      accepted: true,
+      legs: [
+        { accepted: true, order: { venueClientOrderId: cloid(entry()), status: 'filled', filled: a('0.02'), averagePrice: a('64010') } },
+        { accepted: true, order: null },
+      ],
+    });
   });
 
   // Catches: an exit behind a resting entry read as a live stop, so the desk says "protected" for a position nothing closes; the

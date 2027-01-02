@@ -38,6 +38,7 @@ import { useWinAsked } from '../rooms/payday/win-row.tsx';
 import { Track } from '../glass/parts.tsx';
 import { GoIs } from '../glass/read-told.tsx';
 import { useSaid } from '../said.ts';
+import { alsoCalled, heard } from '../../base/command/heard.ts';
 import { asksNext, formsOf } from '../glass/stage-ask.ts';
 import { DraftSum, MoneySum, WhatSum } from '../glass/sums.tsx';
 import { turn } from '../glass/tuner-state.ts';
@@ -46,6 +47,7 @@ import { toOwnTrades } from '../replay/own-trades.ts';
 import { createRoomCommand } from '../room-command.ts';
 import { Aged } from './aged.tsx';
 import { chartSaid } from './study-said.ts';
+import { readChoice } from './study-way.ts';
 import type { Again } from './compared.ts';
 import { Answer, Ideas } from './dock-first.tsx';
 import type { Line, Search } from './dock-line.ts';
@@ -115,6 +117,7 @@ export function Finds({
       },
       phone: true,
       chart: (text) => chartSaid(plug, hereRef.current, text),
+      candle: () => readChoice(plug).step,
       own: () => {
         field.current?.blur();
         clear();
@@ -153,8 +156,13 @@ export function Finds({
     waits = useSyncExternalStore(cmd.late.watch, cmd.late.waits, cmd.late.waits),
     times = useContext(HouseIs).times!;
   // Words that are exactly the name of a page open that page, whatever else they could mean.
-  const said = typed.text.trim().toLowerCase(),
-    exact = said ? typed.rows.findIndex((r) => r.thing.is === 'place' && r.title.toLowerCase() === said) : -1,
+  const inField = typed.text.trim().toLowerCase(),
+    said = heard(inField),
+    exact = said
+      ? typed.rows.findIndex(
+          (r) => r.thing.is === 'place' && (r.title.toLowerCase() === said || alsoCalled(r.title)?.toLowerCase() === inField),
+        )
+      : -1,
     first = typed.rows.findIndex((r) => !endsHere(r)),
     at = exact >= 0 ? exact : typed.at === 0 ? Math.max(0, first) : typed.at,
     on = typed.rows[at];

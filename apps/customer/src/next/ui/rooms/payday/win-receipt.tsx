@@ -1,16 +1,18 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { add, apportion, cmp } from '../../../base/dec.ts';
+import { NOT_YET } from '../../../base/known.ts';
 import { useLive } from '../../../base/use-live.ts';
 import { veil } from '../../../base/veil.ts';
 import type { Live } from '../../../plug.ts';
 import type { Money } from '../../../plug/money.ts';
 import type { PaydayPlan } from '../../../plug/payday.ts';
+import type { SpendPart } from '../../../plug/spend.ts';
 import { cash, Sign } from '../../columns/kit.tsx';
-import { lastFriday, paidFor, type Story } from './paid-for.ts';
+import { lastFriday, paidFor, walletPocket, type Story } from './paid-for.ts';
 import { sentence, drawSentence } from './win-picture.ts';
 import './win.css';
 
-type Room = { money: Money; open: (id: string) => void };
+type Room = { money: Money; spend: SpendPart | undefined; open: (id: string) => void };
 export default function Receipt({ plan, ...room }: Room & { plan: Live<PaydayPlan> }): JSX.Element | null {
   const read = useLive(plan);
   const covered = useSyncExternalStore(veil.watch, veil.on);
@@ -22,6 +24,7 @@ export default function Receipt({ plan, ...room }: Room & { plan: Live<PaydayPla
 
 function Week({
   money,
+  spend,
   plan,
   lookup,
   from,
@@ -34,20 +37,26 @@ function Week({
   const moves = useLive(money.moves);
   const history = useLive(money.activity({ from, to }));
   const gaps = useLive(money.gaps);
+  // All that moved dollars of the own wallet since that Friday, and what it can pay now.
+  const since = useLive(money.activity({ from: to, what: 'money' }));
+  const pays = useLive(spend?.now ?? NOT_YET);
   if (
     receipt.is !== 'known' ||
     !receipt.value ||
     !('value' in account) ||
     moves.is !== 'known' ||
     history.is !== 'known' ||
-    !('value' in gaps) ||
-    gaps.value.some((g) => g.where === 'spending')
+    !('value' in gaps)
   )
     return null;
-  const spending = account.value.find((p) => p.where === 'spending' && !p.aside);
+  const into = receipt.value.to.where;
+  if (gaps.value.some((g) => g.where === into)) return null;
+  const place = account.value.find((p) => p.where === into && !p.aside);
+  const pocket =
+    into !== 'wallet' ? place : since.is === 'known' && pays.is === 'known' ? walletPocket(place, pays.value, since.value) : null;
   const { sums, coming } = history.value;
-  if (!spending || !sums || coming?.length) return null;
-  const story = paidFor(plan, moves.value, spending, sums, receipt.value.id);
+  if (!pocket || !sums || coming?.length) return null;
+  const story = paidFor(plan, moves.value, pocket, sums, receipt.value.id);
   return story ? <Proof key={story.deposit} story={story} open={open} /> : null;
 }
 
@@ -90,7 +99,7 @@ function Proof({ story, open }: { story: Story; open: Room['open'] }): JSX.Eleme
           ))}
         </div>
         <button type="button" onClick={() => open(story.deposit)}>
-          <span>Friday, into Spending</span>
+          <span>{story.into === 'wallet' ? 'Friday, into your wallet' : 'Friday, into Spending'}</span>
           <b>{cash(story.payday)}</b>
           <Sign of="go" />
         </button>
@@ -114,7 +123,7 @@ function Proof({ story, open }: { story: Story; open: Room['open'] }): JSX.Eleme
           </button>
         ))}
         <div className="pd-win-left">
-          <span>Free in Spending now</span>
+          <span>{story.into === 'wallet' ? 'In your wallet now' : 'Free in Spending now'}</span>
           <strong>{cash(story.free)}</strong>
         </div>
         <p>Older dollars are spent first.</p>

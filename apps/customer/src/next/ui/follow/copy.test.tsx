@@ -230,6 +230,22 @@ describe.each([
     expect(says()).toContain('Your last copy, $987.59 left in it');
   });
 
+  // Catches: a sum called final that changes a second later, because a freeze ended the copy and left its trade open.
+  it('calls what it made final only once nothing of it is open', async () => {
+    for (const [holds, says] of [
+      [[], 'Final PnL −$12.41'],
+      [COPY.holds, 'PnL to date −$12.41'],
+      [null, 'PnL to date −$12.41'],
+    ] as const) {
+      const now = open(phone, [seen('a', 'holder')], {
+        all: [{ ...COPY, state: 'over', ended: NOW, why: 'You froze your account.', holds }],
+      });
+      await now.press('Your last copy');
+      expect(now.says()).toContain(says);
+      act(() => root?.unmount());
+    }
+  });
+
   // Catches: money that stays on the account of a copy that is over, with nothing here that brings it home, or a press for it while something is open.
   it('brings the money of one that is over home, once nothing is open', async () => {
     const over: FollowCopy = { ...COPY, state: 'over', holds: [], ended: NOW - 60_000, why: 'You stopped it.' },

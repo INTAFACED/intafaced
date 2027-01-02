@@ -155,7 +155,7 @@ it('sends dollars without the network’s own coin: asked once, handed in by our
   const made = await reviewed(tab, toFriend('wallet'));
   expect(made.preview).toMatchObject({ amount: '20', fee: '0', arrives: '20', way: { weSend: true } });
   expect(made.preview.gas ?? null).toBeNull();
-  expect(made.steps.join(' ')).toMatch(/we send it on Base Sepolia and pay the network/);
+  expect(made.steps.join(' ')).toMatch(/We send it on Base Sepolia and pay the network fee/);
   await Promise.all([tab.send(made, KNOWS), tab.send(made, KNOWS), tab.send(made, KNOWS)]);
   expect(await tab.send(made, KNOWS)).toEqual({ result: 'accepted', move: made.id });
   expect([s.state.prompts, s.rows.size, s.only()]).toMatchObject([1, 1, { to: FRIEND, amount: '20', signatures: 1 }]);
@@ -180,7 +180,7 @@ it('has arrived only once our service says that it is final', async () => {
       state: 'moving',
       endedAt: null,
       inBlock: true,
-      now: { words: 'It is there. For a few more minutes the network could still undo it.' },
+      now: { words: 'Arrived. The network can still reverse it for a few minutes.' },
     });
     Object.assign(s.only(), { state: 'sending', tx: null });
     await tab.look();
@@ -218,7 +218,7 @@ it('while nobody answers it says so, and finds out afterwards what became of it,
   expect(w.kept()[0]!.is).toBe('asking');
   vi.advanceTimersByTime(16 * MINUTE);
   await w.byUsTab(s.by).look();
-  expect(w.kept()[0]).toMatchObject({ is: 'over', ended: 'never', why: 'It never left. The money is in your wallet.' });
+  expect(w.kept()[0]).toMatchObject({ is: 'over', ended: 'never', why: 'It was never sent. The money is in your wallet.' });
 });
 
 // Catches: a payment that got stuck and stands as on its way for ever.
@@ -228,7 +228,7 @@ it('one that got stuck is over once its time is, and says that the money is in t
   await tab.send(made, KNOWS);
   Object.assign(s.only(), { state: 'missed' });
   await tab.look();
-  expect(w.kept()[0]).toMatchObject({ is: 'over', ended: 'never', tx: null, why: 'It never left. The money is in your wallet.' });
+  expect(w.kept()[0]).toMatchObject({ is: 'over', ended: 'never', tx: null, why: 'It was never sent. The money is in your wallet.' });
 });
 
 // Catches: a signature for another payment than the one that was confirmed.
@@ -298,7 +298,7 @@ it('brings dollars back to trading from a wallet of their own: signed once, hand
   const made = await reviewed(tab, into('150'));
   expect(made.preview).toMatchObject({ amount: '150', fee: '0', arrives: '150', problems: [], way: { weSend: true, off: null } });
   expect(made.preview.gas ?? null).toBeNull();
-  expect(made.steps.join(' ')).toMatch(/we send it on Base Sepolia and pay the network.*It arrives in trading/);
+  expect(made.steps.join(' ')).toMatch(/We send it on Base Sepolia and pay the network fee.*It arrives in trading/);
   await Promise.all([tab.send(made), tab.send(made), at.again().send(made), tab.send(made)]);
   expect([s.state.prompts, s.rows.size, w.chain.sent]).toEqual([1, 1, []]);
   expect(s.only()).toMatchObject({ from: OWNER.toLowerCase(), to: w.state.door, amount: '150', signatures: 1 });

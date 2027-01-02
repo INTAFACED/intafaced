@@ -75,10 +75,14 @@ export const SCENES: Readonly<Record<string, Scene>> = {
   // A bank that began anew whenever it had to wait for one of its lines to the database never got to most of these cards.
   'many open a card at the same moment': async ({ story, look }) => {
     story.step++;
-    for (let round = 0; round < 3; round++) {
+    // Everybody has one and may have three: the next two come, however many ask, and the one after them never does.
+    for (const isRoom of [true, true, false]) {
       await Promise.all(story.people.map((who) => story.issues(who, undefined, 5_000n)));
-      for (const who of story.people)
-        if (who.cards.at(-1)?.took !== true) story.wrong('6 settles', `${who.name} can’t open a card while others do`, who.name);
+      for (const who of story.people) {
+        const took = who.cards.at(-1)?.took;
+        if (isRoom && took !== true) story.wrong('6 settles', `${who.name} can’t open a card while others do`, who.name);
+        if (!isRoom && took !== false) story.wrong('3 shut', `${who.name} got more than three cards, or no answer`, `${who.name} fourth`);
+      }
     }
     await look.all();
   },

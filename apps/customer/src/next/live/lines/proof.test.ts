@@ -377,12 +377,12 @@ function makeConflictSituation(
     speakers.push(() => ({
       id,
       moment: 'sold',
-      words: `Your stop loss sold at $49,000. The price is now $${stake} lower for your 1 BTC.`,
+      words: `Your stop loss sold at $49,000. The price is lower now: 1 BTC is worth $${stake} less.`,
       button: 'OK',
       press: { open: 'dismiss' },
       stake,
       until: null,
-      figures: [{ name: 'lower now', amount: stake, unit: 'USDC' }],
+      figures: [{ name: 'worth less now', amount: stake, unit: 'USDC' }],
     }));
   }
 

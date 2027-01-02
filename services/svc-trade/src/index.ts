@@ -1,3 +1,4 @@
+import { bigDatesReader } from './market-facts/big-dates.js';
 import { coinFactsReader } from './market-facts/coin-facts.js';
 import { dayRatesReader } from './market-facts/day-rates.js';
 import Fastify, { LogController } from 'fastify';
@@ -55,13 +56,14 @@ import { registerVipRest } from './spot/vip-rest.js';
 import { createRequestEdgeContext } from './edge-trust.js';
 import { installRouteInventory } from './route-inventory.js';
 import { installOwnWalletGuard } from './venue/own-wallets.js';
-import { SqlPreparedActionStore } from './venue/prepared-action-store.js';
+import { RISK_KINDS, SqlPreparedActionStore } from './venue/prepared-action-store.js';
 import { SharedTrades, SqlSharedTradeStore } from './venue/shared-trades.js';
 import { SqlKeptMonthsStore } from './statements/kept-months.js';
 import { FreezeLeft, SqlFreezeLeftStore } from './venue/freeze-left.js';
 import { SqlTradeNotesStore } from './venue/trade-notes.js';
 import { SqlTradeJournalStore } from './venue/trade-journal-store.js';
 import { parseBuilderFee } from './venue/user-venue-door.js';
+import { OrderSender, SENDER_LINE } from './venue/who-sends.js';
 import { wireUserVenue } from './venue/wire.js';
 import { wireVenueAgents } from './venue/agents-wire.js';
 import { SqlAgentConnectionStore } from './venue/agent-connection-store.js';
@@ -107,7 +109,10 @@ import { SqlMarginUseStore } from './venue/margin-use-store.js';
 import { registerNewOrdersStop, SqlNewOrdersStop } from './venue/new-orders-stop.js';
 import { busUncoveredNotices } from './venue/uncovered-notice.js';
 import { UrgentNoticeWatch } from './venue/urgent-notice-watch.js';
+import { coinOfSymbol } from './venue/urgent-notice-math.js';
 import { SqlUrgentNoticeStore } from './venue/urgent-notice-store.js';
+import { SqlWalkAwayStore } from './venue/walk-away-store.js';
+import { WalkAways } from './venue/walk-away.js';
 import { SqlRiskAlertStore } from './venue/risk-alerts-store.js';
 import { busProfitLockNotices, VenueProfitLocks } from './venue/profit-lock.js';
 import { ageProfitLock, SqlProfitLockStore } from './venue/profit-lock-store.js';
@@ -154,14 +159,14 @@ registerProcessHooks(
 assertNoLocalTestFixtures(process.env);
 const testAgeDoor = testAgeDoorOpen(process.env);
 
-const sql = postgres(env.DATABASE_URL, {
+const line = {
   infer: true,
-  max: env.DATABASE_POOL_MAX,
   backoff: databaseRetrySeconds,
   ...sslFor(env.DATABASE_URL, env.DATABASE_SSL),
   connection: { search_path: 'trade,public', application_name: env.SERVICE_NAME },
   onnotice: () => undefined,
-});
+} as const;
+const sql = postgres(env.DATABASE_URL, { ...line, max: env.DATABASE_POOL_MAX });
 await sql`SELECT 1 FROM trade.markets LIMIT 1`.catch((cause) => {
   throw new Error('trade schema is missing — run migrations before starting svc-trade', { cause });
 });
@@ -240,15 +245,21 @@ const stepUp = createStepUpCheck({
       })
     : null,
 });
+// There is no goodbye when this process ends: its last order may still be on its way then (who-sends.ts).
+const sender = new OrderSender(sql, postgres(env.DATABASE_URL, { ...line, ...SENDER_LINE }));
+await sender.start();
+const walkAwayStore = new SqlWalkAwayStore(sql);
 const userVenueWiring = wireUserVenue({
   app,
   sql,
+  sender,
   bus,
   stepUp,
   perks,
   outS2s,
   doorS2s,
   stopSpreads: async (exit) => venueAlgoRef?.stopSpreads(exit),
+  cameBack: (who, at) => walkAwayStore.over(who, at),
 });
 const newOrdersStop = new SqlNewOrdersStop(sql);
 registerNewOrdersStop(app, { stop: newOrdersStop, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
@@ -386,6 +397,7 @@ const venueAlgo =
 venueAlgoRef = venueAlgo;
 if (userVenue) endAutoTopUps(new AutoTopUpEnded({ sql, door: userVenue, tell: busAutoTopUpEnded(bus), now: () => new Date() }));
 const venueDeskUsers = new ActiveUsers(VENUE_DESK_ACTIVE_MS);
+const balanceWatchStore = new SqlBalanceWatchStore(sql);
 const venueBalanceWatch = userVenue
   ? new VenueBalanceWatch({
       venue: () => userVenue.venue(),
@@ -394,7 +406,7 @@ const venueBalanceWatch = userVenue
         users: () => venueDeskUsers.active(),
         accountsOf: (venueId, userId) => userVenueStore.ownerSignedAccounts(userId, venueId),
       },
-      store: new SqlBalanceWatchStore(sql),
+      store: balanceWatchStore,
       pace: new AccountPace(
         accountPaceSetting(env.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE, 'TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE') ??
           BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE,
@@ -442,13 +454,27 @@ const marginUseWatch = new MarginUseWatch({
 const urgentNoticeWatch = new UrgentNoticeWatch({
   venue: userVenue ? () => userVenue.venue() : null,
   accounts: (venueId) => userVenueStore.ownerSignedAccountsAll(venueId),
-  orderedSince: (venueId, since) => userVenueStore.orderedSince(venueId, since),
+  orderedSince: (venueId, since) => userVenueStore.orderedSince(venueId, since, RISK_KINDS),
   store: new SqlUrgentNoticeStore(sql),
   publish: async (notice) => {
     await bus.publish('venueUrgentNotice', notice, { idempotencyKey: notice.alertKey });
   },
+  loanNear: async (notice) => {
+    await bus.publish('venueLoanNear', notice, { idempotencyKey: notice.noticeKey });
+  },
+  loanSold: async (notice) => {
+    await bus.publish('venueLoanSold', { ...notice, sold: [...notice.sold] }, { idempotencyKey: notice.noticeKey });
+  },
+  moved: (account, at) => balanceWatchStore.moved(account, at),
   unwatched: async (notice) => {
     await bus.publish('venueUnwatched', notice, { idempotencyKey: notice.noticeKey });
+  },
+  away: {
+    store: walkAwayStore,
+    broken: async ({ symbols, ...notice }) => {
+      const coins = symbols.map(coinOfSymbol);
+      await bus.publish('venueWalkAwayBroken', { ...notice, coins }, { idempotencyKey: notice.noticeKey });
+    },
   },
   now: () => new Date(),
   restPerMinute:
@@ -458,6 +484,9 @@ const urgentNoticeWatch = new UrgentNoticeWatch({
 });
 const venueDailyLoss = userVenue
   ? new VenueDailyLossLimits({ door: userVenue, store: dailyLossStore, now: () => new Date(), days: personDays })
+  : null;
+const walkAways = userVenue
+  ? new WalkAways({ door: userVenue, store: walkAwayStore, signed: userVenueStore, now: () => new Date() })
   : null;
 const venueCoolDowns = userVenue ? new VenueCoolDowns({ door: userVenue, store: coolDownStore, now: () => new Date() }) : null;
 const venueTradeLimits = userVenue ? new VenueTradeLimits({ door: userVenue, store: tradeLimitStore, now: () => new Date() }) : null;
@@ -680,6 +709,7 @@ const builderFeeWiring = wireBuilderFees({
   userVenue,
   userVenueDoors,
   leadersSharesAt: userVenueWiring.partnerDesk?.sharesAt,
+  tellForgotten: userVenueWiring.partnerDesk?.tellForgotten,
   log: app.log,
 });
 const { builderFees } = builderFeeWiring;
@@ -796,6 +826,7 @@ export const appRouter = createTradeRouter(
   {
     coins: coinFactsReader(env.TRADE_COIN_FACTS_SOURCE),
     dayRates: dayRatesReader(env.TRADE_DAY_RATES_SOURCE),
+    bigDates: bigDatesReader(env.TRADE_BIG_DATES_SOURCE),
     dayLines: userVenueWiring.dayLines,
   },
   venueCoolDowns,
@@ -834,6 +865,7 @@ export const appRouter = createTradeRouter(
   new SqlTradeNotesStore(sql),
   new FreezeLeft({ doors: userVenueDoors, signed: userVenueStore, store: new SqlFreezeLeftStore(sql), now: () => new Date() }),
   protectionEngineMs > 0 && venueProtections ? venueAlgo : null,
+  walkAways,
 );
 export type AppRouter = typeof appRouter;
 const edgeContext = createEdgeContext({

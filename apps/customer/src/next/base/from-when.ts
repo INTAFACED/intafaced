@@ -26,10 +26,11 @@ export interface Frees {
 }
 /**
  * Said after the first of several that end one after the other: by when how much can go altogether, and why that is so late. The first alone may be $3.30 of
- * $186.56. `most`: no more than that waits. Null: nobody asks. Begins with a space.
+ * $186.56. `most`: no more than that waits. Null: nobody asks. `already`: what can go now, where that was said just before, or "it is $32.96" after
+ * "$967.04 go now" reads as if it became less. Begins with a space.
  */
-export function theRest(all: readonly Frees[], most: Dec | null, shown: (amount: Dec) => string, now: Time): string {
-  let sum: Dec = '0',
+export function theRest(all: readonly Frees[], most: Dec | null, shown: (amount: Dec) => string, now: Time, already: Dec = '0'): string {
+  let sum = already,
     last = all[0];
   for (const one of all) {
     if (most !== null && cmp(sum, most) >= 0) break;

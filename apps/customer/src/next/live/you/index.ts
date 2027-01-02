@@ -40,8 +40,9 @@ export function createPerson(deps: {
   const facts = derive(secure);
   const open = mine((get) =>
     all([get(reads.freeze.now), get(reads.broken.now)] as const, (freeze, broken) => {
-      const closing = get(reads.closing.now);
-      return standing(freeze, broken, null, has(closing) ? closing.value : null);
+      const closing = get(reads.closing.now),
+        factors = freeze.frozen ? get(reads.factors.now) : null;
+      return standing(freeze, broken, factors && has(factors) ? factors.value : null, has(closing) ? closing.value : null);
     }),
   );
   const assistant = mine((get) => get(reads.assistant.now));
@@ -105,7 +106,6 @@ export function createPerson(deps: {
         })),
         assistant: inbox(get(userId) ?? ''),
         most: cap.limit,
-        permissions: [],
       })),
     ),
     letters: createLetters({ api, userId, own }),

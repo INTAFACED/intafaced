@@ -12,7 +12,7 @@ import { answered, userId } from '../services';
 import { derive, has, kept, live, LOADING, perKey, perObject, type Answer, type Get, type Store } from '../store';
 import { createBehind } from './behind';
 import { between, stands, type BetweenIn, type BetweenKept, type Open, type Still } from './between';
-import { closeAt, latest, near, ofCandles, ofDays, ofLine, ofPast, type Closes } from './closes';
+import { closeAt, isSettled, latest, near, ofCandles, ofDays, ofLine, ofPast, type Closes } from './closes';
 import { cameBefore, countsAs, sinceNobodyKnows, unexplained, unlistedIn, unseenIn, type Unseen } from './coins';
 import { copyReadAt } from './copied';
 import type { Have } from './have';
@@ -122,14 +122,8 @@ const priceOf =
     const all = by.get(asset) ?? [];
     return closeAt(all, at) ?? near(all, at)?.price ?? latest(all, at);
   };
-/** The price of a coin at any moment that `step` reaches back to. A coin whose candles are still being read says `loading`. */
-export function pricesAt(
-  get: Get,
-  coins: Iterable<string>,
-  step: readonly [string, number],
-  shared = false,
-  made: (by: ClosesBy) => Price = priceOf,
-): Price | 'loading' {
+/** The candles of each coin that has a market. While some are still being read it says `loading`. */
+function closesBy(get: Get, coins: Iterable<string>, step: readonly [string, number], shared = false): ClosesBy | 'loading' {
   const asks = [...coins];
   const priced = get(quotes);
   // which coins have a market comes with the quotes: before them no price is known, and none is missing yet
@@ -145,7 +139,18 @@ export function pricesAt(
     if (!has(now) && now.missing === 'loading') waits = true;
     by.set(asset, [...(has(now) ? [now.value] : []), ...(shared ? sharedCloses(get, market) : [])]);
   }
-  return waits ? 'loading' : made(by);
+  return waits ? 'loading' : by;
+}
+/** The price of a coin at any moment that `step` reaches back to. A coin whose candles are still being read says `loading`. */
+export function pricesAt(
+  get: Get,
+  coins: Iterable<string>,
+  step: readonly [string, number],
+  shared = false,
+  made: (by: ClosesBy) => Price = priceOf,
+): Price | 'loading' {
+  const by = closesBy(get, coins, step, shared);
+  return by === 'loading' ? by : made(by);
 }
 /** The price of a coin that has a market didn't come, so a moment that another look knows can be missing. */
 const anySilent = (get: Get, coins: Iterable<string>, step: readonly [string, number]): boolean => {
@@ -181,6 +186,28 @@ const unpriced = (moved: readonly Moved[]): readonly string[] => [
 const everUnpriced = kept(({ moved }: { moved: readonly Moved[] }) => unpriced(moved));
 /** What a coin was worth on the day it moved: the one answer for every list of moves. */
 export const paidAt = (get: Get, moved: readonly Moved[]) => pricesAt(get, everUnpriced({ moved }), STEPS.ALL, false, samePrice);
+
+/**
+ * What came in or went out in a coin whose price at that moment isn't final yet: `paidAt` has it from a candle that is still forming, so the same
+ * arrival is worth some cents more or less at every read (#22804).
+ */
+function estimatedIn(get: Get, all: readonly Moved[], moved: readonly Moved[], only?: PastIn['only']): NonNullable<Past['estimated']> {
+  const by = closesBy(get, everUnpriced({ moved: all }), STEPS.ALL);
+  if (by === 'loading') return [];
+  return moved.flatMap((one) => {
+    if ((one.kind !== 'in' && one.kind !== 'out') || one.toOwnKey || one.crosses !== undefined) return [];
+    const open = one.legs.some(
+      ({ asset, where, gas }) =>
+        !gas &&
+        !isDollar(asset) &&
+        asset !== one.each?.asset &&
+        (!only || only.includes(where)) &&
+        by.has(asset) &&
+        !isSettled(by.get(asset)!, one.at),
+    );
+    return open ? [{ at: one.at, way: one.kind }] : [];
+  });
+}
 
 /** When each market was traded first and last. */
 const tradedIn = perObject((moved: readonly Moved[]) => {
@@ -770,6 +797,7 @@ export const pastFor = perKey((key) => {
       way,
     );
     if ('why' in past) return { missing: 'unread', why: past.why, ...overBy(past.why) };
+    const estimated = paper ? estimatedIn(get, lists.moved, moved, all.only) : [];
     const older = of === 'everything' && firstMove(lists.moved) < past.moments[0]!.t - HOLE[range];
     // the first month that is kept begins where the past does: not where a price is missing for a while
     const early = 'unpriced' in past && pinned?.made.size === 0;
@@ -783,6 +811,7 @@ export const pastFor = perKey((key) => {
         ...(unseen.length > 0 ? { moments: atTheirTime(past.moments, unseen, { price: costs, last: pinned?.last ?? null }) } : {}),
         ...(waiting ? { waiting } : {}),
         ...(older ? { older } : {}),
+        ...(estimated.length > 0 ? { estimated } : {}),
         ...(left ? { partial: true } : {}),
         ...(paper ? { costs: { coins, price: costs }, unlisted } : {}),
         ...(lies === undefined ? {} : { lies }),

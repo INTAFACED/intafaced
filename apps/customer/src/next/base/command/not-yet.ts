@@ -18,12 +18,7 @@ const ALL: readonly (readonly [RegExp, string, readonly string[], string])[] = [
     ['long {coin} '],
     'markets technicals',
   ],
-  [
-    /\b(?:news|headlines|cpi|fomc)\b|\b(?:fed|ecb) (?:meeting|decision|minutes|speech)|\b(?:rate|interest rate) (?:decision|cut|hike)s?\b/,
-    'No news here yet',
-    [],
-    'markets pulse technicals alert',
-  ],
+  [/\b(?:news|headlines)\b|\b(?:fed|ecb|fomc) (?:minutes|speech)\b/, 'No news here yet', [], 'markets pulse technicals alert'],
   [
     /^(?:please )?(?:remind|wake|ping|tell) me(?: to .{2,40})? (?:at \d{1,2}(?::\d\d)? ?(?:am|pm|o['’]?clock)?|in (?:an?|half an|\d+) (?:hours?|minutes?|mins?|h|m))(?: (?:to|that) .+)?$|^(?:set (?:an? )?)?(?:timers?|reminders?)$/,
     'No reminder at a time yet. An alert follows the price',

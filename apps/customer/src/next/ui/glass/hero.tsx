@@ -6,7 +6,7 @@ import { someRead } from '../../base/known.ts';
 import { useCopiedAt } from '../first/reading.tsx';
 import { useContext, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { isWithout } from '../../base/fired.ts';
-import { stopNoun } from '../../base/stop-words.ts';
+import { metNoun, stopNoun } from '../../base/stop-words.ts';
 import { kindOf } from '../../base/also.ts';
 import { ifClosed } from '../../base/at-price.ts';
 import { useBlank } from '../../base/blank.ts';
@@ -59,7 +59,8 @@ export const SPANS: readonly (readonly [Span, string])[] = [
 /** Beside the right half stand the dollars it goes by. */
 const END = 60;
 
-export function Hero({ children }: { children?: React.ReactNode }): JSX.Element {
+/** `instead`: what stands in the place of the line, for somebody who has no past yet. */
+export function Hero({ children, instead }: { children?: React.ReactNode; instead?: React.ReactNode }): JSX.Element {
   const s = useScenario();
   const times = useContext(HouseIs).times!,
     span = useSyncExternalStore(times.line.watch, () => times.line.span),
@@ -70,11 +71,13 @@ export function Hero({ children }: { children?: React.ReactNode }): JSX.Element 
         {s ? <PriceTotal /> : <Total span={span} />}
         {s ? null : children}
         {/* It keeps the room of all five, so that what stands beside it never moves under a finger when the past is read. */}
-        <div className="reach-room">
-          <Lens of={spans} on={span} set={(s) => times.line.reach(s)} label="How far back" />
-        </div>
+        {instead && !s ? null : (
+          <div className="reach-room">
+            <Lens of={spans} on={span} set={(s) => times.line.reach(s)} label="How far back" />
+          </div>
+        )}
       </header>
-      <Line times={times} span={span} />
+      {instead && !s ? instead : <Line times={times} span={span} />}
     </>
   );
 }
@@ -185,7 +188,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
     ink = useRef<HTMLCanvasElement>(null),
     worth = plug.worth(rangeOf(span), 'everything'),
     out = useLeftOut(),
-    noLine = useNoLine('Your line begins today'),
+    noLine = useNoLine('Your chart starts today'),
     said = known(usePart(plug.change(rangeOf(span), 'everything'), (c) => c.note ?? '')),
     // what couldn't be read stands under the sum already
     note = out
@@ -437,7 +440,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
             </span>
           ) : null}
           <span className="line-word line-if" style={{ left: x0 }}>
-            {only ? `If only ${only.symbol} moves` : 'If every price moves'}
+            {only ? `If only ${only.symbol} moves, before fees` : 'If every price moves, before fees'}
           </span>
           {/* A typed question without an answer has no point on the line: at "no change" it would say that it costs nothing. */}
           {scenario && !scenario.result ? null : (
@@ -541,18 +544,18 @@ function Told({
         bare = bareRows.map((q) => name(q.market)),
         bareWord = 'stop loss';
       return [
-        [`${pct(at.move.toFixed(4), 1)}`, `${dollars(i.change, 0, true)}`, '', tone(String(i.change))].join('~'),
+        [`${pct(at.move.toFixed(4), 1)} before fees`, `${dollars(i.change, 0, true)}`, '', tone(String(i.change))].join('~'),
         ...hit.slice(0, 5).map((e) => {
           const p = n.positions.get(e.market),
             at_ = e.ends === 'stop' ? p?.stop?.trigger : e.ends === 'target' ? p?.target?.trigger : e.price,
-            endWord = e.ends === 'liquidation' ? 'liquidated' : e.ends === 'stop' ? stopNoun(p?.side) : e.ends;
+            endWord = e.ends === 'liquidation' ? 'liquidated' : metNoun(e.ends!, p?.side);
           return line(`${name(e.market)} ${endWord} ${at_ ? priced(marketsBy(plug).get(e.market) ?? null, at_) : ''}`, ifClosed(e));
         }),
         ...i.opened.map((o) =>
           o.profit === null
             ? `${name(o.market)}, the waiting order isn’t counted~~~dim`
             : line(
-                `${name(o.market)} ${o.met.map((x) => `${x.what} ${priced(marketsBy(plug).get(o.market) ?? null, x.price)}`).join(', ')}`,
+                `${name(o.market)} ${o.met.map((x) => `${metNoun(x.what)} ${priced(marketsBy(plug).get(o.market) ?? null, x.price)}`).join(', ')}`,
                 o.profit,
               ),
         ),
@@ -560,8 +563,8 @@ function Told({
           const m = c.market ? (marketsBy(plug).get(c.market) ?? null) : null,
             last = c.met.at(-1)!;
           return c.ends
-            ? [line(`${c.asset} you own, ${c.ends === 'stop' ? 'stop loss' : c.ends} ${priced(m, last.price)}`, c.change)]
-            : c.met.slice(0, 2).map((x) => `${c.asset} coin, ${x.what === 'stop' ? 'stop loss' : x.what} ${priced(m, x.price)} fills~~~`);
+            ? [line(`${c.asset} you own, ${metNoun(c.ends, 'coin')} ${priced(m, last.price)}`, c.change)]
+            : c.met.slice(0, 2).map((x) => `${c.asset} coin, ${metNoun(x.what, 'coin')} ${priced(m, x.price)} fills~~~`);
         }),
         ...i.stopped.map((x) =>
           line(

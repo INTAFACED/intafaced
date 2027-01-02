@@ -2,7 +2,7 @@
 .ph .pay-tabs {
   display: flex;
   gap: 20px;
-  padding: 0 58px 0 var(--pad);
+  padding: 0 var(--beside-x, 58px) 0 var(--pad);
   & button {
     min-height: 44px;
     font-size: 16px;
@@ -906,4 +906,17 @@
   position: sticky;
   bottom: 0;
   padding: 10px var(--pad) 6px;
+}
+/* One quiet line with a way out of it, on both. */
+.pay-limit button {
+  min-height: 44px;
+  color: var(--w2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  &:hover {
+    color: var(--w1);
+  }
+}
+.ph .pay-limit button {
+  padding: 0 var(--pad);
 }

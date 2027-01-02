@@ -549,6 +549,11 @@ export function tagOf({ kind, params }: Notification): { tag?: string } {
   const worse = typeof params['worse'] === 'number' ? `:${params['worse']}` : '';
   // And so has each time we couldn't look: the next one rings again.
   if (kind === 'trade.urgent.unwatched') return { tag: `unwatched:${Math.floor(Date.parse(String(params['since'])) / 60_000) || 0}` };
+  if (kind === 'trade.urgent.walk_away') return { tag: `away:${Math.floor(Date.parse(String(params['leftAt'])) / 60_000) || 0}` };
+  // The page names its own notice of it the same way (`planUrgentNotice`), so the first step never rings twice.
+  if (kind === 'trade.urgent.loan') return { tag: `one-line:loan:near${worse}` };
+  // Sales within a minute are one fall: the newest says what is owed now.
+  if (kind === 'trade.urgent.loan_sold') return { tag: `loan-sold:${Math.floor(Date.parse(String(params['soldAt'])) / 60_000) || 0}` };
   // An order that stays is no missing stop, and never takes the place of one.
   if (kind === 'trade.urgent.order_stays')
     return { tag: `stays:${createHash('sha256').update(String(params['noticeKey'])).digest('hex').slice(0, 16)}` };

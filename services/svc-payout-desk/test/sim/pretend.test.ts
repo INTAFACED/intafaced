@@ -12,7 +12,7 @@ let network: LocalChain;
 let chain: Chain;
 beforeAll(async () => {
   network = await startPretendChain();
-  chain = new Chain(network.url, 200, network.contract);
+  chain = new Chain(network.url, 200, { contract: network.contract });
 });
 afterAll(() => network?.stop());
 

@@ -28,6 +28,7 @@ const NAMES: Record<Paid['kind'], string> = {
   membership: 'A membership',
   refund: 'Money you give back',
   saving: 'Into your savings',
+  payout: 'A payout',
   signed: 'Signed by your wallet',
   sent: 'Sent from your wallet',
 };
@@ -103,7 +104,7 @@ function Used({ ward, frozen }: { ward: Ward; frozen: boolean }): JSX.Element {
           ? `${cash(ward.wentOut)} of your ${brief(ward.day)} a day is used or promised.`
           : `Up to ${brief(ward.day)} in any 24 hours. Nothing has gone yet.`}
         {first && !frozen
-          ? ` ${cmp(first.amount, ward.wentOut) === 0 ? 'It is free again' : `${cash(first.amount)} more can go`} ${sameDay(first.from, now) ? 'at ' : ''}${said(first.from, now)}.${theRest(ward.frees, null, cash, now)}`
+          ? ` ${cmp(first.amount, ward.wentOut) === 0 ? 'It is free again' : `${cash(first.amount)} more can go`} ${sameDay(first.from, now) ? 'at ' : ''}${said(first.from, now)}.${theRest(ward.frees, null, cash, now, left)}`
           : ''}
       </p>
     </div>
@@ -254,7 +255,7 @@ export function Open({ engine, head }: LimitsNow): JSX.Element {
       {paused.length ? (
         <>
           {head('Paused')}
-          <p className="rk-note">Your account is frozen, so none of these goes out. What comes due meanwhile isn’t paid later by itself.</p>
+          <p className="rk-note">Your account is frozen, so none of these goes out. Payments due meanwhile aren’t made up later.</p>
           <Lines of={paused} frozen={frozen} />
         </>
       ) : null}

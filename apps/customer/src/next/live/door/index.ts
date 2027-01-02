@@ -18,6 +18,7 @@ import {
   IDENTITY_AUTH_WALLET_CHALLENGE,
   IDENTITY_AUTH_WALLET_SIGN_IN,
 } from '@intafaced/contracts/identity-auth-procedures';
+import { IDENTITY_FACTOR_STATUS } from '@intafaced/contracts/identity-factor-status-procedures';
 import {
   birthDateIso,
   fetchSignInChallenge,
@@ -164,11 +165,16 @@ export function createDoor(deps: DoorDeps): AtDoor {
   // ---------------------------------------------------------------- they are in
 
   async function frozenByThem(): Promise<readonly Limit[]> {
-    const limit = new AbortController(),
-      late = setTimeout(() => limit.abort(), FREEZE_MS);
-    const answer = await deps.api().call(IDENTITY_AUTH_SELF_FREEZE_STATUS, undefined, { signal: limit.signal });
-    clearTimeout(late);
-    return answer.ok ? standing(answer.data, { case: null }, null).limits : [];
+    const inTime = async <T>(ask: (signal: AbortSignal) => Promise<T>): Promise<T> => {
+      const limit = new AbortController(),
+        late = setTimeout(() => limit.abort(), FREEZE_MS);
+      return ask(limit.signal).finally(() => clearTimeout(late));
+    };
+    const answer = await inTime((signal) => deps.api().call(IDENTITY_AUTH_SELF_FREEZE_STATUS, undefined, { signal }));
+    if (!answer.ok || !answer.data.frozen) return [];
+    // Which way back they have. Without an answer it names both.
+    const has = await inTime((signal) => deps.api().call(IDENTITY_FACTOR_STATUS, undefined, { signal }));
+    return standing(answer.data, { case: null }, has.ok ? has.data : null).limits;
   }
   async function isIn(more: { new?: boolean; codesLeft?: number | undefined } = {}): Promise<Answer> {
     forget();

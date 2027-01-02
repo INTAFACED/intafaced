@@ -15,7 +15,7 @@ import { atRate, rateIn, tradeAt } from '../aside.ts';
 import { bareTradesLine, bareTradesOf } from '../bare-trades.ts';
 import { money } from '../format.ts';
 import { dueIn } from '../afford.ts';
-import { coverOf, shareCovered, unsureSays, type Cover } from '../cover.ts';
+import { coverOf, saidAs, shareCovered, unsureSays, type Cover } from '../cover.ts';
 import { abs, cmp, isDec, mul, round, sign } from '../dec.ts';
 import { maxRealLossForPosition, unprotectedLine, type UnprotectedLineResult } from '../worst-day.ts';
 import { amount, billsShortWords, cents, grouped, safeShortWords, valid } from '../safe-short.ts';
@@ -36,8 +36,12 @@ export interface WholeMoney {
     of: { dollars: 'trading' | 'wallet' | 'spending' | 'savings' | 'protected' | 'ideas' | 'orders' | 'on its way' } | { coin: string };
     value: Dec | null;
   }[];
+  /** What is borrowed of the dollars in `lines`: they are what lies there, and `total` is less this. Left out: nothing is. */
+  borrowed?: Dec;
   /** A copied account stands in trading, and the total is that account alone. */
   copied: boolean;
+  /** What lies in a wallet of theirs that isn't open, a sentence each: it is in no total. Left out: nothing does. */
+  beside?: readonly string[];
 }
 
 export interface QuestionFacts {
@@ -66,8 +70,10 @@ export interface QuestionFacts {
   withdrawable?: Dec | null;
   /** Activity for the requested period, only when every source answered. Negative means paid. */
   sums?: Pick<Sums, 'fees' | 'funding' | 'earned' | 'blind' | 'missingFees' | 'pending'> | null;
-  /** A list those sums need couldn't be read, and nothing else is on its way. */
-  pastUnread?: boolean;
+  /** What keeps those sums from being whole although every list answered: a network fee, or the engine's own sentence about a gap. */
+  lacks?: string | null;
+  /** The list those sums need and that couldn't be read, by its sentence, while nothing else is on its way. */
+  pastUnread?: string | null;
   /** Coverage is decided by Money. The amount in trading cannot certify a bill. */
   cover?: {
     short: Dec;
@@ -173,22 +179,12 @@ export function unprotected(market: MarketId | null, f: QuestionFacts): Unprotec
   const own = tradeAt(pos, rate);
   const maxLoss =
     own && maxRealLossForPosition(own, bareSize, f.backingEquity?.[pos.market] ?? null, liqCap && atRate(liqCap, rate, 'ceil'));
-  const kind =
-    cover.is === 'late'
-      ? 'late-stop'
-      : cover.is === 'part'
-        ? 'part-stop'
-        : cover.is === 'unsure'
-          ? cover.why === 'server'
-            ? 'server-stop'
-            : 'unsure-stop'
-          : 'no-stop';
   return unprotectedLine({
     coin: targetCoin,
     side: pos.side,
     bareSize,
     mark: own?.mark ?? pos.mark,
-    kind,
+    kind: saidAs(cover),
     ...(cover.is === 'part' ? { coveredShare: shareCovered(cover, pos.size) } : {}),
     maxLoss,
     worstDay: f.worstDay?.[pos.market] ?? f.worstDay?.[market] ?? null,
@@ -244,7 +240,7 @@ const DOLLARS = {
   'on its way': ['in dollars on its way', 'als Dollar unterwegs'],
 } as const;
 /** Where it lies, in one sentence. Empty: there is nothing to tell apart. */
-function whereItLies(lines: WholeMoney['lines'], de: boolean): string {
+function whereItLies({ lines, borrowed }: Pick<WholeMoney, 'lines' | 'borrowed'>, de: boolean): string {
   const some = lines.flatMap(({ of, value }) => (value === null || money(value) === money('0') ? [] : [{ of, value }]));
   const coins = some.flatMap(({ of, value }) => ('coin' in of ? [{ name: of.coin, value }] : [])).sort((a, b) => cmp(b.value, a.value));
   const named = coins.slice(0, coins.length > COINS + 1 ? COINS : coins.length);
@@ -255,9 +251,12 @@ function whereItLies(lines: WholeMoney['lines'], de: boolean): string {
     // Without an amount: this sum stands nowhere on Home.
     ...(rest ? [de ? `der Rest in ${rest} weiteren Coins` : `the rest in ${rest} other coins`] : []),
   ];
-  if (!parts.length) return '';
+  const loan = borrowed ? onHome(borrowed, de) : null;
+  if (!parts.length) return loan === null ? '' : de ? `${loan} sind geliehen` : `${loan} is borrowed`;
   const listed = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} ${de ? 'und' : 'and'} ${parts.at(-1)!}` : parts[0]!;
-  return de ? `Das sind ${listed}` : `That is ${listed}`;
+  // Taken off at the end, so that the parts add up to the total.
+  const less = loan === null ? '' : de ? `, abzüglich ${loan} geliehen` : `, less ${loan} borrowed`;
+  return (de ? `Das sind ${listed}` : `That is ${listed}`) + less;
 }
 /** "How much do I have": Home's own total and where it lies. A part never stands as the whole. */
 function everything(w: WholeMoney | null, trading: Dec | null | undefined, de: boolean): Reply | null {
@@ -285,9 +284,10 @@ function everything(w: WholeMoney | null, trading: Dec | null | undefined, de: b
         : de
           ? `${dark[0]!} hat gerade keinen Preis und ist nicht mitgezählt`
           : `${dark[0]!} has no price now and isn’t counted`,
+    ...(w.beside?.length ? (de ? ['Deine anderen Wallets sind nicht mitgezählt'] : w.beside) : []),
   ];
   // What is listed is of now, and never the parts of a total of before.
-  const why = [w.had ? '' : whereItLies(w.lines, de), ...missing].filter(Boolean).join('. ');
+  const why = [w.had ? '' : whereItLies(w, de), ...missing].filter(Boolean).join('. ');
   if (w.had) {
     const [en, german] = 'at' in w.had ? [`at ${w.had.at}`, `um ${w.had.at}`] : [`on ${w.had.on}`, `am ${w.had.on}`];
     return reply(de ? `Was du ${german} hattest: ${v}` : `What you had ${en}: ${v}`, 'answer', why);
@@ -569,10 +569,10 @@ function soldReply({ sold, now }: QuestionFacts, de: boolean): Reply {
   const [did, way] = sold.side === 'short' ? ['zurückgekauft', 'höher'] : ['verkauft', 'niedriger'];
   const then =
     sold.than === 'further' && sold.by !== null
-      ? `Der Kurs ist jetzt für deine ${size} um ${cost(sold.by, true)} ${way}`
+      ? `Der Kurs ist jetzt ${german(sold.now)} USD: ${size} ${sold.side === 'short' ? `kosten ${cost(sold.by, true)} mehr` : `sind ${cost(sold.by, true)} weniger wert`}`
       : sold.than === 'not further'
         ? `Der Kurs ist jetzt nicht ${way}`
-        : `Der Kurs ist jetzt für diese Menge um weniger als einen Cent ${way}`;
+        : `Der Kurs ist jetzt ${way}, für diese Menge um weniger als einen Cent`;
   // The size stands once: here, or in the sentence after it.
   const what = sold.than === 'further' ? '' : `${size} `;
   return reply(`Dein ${stopDe} hat ${what}${sold.average ? 'im Schnitt ' : ''}bei ${german(sold.price)} USD ${did}. ${then}`);
@@ -771,8 +771,15 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
         return reply(
           say('Your past trades can’t be read right now', 'Deine bisherigen Trades können gerade nicht gelesen werden'),
           'cant tell',
+          // the engine names its lists in English alone
+          say(f.pastUnread, ''),
         );
-      if (intent !== 'funding' && f.sums?.missingFees) return unknown;
+      if (f.lacks === 'network fee' || (intent !== 'funding' && f.sums?.missingFees))
+        return {
+          ...unknown,
+          why: say('A network fee from that time isn’t known', 'Eine Netzwerkgebühr aus dieser Zeit ist nicht bekannt'),
+        };
+      if (f.lacks) return { ...unknown, why: say(f.lacks, '') };
       // Funding that was taken and isn't told yet is no reason to say that nothing was paid.
       if (intent === 'funding' && f.sums?.pending && !sign(f.sums.funding)) return unknown;
       const value = intent === 'result' ? f.sums?.earned : f.sums?.[intent];

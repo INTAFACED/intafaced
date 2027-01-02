@@ -230,8 +230,9 @@ export class Story implements Listens {
     const before = one.took;
     // Turned away before, and asked again without an answer: it can have gone through this time.
     if (said === null && before === false) one.took = null;
-    // Whoever has too little left by the evening, when nothing is under way any more, hears that for good. If it did go, their balance says so tonight.
-    const isTooLate = this.calm && !isFirst && said?.code === 'bank.partner_insufficient_funds';
+    // Whoever has too little left by the evening, or has used up their day, hears that for good when nothing is under way any more. If it did go, their
+    // balance says so tonight.
+    const isTooLate = this.calm && !isFirst && ['bank.partner_insufficient_funds', OVER_THE_DAY].includes(said?.code ?? '');
     Story.settles(one, Story.took(said), isFirst || isTooLate);
     // One that was turned away first and taken after a night left on the day it was taken.
     if (one.took === true && before !== true) one.known = Date.now();
@@ -257,6 +258,12 @@ export class Story implements Listens {
     const one = again ?? wallets.meant(who, to, { room: this.dice.one(wallets.rooms), cents });
     if (again === undefined) who.pays.push(one);
     const from = Date.now();
+    // Nobody asks for one again whose own time is over: no answer to that says what became of it, and the book of whoever counts does.
+    if (again !== undefined && wallets.isOver(one, this.nights.at(-1))) {
+      one.took ??= await wallets.counts(who, one);
+      if (one.took !== null) one.known ??= from;
+      return;
+    }
     const { took, code } = await wallets.pays(who, one);
     this.calls++;
     this.say(`${who.name} pays ${dollars(one.cents)} out of their wallet in ${one.room}${again === undefined ? '' : ', again'}: ${code}`);
@@ -820,9 +827,9 @@ export class Story implements Listens {
     if (why !== null && this.calm && this.at.bank.on) await pause(200);
   }
 
-  /** Asks until it is so. What never is stays wrong. */
+  /** Asks until it is so. What never is stays wrong. It waits by real time: a night that goes by meanwhile, on the town's own clock, doesn't use it up. */
   readonly stays = async (what: string, is: () => Promise<boolean>, most = 12_000): Promise<boolean> => {
-    for (const end = Date.now() + most; Date.now() < end; await pause(200)) if (await is()) return true;
+    for (const end = performance.now() + most; performance.now() < end; await pause(200)) if (await is()) return true;
     this.wrong('6 settles', `it stays that ${what}`, what.replace(/\d+/g, ''));
     return false;
   };

@@ -44,7 +44,11 @@ class Seen extends PhoneStage {
   }
 }
 const xOf = (place: number): number => stage.where(place);
-const make = (studies: readonly Used[] = [], positions: readonly Position[] = []): Seen => {
+const make = (
+  studies: readonly Used[] = [],
+  positions: readonly Position[] = [],
+  quote = live(partial<Quote>({ mark: '1002', last: '1002' })),
+): Seen => {
   const host = document.createElement('div');
   Object.defineProperties(host, { clientWidth: { value: 374 }, clientHeight: { value: 300 } });
   host.getBoundingClientRect = () => new DOMRect(0, 0, 374, 300);
@@ -61,7 +65,7 @@ const make = (studies: readonly Used[] = [], positions: readonly Position[] = []
     [sheet(0), sheet(1), sheet(2)],
     partial<Plug>({
       candles: () => Object.assign(live<readonly Candle[]>(candles), { older: () => Promise.resolve((older++, false)) }) as never,
-      quote: () => live(partial<Quote>({ mark: '1002', last: '1002' })),
+      quote: () => quote,
       positions: live(positions),
       orders: live([]),
       fills: live([]),
@@ -96,6 +100,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   stage.end();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -123,6 +128,25 @@ it('goes through the past under a finger, back to now, and says the candle that 
   for (let t = 64; t < 3000; t += 16) stage.frame(t);
   expect(xOf(200)).toBeCloseTo(before, 0);
   expect(stage.away.read()).toBe(false);
+});
+// Catches: figures above the candles that stay behind, while the candle, a line or a profile under them has long gone on.
+it('writes the figures above the candles again when the price goes on and nobody touches the chart', () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: 239.5 * 900_000 });
+  let last = '1002',
+    heard = (): void => {};
+  stage = make([], [], {
+    read: () => ({ is: 'known', value: partial<Quote>({ mark: last, last }), at: 0 }),
+    watch: (f) => {
+      heard = f;
+      return () => {};
+    },
+  });
+  for (let t = 16; t < 400; t += 16) stage.frame(t);
+  said[2] = [];
+  last = '1005';
+  heard();
+  for (let t = 400; t < 2000; t += 16) stage.frame(t);
+  expect(words(2)).toContain('1,005.0');
 });
 // Catches: their stop, target or order missing from the chart, under the desk's name, or a press on it that means another line.
 it('shows what is theirs under the phone’s own words, and finds the line under a finger', () => {
@@ -223,6 +247,43 @@ it('asks once for the price a line was let go at, and for nothing when the finge
   expect(asked[0]).toMatchObject({ do: 'protect', market: 'X-PERP' });
   expect(Number((asked[0] as Extract<Draft, { do: 'protect' }>).stop)).toBeCloseTo(997, 0);
 });
+// Catches: a finger that rests past the edge of the large chart and makes the price run away.
+it('asks for the price where the finger is, however long it trembles there', () => {
+  const stop = partial<NonNullable<Position['stop']>>({ orderId: 's', trigger: '995' });
+  stage = make(
+    [],
+    [
+      partial<Position>({
+        market: 'X-PERP',
+        side: 'long',
+        size: '1',
+        entry: '1000',
+        profit: '0',
+        liquidation: null,
+        stop,
+        target: null,
+        guardsRead: 'known',
+      }),
+    ],
+  );
+  stage.frame(16);
+  const edge = stage.plot + 20,
+    past = (trembles: number): string => {
+      const y = stage.yAt(995),
+        finger = stage.hand(edge, y)!;
+      for (let i = 0; i <= trembles; i++) {
+        finger.go(edge + (i % 2), 290, false);
+        stage.frame(32 + i * 16);
+      }
+      finger.end(edge, 290, true);
+      stage.answered(false);
+      for (let i = 0; i < 40; i++) stage.frame(5000 + i * 16);
+      return (asked.at(-1) as Extract<Draft, { do: 'protect' }>).stop as string;
+    };
+  const once = past(0);
+  expect(Number(once)).toBeLessThan(990);
+  expect(past(120)).toBe(once);
+});
 // Catches: a shape that stands elsewhere than the finger said, and a half-drawn one that stays when two fingers zoom.
 it('draws in one pull or point by point, and leaves nothing behind when something else begins', () => {
   stage = make();
@@ -242,4 +303,25 @@ it('draws in one pull or point by point, and leaves nothing behind when somethin
   for (const spot of [at(1003, 195), at(1006, 210)]) stage.hand(...spot)!.end(...spot, false);
   expect(drawn).toHaveLength(2);
   expect(drawn![1]!.at.map((x) => x.t / 900_000)).toEqual([195, 210]);
+});
+// Catches: a brush that waits for a second tap on the phone, or whose line is only its first and last point.
+it('draws by hand under a finger, whether it rested first or not', () => {
+  for (const rested of [false, true]) {
+    drawn = null;
+    stage = make();
+    stage.frame(16);
+    stage.take('brush');
+    const hand = stage.hand(60, 120)!;
+    if (rested) hand.rests!();
+    for (let i = 1; i <= 40; i++) hand.go(60 + 4 * i, 120 + 40 * Math.sin(i / 6), rested);
+    hand.end(220, 120 + 40 * Math.sin(40 / 6), true);
+    expect(drawn).toHaveLength(1);
+    expect(drawn![0]).toMatchObject({ shape: 'line', as: 'brush' });
+    expect(drawn![0]!.run!.length).toBeGreaterThan(4 * 5);
+    expect(stage.aim.read()).toBeNull();
+    stage.take('brush');
+    expect(stage.hand(60, 200)!.end(60, 200, false)).toBe(false);
+    expect(drawn).toHaveLength(1);
+    if (!rested) stage.end();
+  }
 });

@@ -7,6 +7,7 @@ import type { Chat, Morning, Offer } from '../../../plug/rooms/get-paid.ts';
 import { known } from '../../columns/trail.ts';
 import { squareCode } from '../../you/qr.ts';
 import { Letter, Sum } from '../family.tsx';
+import { CameLoose } from '../loose.tsx';
 import { PaysTo } from '../pays-to.tsx';
 import { billSays, LinesOf } from './invoice.tsx';
 import { CameRow, Copy, No, useGo, useHere } from './kit.tsx';
@@ -45,6 +46,10 @@ export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Mornin
             <p className="rk-note">This link has ended. Nobody can join or pay, and nobody is charged any more.</p>
           ) : bill?.paid ? (
             <p className="rk-note">The link can’t be paid again.</p>
+          ) : o.moved ? (
+            <p className="rk-note">
+              You’re paid into another wallet now, so this link can’t be paid any more, and it says so. Create a new one and send that.
+            </p>
           ) : stands === 'Past due' ? (
             <>
               <p className="rk-note">The due date has passed, so this link can’t be paid any more. Create a new invoice to ask again.</p>
@@ -75,10 +80,11 @@ export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Mornin
               <p className="rk-note">None since yesterday. {sum(o.got)} received before that.</p>
             )}
             {came.map((c) => (
-              <CameRow key={c.id} came={c} press={() => to(`paid-${c.code}.${c.id}`)} />
+              <CameRow key={c.id} came={c} offers={morning.offers} press={() => to(`paid-${c.code}.${c.id}`)} />
             ))}
           </Box>
         ) : null}
+        {member ? null : <ByHand offer={o} />}
         {member ? null : change}
       </div>
       {member ? (
@@ -94,6 +100,17 @@ export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Mornin
       ) : null}
     </div>
   );
+}
+function ByHand({ offer }: { offer: Offer }): JSX.Element | null {
+  const { engine, Box, to } = useHere(),
+    sale = known(useLive(engine.sale(offer.code)));
+  return sale?.loose?.length ? (
+    <Box>
+      <div className="gr-in">
+        <CameLoose of={sale} take={engine.byHand} stray={(id) => to(`paid-${offer.code}.${id}`)} />
+      </div>
+    </Box>
+  ) : null;
 }
 /** The link, as a code to scan and to copy. */
 export function Link({

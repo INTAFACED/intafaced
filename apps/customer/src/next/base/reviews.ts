@@ -33,9 +33,11 @@ const list = (all: readonly string[], most: number): string => {
  * The draft as a title or a button may name it. Of "a stop on every trade" only the stops that the review let through count: a trade whose stop is
  * nearer already, or whose new one would fire at once, stays as it is, and no button promises it. For words only, never to be sent.
  */
-export function whatGoes(draft: Draft, seen: Pick<Preview, 'guards'> | null | undefined): Draft {
+export function whatGoes(draft: Draft, seen: Pick<Preview, 'guards' | 'cancels'> | null | undefined): Draft {
   const set = seen?.guards ?? [],
     [one] = set;
+  if (draft.do === 'leave' && seen?.cancels)
+    return { do: 'leave', orders: seen.cancels.map(({ id }) => id), stops: set.map(({ market, stop }) => ({ market, stop })) };
   if (draft.do !== 'protect all' || !one) return draft;
   return set.length === 1
     ? { do: 'protect', market: one.market, stop: one.stop, target: 'keep' }
@@ -199,7 +201,7 @@ function namesOf(runs: readonly Trades[]): string {
 }
 const waitsSay = (runs: readonly Trades[], end: string): string | false =>
   runs.length > 0 &&
-  `${namesOf(runs)} ${runs.length === 1 ? 'opens' : 'open'} nothing before ${end} either, and ${runs.length === 1 ? 'goes on by itself' : 'go on by themselves'} after that.`;
+  `${namesOf(runs)} ${runs.length === 1 ? 'opens' : 'open'} nothing before ${end} either, and ${runs.length === 1 ? 'continues' : 'continue'} automatically after that.`;
 /** What they hold and what they made, by the same figures as their own page: a loss is never rounded down to less. */
 function nowSays(runs: readonly Trades[]): string {
   const alone = runs.length === 1,
@@ -376,7 +378,7 @@ export function warnSays(x: Pick<LimitNow, 'now' | 'lost' | 'until' | 'ideas'> &
     ends = later
       ? endsSay(ideas, 'a limit', '')
       : endsSay(ideas, lost !== null && cmp(lost, most) >= 0 ? 'now' : 'then', moment(until, now));
-  return ends.length > 0 ? ['It only warns about your own trades. What trades by itself ends with it.', ...ends] : [];
+  return ends.length > 0 ? ['It only warns about your own trades. Automated trading ends with it.', ...ends] : [];
 }
 
 // ---------------------------------------------------------------- the rule that is met now

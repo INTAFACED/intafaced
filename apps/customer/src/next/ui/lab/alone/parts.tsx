@@ -1,15 +1,15 @@
 /** The pieces of an idea that trades by itself, shared by the desktop and the phone: the offer, the form, how it does, and what stops it. */
-import { centsOf, noBetter } from '../../../base/cents.ts';
+import { centsOf, nearest, noBetter } from '../../../base/cents.ts';
 import { Fragment, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { abs, div, isZero, max, min, mul, round, sign } from '../../../base/dec.ts';
 import { useLive } from '../../../base/use-live.ts';
 import { NOT_YET } from '../../../base/known.ts';
-import { ARRIVES, holdingOf } from '../../../base/also-said.ts';
+import { ARRIVES, holdingOf, isBooked, madeCents } from '../../../base/also-said.ts';
 import { opensAt } from '../../../base/reviews.ts';
 import type { Dec, Plug } from '../../../plug.ts';
 import type { AloneResult, AloneRun } from '../../../plug/alone.ts';
 import type { LabResult, LabTest } from '../../../plug/lab.ts';
-import { day, Face, hour, long, many, when } from '../../columns/kit.tsx';
+import { day, exactHour, Face, hour, long, many, when } from '../../columns/kit.tsx';
 import { known } from '../../columns/trail.ts';
 import { Amount, land, Lit, whyOf } from '../parts.tsx';
 import type { Lab } from '../state.ts';
@@ -40,7 +40,6 @@ import {
   lossOf,
   madeOf,
   madeWith,
-  madeZero,
   mayStop,
   meanOf,
   namedOf,
@@ -120,25 +119,25 @@ export function Offer({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
     );
   if (no) return <p className="alone-offer no">{no}</p>;
   if (alone.may.is === 'loading') return null;
-  if (!may) return <p className="alone-offer no">Whether it can trade by itself can’t be read right now.</p>;
-  if (!may.start && !begun) return <p className="alone-offer no">Ideas can’t trade by themselves here yet.</p>;
+  if (!may) return <p className="alone-offer no">Automated trading status can’t be read right now.</p>;
+  if (!may.start && !begun) return <p className="alone-offer no">Automated trading isn’t available here yet.</p>;
   return (
     <div className="alone-offer">
       <button type="button" className={know?.heavy && !begun ? 'press quiet' : 'press'} onClick={() => alone.open(test.id)}>
-        {begun ? 'Go on where you stopped' : know?.heavy ? 'Let it trade anyway' : 'Let it trade by itself'}
+        {begun ? 'Continue setup' : know?.heavy ? 'Automate anyway' : 'Automate this idea'}
       </button>
       <span>
         {begun
-          ? 'You began this and it isn’t trading yet.'
+          ? 'Setup isn’t finished. It isn’t trading yet.'
           : know?.heavy
             ? sign(result.net) <= 0
-              ? 'It lost money in its test. You would have to say yes to that first.'
-              : 'It failed its final check. You would have to say yes to that first.'
+              ? 'It lost money in its backtest. You have to accept that first.'
+              : 'It failed its final check. You have to accept that first.'
             : lab.idea?.kept.state === 'closed' && test.kind === 'try'
-              ? 'You say how much it gets and when it must stop. The final check isn’t used yet: it would tell you more first.'
+              ? 'You set its balance and its loss limits. The final check is still unused and would tell you more first.'
               : lab.idea?.kept.state === 'spoiled' && test.kind === 'try'
-                ? 'You say how much it gets and when it must stop. Its final check is lost, so nobody knows how it does on days you hadn’t seen.'
-                : 'You say how much it gets and when it must stop.'}
+                ? 'You set its balance and its loss limits. Its final check is lost, so its result on unseen days is unknown.'
+                : 'You set its balance and its loss limits.'}
       </span>
     </div>
   );
@@ -204,9 +203,9 @@ export function Start({
     now = busy ? SIGNS.indexOf(alone.step ?? 'open_account') : -1,
     hints: Readonly<Record<Field, string>> = {
       money: haveWords(room),
-      each: tested || (left.includes('size') ? 'You never said this, so the test used a size of its own.' : ''),
-      day: said(typed && roomWords(typed.day, typed.each, test), 'Once that much is lost it stops for good, not only for that day.'),
-      total: said(typed && roomWords(typed.total, typed.each, test), 'Once that much is lost it stops for good too.'),
+      each: tested || (left.includes('size') ? 'You didn’t set this, so the backtest used its own size.' : ''),
+      day: said(typed && roomWords(typed.day, typed.each, test), 'At this loss it stops for good, not only for that day.'),
+      total: said(typed && roomWords(typed.total, typed.each, test), 'At this loss it also stops for good.'),
     };
   if (!form || !typed || !test.asRun) return null;
   return (
@@ -214,7 +213,7 @@ export function Start({
       ref={land}
       tabIndex={-1}
       className="alone-start"
-      aria-label="Let it trade by itself"
+      aria-label="Automate this idea"
       onSubmit={(e) => {
         e.preventDefault();
         go();
@@ -226,10 +225,10 @@ export function Start({
             <span role="status">
               <b>
                 {first.state === 'running'
-                  ? `This idea already trades by itself${first.began ? ` since ${when(first.began)}` : ''}.`
-                  : 'You began this already, and it waits for your wallet.'}
+                  ? `This idea is already trading${first.began ? ` since ${when(first.began)}` : ''}.`
+                  : 'Already started, and waiting for your wallet.'}
               </b>{' '}
-              Another one trades beside it, with money of its own.
+              A second one trades alongside it with its own money.
             </span>
             <span className="picks">
               <button type="button" disabled={busy} onClick={() => alone.look({ is: 'run', id: first.id })}>
@@ -243,7 +242,7 @@ export function Start({
         ) : null}
         {know ? (
           <div className={know.heavy ? 'alone-asks heavy' : 'alone-asks'}>
-            <h3>What its test found</h3>
+            <h3>Backtest warnings</h3>
             <span>{know.says ? <Lit of={know.says} /> : 'Whether this was more than luck isn’t known.'}</span>
             {unchecked ? <span>{unchecked}</span> : null}
             <span className="picks">
@@ -290,7 +289,7 @@ export function Start({
           {left.includes('candle') ? (
             <div className="alone-asks">
               <span>
-                You never said how often it looks at the price. In its test it looked <b>every {everyOf(test.step)}</b>.
+                You didn’t set how often it checks the price. In its backtest it checked <b>every {everyOf(test.step)}</b>.
               </span>
               <span className="picks">
                 <button type="button" aria-pressed={form.candle} disabled={busy || begun} onClick={candle}>
@@ -313,7 +312,7 @@ export function Start({
               </span>
               <span className="picks">
                 <button type="button" aria-pressed={wants} disabled={busy} onClick={bigger}>
-                  I want them that large
+                  Use this size anyway
                 </button>
               </span>
             </div>
@@ -324,8 +323,8 @@ export function Start({
         <h3>What that means</h3>
         {waits ? (
           <p className="alone-waits">
-            <b>You reached your own limit for today.</b> You can start it now, but it opens nothing before{' '}
-            <b>{opensAt(waits, Date.now())}</b>, when the day of your limits begins anew.
+            <b>You reached your daily limit.</b> You can start it now, but it opens nothing before <b>{opensAt(waits, Date.now())}</b>, when
+            the day of your limits begins anew.
           </p>
         ) : null}
         {means && one ? (
@@ -355,13 +354,11 @@ export function Start({
             </li>
           </ul>
         ) : (
-          <p className="alone-empty">
-            Once the four amounts are there, this says what they come to, and what they would have done to its own test.
-          </p>
+          <p className="alone-empty">Enter all four amounts to see what they add up to and how its backtest would have ended with them.</p>
         )}
         {means && again ? (
           <>
-            <h3>Its test, with your amounts</h3>
+            <h3>Its backtest with your amounts</h3>
             <p className="alone-again">
               <Lit of={againWords(again)} />
             </p>
@@ -370,8 +367,8 @@ export function Start({
         ) : null}
       </section>
       <section>
-        <h3>What your wallet may be asked for</h3>
-        <ol className="alone-signs" aria-label="What your wallet may be asked for">
+        <h3>What your wallet signs</h3>
+        <ol className="alone-signs" aria-label="What your wallet signs">
           {SIGNS.map((step, i) => (
             <li
               key={step}
@@ -398,7 +395,7 @@ export function Start({
         )}
         <p>
           {begun
-            ? 'What you signed already is done and is asked for only once. The amounts can’t change any more.'
+            ? 'Completed signatures aren’t asked for again. The amounts can no longer change.'
             : (missing ?? 'Nothing trades before the last signature.')}
         </p>
         <Said alone={alone} at={at} />
@@ -413,7 +410,7 @@ export function Start({
 export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | null }): JSX.Element {
   const on = result ? ` on ${dollars(result.money)}` : '',
     isOver = run.state === 'over',
-    made = run.inAll,
+    made = run.inAll && madeCents(run, run.inAll),
     // Nobody can count what it made, and still its money is there.
     lies = run.made === null && run.worth !== null ? `Strategy balance ${exact(noBetter(run.worth), false)}. ` : '',
     may = run.permission,
@@ -435,7 +432,7 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
           'It never traded.'
         ) : made === null ? (
           'PnL unavailable.'
-        ) : madeZero(made) ? (
+        ) : isZero(made) ? (
           done ? (
             `It made nothing${on}.`
           ) : (
@@ -445,7 +442,7 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
           <>
             {head.begins}{' '}
             <b className={head.tone}>
-              {sign(made) < 0 ? 'lost' : 'made'} {exact(abs(noBetter(made)), false)}
+              {sign(made) < 0 ? 'lost' : 'made'} {exact(abs(made), false)}
             </b>
             {on}.
           </>
@@ -458,15 +455,15 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
           {until ? `No idea of yours opens anything before ${opensAt(until, Date.now())}. ` : ''}
           {run.leaving ? (
             <b className="warn">
-              An order left before it ended and has no answer yet, so it may still open something.
-              {run.closing ? ' Whatever that opens is closed at once.' : ''}
+              An order sent before it ended is still unconfirmed and may still open a position.
+              {run.closing ? ' Anything it opens is closed immediately.' : ''}
             </b>
           ) : run.closing && run.holds?.length ? (
-            'What it held is still being closed.'
+            'Its position is still being closed.'
           ) : (
             <>
               <Holds run={run} />
-              {run.needsThem ? <b className="warn">It can’t close that any more. Only your own wallet can.</b> : null}
+              {run.needsThem ? <b className="warn">It can’t close that any more. Only your wallet can.</b> : null}
             </>
           )}{' '}
           <Left run={run} />
@@ -476,8 +473,8 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
         <p>Trading starts only after your final signature.</p>
       ) : may?.over ? (
         <p>
-          <b className="warn">Its permission to trade ended {when(may.until)}.</b> It opens and closes nothing until you let it go on, and
-          only a stop at the exchange still works. <Holds run={run} /> {lies}
+          <b className="warn">Its permission to trade ended {when(may.until)}.</b> It opens and closes nothing until you renew it, and only
+          a stop at the exchange still works. <Holds run={run} /> {lies}
         </p>
       ) : (
         <p>
@@ -627,8 +624,8 @@ function Both({ run, result, test, of }: { run: AloneRun; result: AloneResult; t
 }
 /** What it holds, as a sentence in the line that says how it stands. One without a stop stands out, because nothing protects it. */
 function Holds({ run }: { run: AloneRun }): JSX.Element {
-  if (run.holds === null) return <b className="warn">What it holds can’t be read right now, so something may be open.</b>;
-  if (!run.holds.length) return <>{run.state === 'over' ? 'It holds nothing any more.' : 'It holds nothing right now.'}</>;
+  if (run.holds === null) return <b className="warn">Its position can’t be read right now, so something may be open.</b>;
+  if (!run.holds.length) return <>No open position.</>;
   return (
     <>
       {run.holds.map((one) => (
@@ -642,7 +639,7 @@ function Holds({ run }: { run: AloneRun }): JSX.Element {
               , and its stop at <b>${many(one.stop.at)}</b> loses about <b>{exact(abs(one.stop.loss), false)}</b> from here.
             </>
           ) : (
-            <b className="warn">, and no stop protects it.</b>
+            <b className="warn">, with no stop loss.</b>
           )}{' '}
         </span>
       ))}
@@ -651,7 +648,7 @@ function Holds({ run }: { run: AloneRun }): JSX.Element {
 }
 /** What is used of each limit, drawn and said. */
 export function Limits({ run }: { run: AloneRun }): JSX.Element {
-  const lost = (of: Dec | undefined): Dec | null => (of === undefined ? null : sign(of) < 0 ? abs(noBetter(of)) : '0'),
+  const lost = (of: Dec | undefined): Dec | null => (of === undefined ? null : sign(of) < 0 ? abs(madeCents(run, of)) : '0'),
     line = (name: string, of: Dec | null, most: Dec): JSX.Element => {
       const part =
         of === null || isZero(most) ? 0 : Math.min(100, Number(round(mul(div(of, most, 'half-up'), '100', 'half-up'), 1, 'half-up')));
@@ -677,17 +674,17 @@ export function Limits({ run }: { run: AloneRun }): JSX.Element {
         {run.state === 'over'
           ? 'It had'
           : run.permission?.over
-            ? 'Its permission is over, so at these it closes nothing until you let it go on. It has'
-            : 'At either one it closes what it holds and stops for good. It has'}{' '}
+            ? 'Its permission is over, so at these it closes nothing until you renew it. It has'
+            : 'At either limit it closes its position and stops for good. It has'}{' '}
         {exact(run.each, false)} for each trade, and one trade at a time.
       </p>
       {run.ends !== null && run.state !== 'over' ? (
         <p className="words dim">
-          Scheduled stop on {day(run.ends)} at {hour(run.ends)}.
+          Scheduled stop on {day(run.ends)} at {exactHour(run.ends)}.
         </p>
       ) : run.permission && !run.permission.renews ? (
         <p className="words dim">
-          The exchange lets it trade until {when(run.permission.until)}. Two weeks before that you can let it go on, with one signature.
+          The exchange lets it trade until {when(run.permission.until)}. You can renew it with one signature from two weeks before.
         </p>
       ) : null}
     </>
@@ -697,7 +694,7 @@ const SHOWN = 40;
 /** `money`: what it started with. Null: not known. */
 export function Did({ run, money }: { run: AloneRun; money: Dec | null }): JSX.Element {
   const all = didOf(run, money);
-  if (!all.length) return <p className="words">Nothing yet. It looks for the first time when a candle ends.</p>;
+  if (!all.length) return <p className="words">Nothing yet. The first check runs when a candle closes.</p>;
   return (
     <ul className="alone-did">
       {all.slice(0, SHOWN).map((one, i) => (
@@ -713,8 +710,7 @@ export function Did({ run, money }: { run: AloneRun; money: Dec | null }): JSX.E
 }
 export function LeftOut({ result }: { result: AloneResult | null }): JSX.Element {
   if (!result) return <p className="words">This can’t be read right now.</p>;
-  if (!result.skipped.length)
-    return <p className="words">{result.trades.length ? 'Nothing. It took every trade its rule asked for.' : 'Nothing.'}</p>;
+  if (!result.skipped.length) return <p className="words">{result.trades.length ? 'None. It took every signal.' : 'Nothing.'}</p>;
   return (
     <ul className="alone-did">
       {result.skipped.map((one) => (
@@ -726,13 +722,15 @@ export function LeftOut({ result }: { result: AloneResult | null }): JSX.Element
     </ul>
   );
 }
-export function RunTrades({ result, isOver }: { result: AloneResult | null; isOver: boolean }): JSX.Element {
+export function RunTrades({ result, run }: { result: AloneResult | null; run: AloneRun | null | undefined }): JSX.Element {
   if (!result?.trades.length)
-    return <p className="words">{!result ? 'This can’t be read right now.' : isOver ? 'It made no trade.' : 'No trade yet.'}</p>;
+    return (
+      <p className="words">{!result ? 'This can’t be read right now.' : run?.state === 'over' ? 'It made no trade.' : 'No trade yet.'}</p>
+    );
   const rows = [...result.trades].reverse(),
     cents = centsOf(
       rows.map(({ net }) => net ?? '0'),
-      noBetter,
+      run && isBooked(run) ? nearest : noBetter,
     );
   return (
     <table className="lab-trades">
@@ -801,7 +799,7 @@ export function StopIt({
           aria-busy={alone.busy === back}
           onClick={() => alone.bringBack(run.id, true)}
         >
-          {alone.busy === back ? 'Waiting for your wallet' : 'Close its trade and bring its money back'}
+          {alone.busy === back ? 'Waiting for your wallet' : 'Close its position and withdraw its balance'}
         </button>
       );
     const stands = run.worth && noBetter(run.worth),
@@ -829,8 +827,8 @@ export function StopIt({
             {alone.busy === back
               ? 'Waiting for your wallet'
               : ends
-                ? 'Take its permission back'
-                : `Bring its ${stands ? exact(stands, false) : 'money'} back`}
+                ? 'Revoke its permission'
+                : `Withdraw its ${stands ? exact(stands, false) : 'balance'}`}
           </button>
         ) : null}
       </>
@@ -851,7 +849,7 @@ export function StopIt({
           aria-busy={alone.busy === on}
           onClick={() => alone.renew(run.id, run.permission!.over)}
         >
-          {alone.busy === on ? 'Waiting for your wallet' : 'Let it go on'}
+          {alone.busy === on ? 'Waiting for your wallet' : 'Renew'}
         </button>
       ) : null}
       {goesOn && !lab ? null : goesOn && alone.inAssistant?.(test) ? (
@@ -919,20 +917,20 @@ export function RunLine({ alone, run }: { alone: Alone; run: AloneRun }): JSX.El
           On {run.coin} ·{' '}
           {run.state === 'running'
             ? run.permission?.over
-              ? 'Its permission ended. Let it go on, or stop it'
+              ? 'Its permission ended. Renew or stop it'
               : run.permission?.renews
                 ? `May trade until ${when(run.permission.until)}`
                 : run.began
-                  ? `Trades by itself since ${when(run.began)}`
-                  : 'Trades by itself'
+                  ? `Automated since ${when(run.began)}`
+                  : 'Automated'
             : run.state === 'waiting'
-              ? 'Waits for your wallet'
+              ? 'Waiting for your wallet'
               : run.closing
-                ? 'Stopped, and still closing'
+                ? 'Stopped, still closing'
                 : run.leaving
-                  ? 'Stopped, and its last order has no answer yet'
+                  ? 'Stopped, last order still unconfirmed'
                   : run.left?.arrives
-                    ? 'Taken back, and what you signed has no answer yet'
+                    ? 'Taken back, signature still unconfirmed'
                     : run.holds?.length
                       ? `Over, and ${run.needsThem ? 'only you can close' : 'still holds'} ${holdingOf(run.holds)}`
                       : `Over${run.ended ? ` since ${when(run.ended)}` : ''}`}
@@ -942,7 +940,7 @@ export function RunLine({ alone, run }: { alone: Alone; run: AloneRun }): JSX.El
       <span className="n">
         {run.state === 'waiting' ? null : run.inAll !== null ? (
           // A line doesn't know how many trades stand behind it, so a gain has its colour only on its own page.
-          <b className={madeOf(run.inAll, null, false).tone}>{exact(noBetter(run.inAll))}</b>
+          <b className={madeOf(madeCents(run, run.inAll), null, false).tone}>{exact(madeCents(run, run.inAll))}</b>
         ) : run.state === 'over' && !run.unread ? (
           // Its account went to a newer one. Its own page counts it from its trades.
           <small>{run.began === null ? 'Never traded' : 'See what it made'}</small>
@@ -961,13 +959,15 @@ export const hasAlone = (alone: Alone): boolean => {
 /** The name of that list: while nothing of it trades any more, it doesn't say that it does. */
 export const listName = (alone: Alone): string =>
   alone.unread !== null || (alone.list ?? []).some((one) => one.state !== 'over' || one.closing) || (known(alone.now)?.acts.length ?? 0) > 0
-    ? 'Trading by itself'
-    : 'What traded by itself';
+    ? 'Automated'
+    : 'Automated trading';
 export function AloneList({ alone, most = 4, stops = true }: { alone: Alone; most?: number; stops?: boolean }): JSX.Element {
   const all = alone.list ?? [],
     on = all.filter((one) => one.state !== 'over' || one.closing),
     // Where money still lies is never cut off the end of the list.
-    lies = all.filter((one) => !on.includes(one) && (one.unread || !!one.holds?.length || (one.worth !== null && !madeZero(one.worth)))),
+    lies = all.filter(
+      (one) => !on.includes(one) && (one.unread || !!one.holds?.length || (one.worth !== null && !isZero(noBetter(one.worth)))),
+    ),
     first = [...on, ...lies],
     shown = [...first, ...all.filter((one) => !first.includes(one))].slice(0, Math.max(first.length, most)),
     now = known(alone.now),
@@ -994,7 +994,7 @@ const shortly = (name: string): string => (name.length > 24 ? `${name.slice(0, 2
 /** One press stops what we can stop. What only a wallet can end stands under it, with its own button, and nothing here says "off" before both sides do. */
 export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.Element {
   const now = known(alone.now),
-    why = whyOf(alone.now, 'Looking at everything that can trade for you.'),
+    why = whyOf(alone.now, 'Checking everything that can trade for you.'),
     [pressed, press] = useState(false),
     busy = alone.busy === 'all',
     walletBusy = alone.busy === 'wallet',
@@ -1064,29 +1064,29 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
         <p>
           {now.off
             ? now.stays.length
-              ? 'What stays trades by itself once its price comes. You end it in Money, under “From your wallet”.'
-              : 'Nothing of yours trades or pays by itself.'
+              ? 'What remains fills once its price is reached. Cancel it in Money, under “From your wallet”.'
+              : 'No automated trades or payments.'
             : now.tradesNothing && theirs.length
-              ? 'The permission to trade there is gone, so nobody can close it for you until you sign once. A stop at the exchange still works.'
+              ? 'The trading permission has ended, so nobody can close it for you until you sign once. A stop loss at the exchange still works.'
               : now.tradesNothing
                 ? now.pays.length
                   ? stillPays(now.pays)
                   : now.hasAssistantAccess && !now.unread.length
                     ? 'No orders are running on their own.'
-                    : 'Whether a payment of yours repeats can’t be checked right now.'
+                    : 'Recurring payments can’t be checked right now.'
                 : pressed && !busy && !may && now.wallets.length
-                  ? 'What we can stop is stopped. The rest is in your own wallet, and only that wallet can end it.'
+                  ? 'Everything we can stop has stopped. The rest is in your own wallet, and only that wallet can end it.'
                   : onlyLeftUnread(now)
-                    ? 'It never traded. What still lies there, and whether the exchange still lists its permission, can’t be read right now. We keep asking.'
+                    ? 'It never traded. Its balance and its permission at the exchange can’t be read right now. We keep checking.'
                     : now.unread.length
-                      ? 'Something of yours may still trade where nothing could be read. We keep asking.'
+                      ? 'Some of it couldn’t be read and may still be trading. We keep checking.'
                       : leaving
                         ? leaving.says
                         : may
-                          ? 'One press stops all that we can stop. It ends for good and doesn’t come back by itself.'
+                          ? 'One press stops everything we can stop, for good. Nothing restarts on its own.'
                           : now.wallets.length
                             ? 'It is in your own wallet, so only that wallet can end it.'
-                            : 'It opens nothing any more. This page says so as soon as the last of it is closed.'}
+                            : 'It opens nothing more. The last position is still closing.'}
         </p>
         {now.hasAssistantAccess ? (
           <p>Stop everything also disconnects Your AI and cancels open invitations. A connection alone can’t trade.</p>
@@ -1112,7 +1112,7 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
             >
               {alone.busy === `back:${one.id}`
                 ? 'Waiting for your wallet'
-                : `Close ${(may || theirs.length > 1) && one.name ? `“${shortly(one.name)}”` : 'it'} with your wallet and bring its money back`}
+                : `Close ${(may || theirs.length > 1) && one.name ? `“${shortly(one.name)}”` : 'it'} with your wallet and withdraw its balance`}
             </button>
           </p>
         ))}
@@ -1148,8 +1148,8 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
             <h3>Your wallet {short(one.wallet)}</h3>
             <p>
               {one.here
-                ? 'It buys by itself, straight at the exchange. Only a signature of this wallet ends that.'
-                : 'It buys by itself, and only a signature of that wallet ends it. Open that wallet here, then press again.'}
+                ? 'It buys automatically at the exchange. Only this wallet’s signature ends it.'
+                : 'It buys automatically, and only that wallet’s signature ends it. Open that wallet here, then press again.'}
             </p>
             {one.here ? (
               <p className="picks">
@@ -1171,7 +1171,7 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
                 ) : null}
               </p>
             ) : null}
-            {one.elsewhere ? <p className="dim">One from another app may be a stop that protects you. Look there first.</p> : null}
+            {one.elsewhere ? <p className="dim">An order from another app may be a stop loss. Check there first.</p> : null}
           </section>
         );
       })}

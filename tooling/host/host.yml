@@ -104,8 +104,11 @@ services:
       WATCH_KEY: ${WATCH_KEY:?}
       WATCH_RINGS: ${WATCH_RINGS:-on}
       WATCH_PUSHES: ${WATCH_PUSHES:-off}
+      WATCH_NIGHT: ${WATCH_NIGHT:-22-7}
       WATCH_FOUNDERS: ${IDENTITY_FOUNDER_NITRO_USER_ID:-},${IDENTITY_FOUNDER_PHANTOM_USER_ID:-}
       WATCH_SECOND_PERSON: ${WATCH_SECOND_PERSON:-}
+      # A tap on an alarm about shops opens it there. Blank: the phone says what to do, and opens no page of it.
+      WATCH_CONSOLE: ${ADMIN_ORIGIN:-}
       WATCH_OTHER_SITE: ${WATCH_OTHER_SITE:-}
       WATCH_OTHER_KEY: ${WATCH_OTHER_KEY:-}
       WATCH_STATE: /app/.data

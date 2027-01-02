@@ -135,12 +135,12 @@ export const ALLOW: Readonly<Record<Exclude<Allow, 'fee'>, string>> = {
 };
 const SAY: Readonly<Record<Parameters<Acting['say']>[0], string>> = {
   'Connect declined': 'The wallet was not connected. Nothing was sent.',
-  'Signer not on venue network': 'Connect the wallet you trade with first. Nothing was sent.',
+  'Signer not on venue network': 'Connect your trading wallet first. Nothing was sent.',
   'Session needed': 'Allow trading in this tab first. Nothing was sent.',
   'Session key gone': 'Trading is no longer allowed in this tab. Allow it again. Nothing was sent.',
   'Approve our fee': 'Agree to the INTAFACED fee',
   'Not what was asked': 'Your wallet was asked for something else than this. Nothing was signed or sent.',
-  'Prepare unread': 'Our own service gave no answer that could be read, so this press sent nothing. Try again in a moment.',
+  'Prepare unread': 'Our service returned an unreadable response, so nothing was sent. Try again in a moment.',
 };
 /** What the page says before it is asked, and what it is told when it asks. */
 export const inUse = (uses: number): string =>
@@ -571,7 +571,7 @@ export function createAccess(person: Person, wallet: Wallet) {
    */
   async function oneBalance(): Promise<Refused | null> {
     const mine = owner();
-    if (!mine || !person.userId() || !status()) return { refused: 'next.no_wallet', words: 'Connect the wallet you trade with first.' };
+    if (!mine || !person.userId() || !status()) return { refused: 'next.no_wallet', words: 'Connect your trading wallet first.' };
     const { accountMode } = venueApi(person.api());
     const apart = await accountMode(mine);
     if (!apart.ok) return refusedAs(apart);
@@ -591,7 +591,7 @@ export function createAccess(person: Person, wallet: Wallet) {
   async function refer(): Promise<Refused | null> {
     const mine = owner();
     const code = status()?.referralCode;
-    if (!mine || !person.userId() || !code) return { refused: 'next.no_wallet', words: 'Connect the wallet you trade with first.' };
+    if (!mine || !person.userId() || !code) return { refused: 'next.no_wallet', words: 'Connect your trading wallet first.' };
     const no = notSent(await actions.run({ kind: 'set_referrer', code }, { actionKey: keys.referrer(mine, draftId()) }));
     if (no) return no;
     const { referral } = venueApi(person.api());
@@ -607,7 +607,7 @@ export function createAccess(person: Person, wallet: Wallet) {
     const mine = owner();
     const userId = person.userId();
     const on = status();
-    if (!mine || !userId || !on) return { refused: 'next.no_wallet', words: 'Connect the wallet you trade with first.' };
+    if (!mine || !userId || !on) return { refused: 'next.no_wallet', words: 'Connect your trading wallet first.' };
     const venue = venueApi(person.api());
     let done = false;
     const ended = (refusal: Refused | null) => {
@@ -649,7 +649,7 @@ export function createAccess(person: Person, wallet: Wallet) {
         }
         // A no to connecting the wallet for trading comes back without words. Nothing went to the exchange then.
         if (result.kind === 'rejected' || (result.kind === 'unconnected' && result.detail === null))
-          return { refused: 'next.wallet_rejected', words: 'You turned it down in your wallet.' };
+          return { refused: 'next.wallet_rejected', words: 'Rejected in your wallet.' };
         if ('code' in result && result.code === NOT_WHAT_WAS_ASKED) return { refused: result.code, words: SAY['Not what was asked'] };
         if ('code' in result && result.code === 'trade.account_frozen_self') saidFrozen = true;
         const detail = 'message' in result ? result.message : (result.detail ?? '');
@@ -687,7 +687,7 @@ export function createAccess(person: Person, wallet: Wallet) {
     const mine = owner();
     const userId = person.userId();
     const on = status();
-    if (!mine || !userId || !on) return { refused: 'next.no_wallet', words: 'Connect the wallet you trade with first.' };
+    if (!mine || !userId || !on) return { refused: 'next.no_wallet', words: 'Connect your trading wallet first.' };
     const venue = venueApi(person.api());
     const taken = async (): Promise<Refused | null> => {
       if (what === 'trading') {

@@ -21,7 +21,9 @@ import {
   keyOf,
   linesOf,
   onlyReached,
+  onStudy,
   saysOf,
+  sinceOf,
   unitOf,
   WATCH_FRAMES,
   watchOf,
@@ -117,15 +119,18 @@ function Study({ side, change }: { side: WatchSide; change: (next: WatchSide) =>
   const lines = linesOf(side);
   return (
     <>
-      {one.inputs.map((input, i) => (
-        <Num
-          key={input.name}
-          label={`${one.name}, ${input.name.toLowerCase()}`}
-          value={side.set[i] ?? input.first}
-          fits={(v) => v >= input.min && v <= input.max && (!!input.step || Number.isInteger(v))}
-          change={(v) => change({ ...side, set: one.inputs.map((x, k) => (k === i ? v : (side.set[k] ?? x.first))) })}
-        />
-      ))}
+      {one.inputs.map((input, i) =>
+        // The start was pressed on the chart, and the average itself has no distance from it.
+        input.moment || (one.id === 'avwap' && side.line === 0) ? null : (
+          <Num
+            key={input.name}
+            label={`${one.name}, ${input.name.toLowerCase()}`}
+            value={side.set[i] ?? input.first}
+            fits={(v) => v >= input.min && v <= input.max && (!!input.step || Number.isInteger(v))}
+            change={(v) => change({ ...side, set: one.inputs.map((x, k) => (k === i ? v : (side.set[k] ?? x.first))) })}
+          />
+        ),
+      )}
       {lines.length > 1 ? (
         <Select label={`Which line of ${one.name}`} value={String(side.line)} change={(v) => change({ ...side, line: Number(v) })}>
           {lines.map((x) => (
@@ -184,6 +189,8 @@ export interface ConditionProps {
   readonly market: Market;
   /** What it begins with. Another one begins anew. */
   readonly first?: Draft;
+  /** Or a study as it stands on a chart of these candles. */
+  readonly on?: { readonly id: string; readonly p: readonly number[]; readonly step: string };
   /** The alert that is changed. Without it a new one is set. */
   readonly edits?: Alert;
   readonly done: (alert: Alert) => void;
@@ -191,8 +198,8 @@ export interface ConditionProps {
   readonly waits?: (words: string) => void;
   readonly close?: () => void;
 }
-export function Condition({ plug, market, first, edits, done, waits, close }: ConditionProps): JSX.Element {
-  const [d, set] = useState<Draft>(() => first ?? begin({ is: 'study', id: 'rsi', set: [14], line: 0 })),
+export function Condition({ plug, market, first, on, edits, done, waits, close }: ConditionProps): JSX.Element {
+  const [d, set] = useState<Draft>(() => first ?? (on ? onStudy(on, on.step) : begin({ is: 'study', id: 'rsi', set: [14], line: 0 }))),
     [said, say] = useState<string | null>(null),
     [saves, save] = useState(false),
     /** What to do then, as one types it. Null: only tell me. */
@@ -250,6 +257,7 @@ export function Condition({ plug, market, first, edits, done, waits, close }: Co
     if ('refused' in answer) say(answer.words);
     else done(answer);
   };
+  const ends = watch ? sinceOf(watch) : null;
   const days = past ? Math.max(1, Math.round(past.days)) : 0;
   return (
     <form
@@ -376,6 +384,7 @@ export function Condition({ plug, market, first, edits, done, waits, close }: Co
         )}
         <span>
           {is === null ? 'What it is now can’t be read yet.' : `Now ${is}${other === null ? '' : ` against ${other}`}.`}
+          {ends ? ` Followed until ${ends}.` : ''}
           {past && !reached
             ? ` ${past.times === 0 ? 'Not once' : past.times === 1 ? 'Once' : `${past.times} times`} on the closes of the last ${days === 1 ? 'day' : `${days} days`}.`
             : ''}

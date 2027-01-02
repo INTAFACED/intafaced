@@ -2,7 +2,7 @@ use std::io::Write;
 
 use service_kit::migrate::Migrations;
 
-pub const FILES: [(&str, &str); 47] = [
+pub const FILES: [(&str, &str); 54] = [
     (
         "20261222090000_auto_invest_starts_at.sql",
         include_str!("../migrations/20261222090000_auto_invest_starts_at.sql"),
@@ -190,6 +190,34 @@ pub const FILES: [(&str, &str); 47] = [
     (
         "20270102080000_bill_from_wallet.sql",
         include_str!("../migrations/20270102080000_bill_from_wallet.sql"),
+    ),
+    (
+        "20270102120000_till_paying.sql",
+        include_str!("../migrations/20270102120000_till_paying.sql"),
+    ),
+    (
+        "20270102130000_shop_alarm_settled.sql",
+        include_str!("../migrations/20270102130000_shop_alarm_settled.sql"),
+    ),
+    (
+        "20270102150000_shop_rates.sql",
+        include_str!("../migrations/20270102150000_shop_rates.sql"),
+    ),
+    (
+        "20270102160000_shop_doubt.sql",
+        include_str!("../migrations/20270102160000_shop_doubt.sql"),
+    ),
+    (
+        "20270102170000_till_refund_asks.sql",
+        include_str!("../migrations/20270102170000_till_refund_asks.sql"),
+    ),
+    (
+        "20270102180000_till_asks_agreed.sql",
+        include_str!("../migrations/20270102180000_till_asks_agreed.sql"),
+    ),
+    (
+        "20270102190000_shop_straight.sql",
+        include_str!("../migrations/20270102190000_shop_straight.sql"),
     ),
 ];
 

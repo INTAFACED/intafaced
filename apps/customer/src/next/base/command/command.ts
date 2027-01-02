@@ -38,6 +38,7 @@ import {
   val,
 } from './rows.ts';
 import { answered } from './words.ts';
+import { openReview } from '../warm-review.ts';
 import { closeBy } from './close-by.ts';
 import { lacking } from './over-time.ts';
 import { asksHeld } from './which.ts';
@@ -46,7 +47,7 @@ import { goodUntil } from '../good-until.ts';
 import { scheduleLists } from '../spread-orders.ts';
 import { MOD_WORDS } from '../keys.ts';
 import { borrowedNow } from '../borrowed.ts';
-import { bringManual, manual, pageAsked } from '../manual.ts';
+import { bringManual, manual, manualSays, pageHow } from '../manual.ts';
 
 export interface AskNow {
   ask: Ask;
@@ -256,8 +257,7 @@ export class Command {
       return;
     }
     // Somebody who typed before the pages were here gets the answer that knows them.
-    if (!manual.heads().length)
-      void bringManual().then(() => this.s.open && this.s.step === 'list' && pageAsked(this.s.text) && this.list(this.s.text, null));
+    if (!manual.heads().length) void bringManual().then(() => this.paged());
     const here = this.host.here(),
       quotes = val(this.plug.quotes.read()) ?? {};
     this.seen = this.sight(here, new Map(Object.entries(quotes).map(([id, q]) => [id, Number(q.volume24h ?? 0)])));
@@ -331,7 +331,6 @@ export class Command {
     for (const l of [
       ...(d ? [d.alerts, d.lists, d.inbox] : []),
       ...(p ? [p.standing, p.devices, p.security, ...(p.settings ? [p.settings] : []), ...(p.telling ? [p.telling] : [])] : []),
-      ...(r?.agents ? [r.agents] : []),
       ...(r?.rules ? [r.rules] : []),
       ...(m ? [m.moves] : []),
       ...(m?.mayLeave ? [m.mayLeave] : []),
@@ -460,6 +459,17 @@ export class Command {
   /** Looks for these words as typing them would, for nobody: nothing opens, changes or is said. The browser has prepared the code by the time somebody types. */
   rehearse(text: string): void {
     find(this.seen, text);
+  }
+  /** The manual's pages are here. Whoever already opened the actions or chose another row keeps what is under their hand. */
+  private paged(): void {
+    const { open, step, text, hint, menu, rows, at } = this.s;
+    if (!open || step !== 'list' || !(pageHow(text) || manualSays(text))) return;
+    // A late page must not erase a refusal or take the place of a saved scan under Enter.
+    const selected = rows[at]?.thing;
+    if (hint || menu || at > 0 || (selected?.is === 'place' && selected.place.kind === 'scan')) return this.refresh();
+    this.list(text, null);
+    // Enter may already be on its way to the row that stood here.
+    this.s.rows.forEach((r, i) => rows[i]?.id === r.id || this.changed.set(r.id, this.now()));
   }
   private list(text: string, choose: string | null, requireChoice = false): void {
     let groups: readonly Group[] = [],
@@ -878,7 +888,9 @@ export class Command {
       } else if (d.to === 'ask') this.host.told?.('That needs one more step. Do it again to finish it.', false);
       else if (d.to === 'save') this.file(d.name, d.type, d.text);
     };
-    run().then(end, () => end({ to: 'told', words: 'No answer. It may have happened, so look before you do it again.', good: false }));
+    run().then(end, () =>
+      end({ to: 'told', words: 'No response. It may have gone through, so check before you do it again.', good: false }),
+    );
   }
   private tell(d: { words: string; good: boolean; field?: string; undo?: Undo; stays?: true; over?: true }): void {
     if (d.undo) this.undo = d.undo;
@@ -999,7 +1011,7 @@ export class Command {
         review: 'refused' in r ? { ...v, state: 'refused', words: r.words } : { ...v, state: 'ready', reviewed: r, words: r.words },
       });
     };
-    this.plug.review(draft).then(got, () => got({ refused: 'failed', words: 'This can’t be checked right now. Nothing was sent.' }));
+    openReview(this.plug, draft).then(got, () => got({ refused: 'failed', words: 'This can’t be checked right now. Nothing was sent.' }));
   }
   /** The review stands on the screen since this moment. The hook says it, after the picture was painted. */
   drawn(id: string): void {
@@ -1046,7 +1058,7 @@ export class Command {
     // A failure on the way says nothing about whether it arrived.
     this.plug
       .send(v.reviewed)
-      .then(end, () => end({ result: 'unanswered', words: 'No answer yet. It may have gone out, so don’t send it again.' }));
+      .then(end, () => end({ result: 'unanswered', words: 'No response yet. It may have gone out, so don’t send it again.' }));
   }
 
   private done(d: Draft, o: Extract<Outcome, { result: 'accepted' }>): string {

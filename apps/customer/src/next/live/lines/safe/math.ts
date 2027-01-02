@@ -171,6 +171,8 @@ export function computeSafeOutsideCash(
   }
 
   const parByWhere = new Map<'wallet' | 'spending', bigint>();
+  /** As Home writes them. Null: nobody has shared out the cents of one of them. */
+  const centsByWhere = new Map<'wallet' | 'spending', bigint | null>();
   let inTransitToSafe = 0n;
   for (const h of holdings) {
     if (h.aside || !isFree(h.where)) continue;
@@ -189,16 +191,21 @@ export function computeSafeOutsideCash(
       continue;
     }
     parByWhere.set(h.where, (parByWhere.get(h.where) ?? 0n) + val);
+    const [sum, cents] = [centsByWhere.get(h.where), h.cents === undefined ? null : parseExactDec(h.cents, true)];
+    centsByWhere.set(h.where, sum === null || cents === null ? null : (sum ?? 0n) + cents);
   }
 
   let total = 0n;
+  let cents = 0n;
   for (const [where, mayLeave] of mayLeaveByWhere) {
     const par = parByWhere.get(where) ?? 0n;
     const usable = minBig(par, mayLeave);
-    if (usable > 0n) total += usable;
+    if (usable <= 0n) continue;
+    total += usable;
+    cents += (usable === par ? centsByWhere.get(where) : null) ?? centsDown(usable);
   }
 
-  return { status: 'known', amount: total, inTransitToSafe, reason: null };
+  return { status: 'known', amount: total, cents, inTransitToSafe, reason: null };
 }
 
 // ---------------------------------------------------------------- Pillar 1: unified safe money + bills target

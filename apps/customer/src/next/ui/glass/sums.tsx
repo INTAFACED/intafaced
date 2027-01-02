@@ -7,7 +7,7 @@ import { inOurWords } from '../../base/command/our-words.ts';
 import { add, cmp, neg, round, sign, sub } from '../../base/dec.ts';
 import { goesItself } from '../../base/distance.ts';
 import { AHEAD_FOOT, STOP_SAYS, reviewStop, stopOf, targetOf, aheadAt } from '../../base/exits.ts';
-import { draftExitSide } from '../../base/stop-words.ts';
+import { draftExitSide, metNoun } from '../../base/stop-words.ts';
 import { kindOf } from '../../base/also.ts';
 import { useAge } from '../../base/prices.ts';
 import { useLive } from '../../base/use-live.ts';
@@ -332,10 +332,12 @@ export const onTheWay = (plug: Plug, { ends, own, opened }: Pick<If, 'ends' | 'o
   const at = (market: string | null, price: Dec): string => priced(market ? (marketsBy(plug).get(market) ?? null) : null, price);
   return [
     ...[...ends, ...opened].flatMap((e) =>
-      (e.met ?? []).flatMap((x) => (x.what !== e.ends ? [`${baseOf(plug, e.market)} ${x.what} at ${at(e.market, x.price)}`] : [])),
+      (e.met ?? []).flatMap((x) => (x.what !== e.ends ? [`${baseOf(plug, e.market)} ${metNoun(x.what)} at ${at(e.market, x.price)}`] : [])),
     ),
     ...own.flatMap((c) =>
-      c.met.flatMap((x) => (x.what === 'buy' || !c.ends ? [`${c.asset} coin, ${x.what} at ${at(c.market, x.price)}`] : [])),
+      c.met.flatMap((x) =>
+        x.what === 'buy' || !c.ends ? [`${c.asset} coin, ${metNoun(x.what, 'coin')} at ${at(c.market, x.price)}`] : [],
+      ),
     ),
   ].join(', ');
 };

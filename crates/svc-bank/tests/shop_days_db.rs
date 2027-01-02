@@ -25,6 +25,18 @@ pub fn differences(k: &Kit) -> Vec<String> {
         .map(|a| text(a, "says"))
         .collect()
 }
+/// One of them is about this payment: its number stands beside it, and its sentence begins and ends like this. The time stands in between.
+pub fn is_about(k: &Kit, id: &str, begins: &str, ends: &str) -> bool {
+    alarms(k).iter().any(|a| {
+        let says = text(a, "says");
+        text(a, "kind") == "difference"
+            && a.get("endedAt") == Some(&Json::Null)
+            && a.get("payment") == Some(&Json::str(id))
+            && says.contains(begins)
+            && says.ends_with(ends)
+            && !says.contains(id)
+    })
+}
 
 #[test]
 fn one_wrong_figure_is_named_and_keeps_its_day_open_until_it_is_right() {
@@ -67,11 +79,13 @@ fn one_wrong_figure_is_named_and_keeps_its_day_open_until_it_is_right() {
             (text(day, "state"), text(day, "unexplained")),
             ("open".into(), "1800".into())
         );
-        let named = differences(&k);
-        assert_eq!(named.len(), 1);
-        assert!(named[0].ends_with(&format!(
-            "Payment {id}: our book says Rp 97,500, the partner’s statement says Rp 95,700. Rp 1,800 unexplained."
-        )));
+        assert_eq!(differences(&k).len(), 1);
+        assert!(is_about(
+            &k,
+            &id,
+            "The payment of Rp 97,500 ($5.27) to Kopi Satu on ",
+            " UTC: our book says Rp 97,500, the partner’s statement says Rp 95,700. Rp 1,800 unexplained."
+        ));
     }
     // It sends the right one: the day closes by itself, and stays closed.
     bank.rehearse(&["over"]);
@@ -111,7 +125,12 @@ fn what_only_one_side_has_keeps_the_day_open_too() {
     assert_eq!(text(days.last().unwrap(), "state"), "open");
     let named = differences(&k).join("\n");
     assert!(named.contains("our book doesn’t have it, the partner’s statement says Rp 981,478"));
-    assert!(named.contains(&format!("{id}: its $1.01 aren’t in our book")));
+    assert!(is_about(
+        &k,
+        &id,
+        "The payment of Rp 18,522 ($1.01) to Kopi Satu on ",
+        " UTC: its $1.01 aren’t in our book as they should be."
+    ));
 }
 
 /// The shop's rupiah went back, and its customer's dollars are held up here. Both books of rupiah agree, and the day still doesn't close.
@@ -137,12 +156,21 @@ fn a_refund_whose_dollars_have_not_come_back_keeps_the_day_open() {
         ("sale", Json::str(&sale)),
         ("minor", Json::str("18522")),
     ]);
-    let _held = call(&k, OTHER, CUSTOMER, "bankPay.tillRefund", &back);
+    // While payments are stopped for everybody none is begun, so nothing is left half done.
+    let refused = call(&k, OTHER, CUSTOMER, "bankPay.tillRefund", &back);
+    assert_eq!(refused.code(), "bank.posting_frozen");
     let again = |ms: i64| {
         k.db.client()
             .execute("UPDATE bank.shop_refunds SET retry_ms=$1", &[&ms])
             .unwrap();
     };
+    // One that was begun before: the partner gave it back, its answer got lost, and the stop came before the dollars.
+    k.posting.freeze(false);
+    bank.rehearse(&["lose", "refund", "1"]);
+    let _lost = call(&k, OTHER, CUSTOMER, "bankPay.tillRefund", &back);
+    k.posting.freeze(true);
+    again(0);
+    let _held = k.door.run_bank_orders();
     again(i64::MAX);
     bank.rehearse(&["clock", DAY]);
     assert_eq!(text(looked(&k).last().unwrap(), "state"), "open");
@@ -185,9 +213,11 @@ fn a_number_that_stands_in_two_statements_is_named_and_keeps_the_later_day_open(
     let days = looked(&k);
     let late = days.iter().find(|d| text(d, "state") == "open").unwrap();
     assert_eq!(text(late, "unexplained"), "97500");
-    let named = differences(&k);
-    assert_eq!(named.len(), 1);
-    assert!(named[0].ends_with(&format!(
-        "Payment {id} stands in the partner’s statements more than once. Rp 97,500 unexplained."
-    )));
+    assert_eq!(differences(&k).len(), 1);
+    assert!(is_about(
+        &k,
+        &id,
+        "The payment of Rp 97,500 ($5.27) to Warung Dua on ",
+        " UTC stands in the partner’s statements more than once. Rp 97,500 unexplained."
+    ));
 }

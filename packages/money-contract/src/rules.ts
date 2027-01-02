@@ -65,6 +65,7 @@ const sameButTheAmount = (a: Terms, b: Terms): boolean =>
   a.to === b.to &&
   a.toUser === b.toUser &&
   a.nonce === b.nonce &&
+  a.by === b.by &&
   second(a.validFrom) === second(b.validFrom) &&
   toSeconds(a.diesAt) === toSeconds(b.diesAt) &&
   a.refunds === b.refunds;
@@ -165,6 +166,34 @@ export const canGo = ({ validFrom, diesAt }: Pick<Terms, 'validFrom' | 'diesAt'>
   at: validFrom === null ? now : Math.max(now, Date.parse(validFrom) + 1_000),
   last: Date.parse(diesAt) - 1_000,
 });
+
+/**
+ * A card that its owner shared. Whoever holds it can take `limit` a day out of the owner's wallet without anybody here, and its contract begins a new day at
+ * midnight in UTC. So for as long as it lives, what it can still take today counts as if it went now, and what it took counts as what it is.
+ */
+export interface SharedCard {
+  readonly name: string;
+  readonly limit: bigint;
+  /** What it took by itself. What its owner said yes to isn't in here: the contract counts that for no limit. In milliseconds. */
+  readonly took: readonly { readonly units: bigint; readonly at: number }[];
+}
+/**
+ * How much of each card's limit counts by itself already today: what it took, and what is promised and on its way. `going`: all of that from all their cards
+ * together, because a promise doesn't say with which one it goes. It is taken off once, so the sum is right whichever it is.
+ */
+export function usedToday(cards: readonly SharedCard[], going: bigint, now: number): ReadonlyMap<string, bigint> {
+  const today = Math.floor(now / DAY_MS);
+  let rest = going;
+  return new Map(
+    cards.map(({ name, limit, took }) => {
+      const used = sum(took.filter(({ at }) => Math.floor(at / DAY_MS) === today).map(({ units }) => units));
+      const left = limit > used ? limit - used : 0n;
+      const cut = rest < left ? rest : left;
+      rest -= cut;
+      return [name, used + cut] as const;
+    }),
+  );
+}
 
 /** Something that was signed under a number of a wallet, and that whoever has it can still hand in. */
 export interface Way extends Counted {
@@ -335,7 +364,11 @@ export function goesBack(
   known: {
     readonly before: (Announced & { readonly isAway: boolean }) | null;
     /** What that number really brought, to whom. Null: nothing came with it. */
-    readonly came: { readonly to: string; readonly units: bigint } | null;
+    readonly came: {
+      readonly to: string;
+      readonly units: bigint;
+      /** Whose dollars they were, where somebody else signed: of a card's owner. */ readonly paidBy?: string;
+    } | null;
     readonly others: readonly { readonly units: bigint; readonly isAsked: boolean }[];
   },
 ): 'same' | 'fresh' | 'instead' | { readonly no: 'money.refund_unknown' | 'money.refund_too_much' } {
@@ -351,7 +384,8 @@ export function goesBack(
     if (!isSame) return { no: 'money.refund_unknown' };
     if (!before.isAway) return 'same';
   }
-  if (known.came === null || known.came.to !== wallet || to !== came.from || to === wallet) return { no: 'money.refund_unknown' };
+  if (known.came === null || known.came.to !== wallet || to !== (known.came.paidBy ?? came.from) || to === wallet)
+    return { no: 'money.refund_unknown' };
   const rest = known.came.units - units;
   const of = (all: typeof known.others): bigint => sum(all.map((one) => one.units));
   if (of(known.others) <= rest) return 'fresh';

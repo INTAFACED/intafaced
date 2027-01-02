@@ -1,6 +1,6 @@
 //! A shop or a bill (`bill.rs`) paid straight from somebody's own wallet. The dollars wait in our contract, the partner is asked only while they do, and its signed word sends them
 //! to it or back. What svc-personal-pay says of them is the truth about the dollars, and what the partner says is the truth about the payment. Nothing
-//! here holds or moves money, and every step can be taken again.
+//! here holds or moves money, and every step can be taken again. A partner that takes the guest's dollars directly has its steps in `straight.rs`.
 //!
 //! `waiting`: offered, and nothing has left or it is on its way. `submitting`: the dollars wait, the partner is asked. `on_way`: whoever is paid has the money and
 //! the partner's word is on its way to the network. `arrived`: the partner has its dollars too. `cancelling`: it isn't paid and the dollars come back.
@@ -24,18 +24,23 @@ const MOST_TRIES: u32 = 20;
 const BOUNCES_MS: i64 = 30 * super::DAY;
 const HOUR_MS: i64 = 3_600_000;
 
-enum Next {
+pub(super) enum Next {
     /// Something has changed: look again at once.
     Again,
     /// It waits for the person, the partner or the network.
     Later,
+    /// Nobody at a till waits for it any more, and it has written down itself when it is asked about again.
+    Rests,
 }
 
 pub(super) fn dollars(cents: i64) -> String {
     format!("{}.{:02}", cents / 100, cents % 100)
 }
-fn inner<'a>(said: &'a Json, name: &str) -> Result<&'a Json, Refusal> {
+pub(super) fn inner<'a>(said: &'a Json, name: &str) -> Result<&'a Json, Refusal> {
     said.get(name).ok_or_else(unavailable)
+}
+pub(super) fn named(fields: Vec<(&str, Json)>) -> Json {
+    Json::Object(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
 }
 /// What the partner has to know to give its word on it.
 fn payment_of(offered: &Json) -> Result<Json, Refusal> {
@@ -111,7 +116,17 @@ fn write_down(
     }
     let preview = inner(&price, "preview")?;
     let ours: i64 = field(preview, "ours")?.parse().map_err(|_| invalid())?;
-    let partner = field(preview, "wallet")?;
+    let is_straight = preview.get("straight") == Some(&Json::Bool(true));
+    let from = v("payer").to_ascii_lowercase();
+    let known = if is_straight {
+        // The address is for one wallet, so the partner has to hear which. And nothing of it is ours to give for a first bill.
+        if from.is_empty() || !v("back").is_empty() {
+            return Err(invalid());
+        }
+        Some(rail::known_as(d, user)?.ok_or_else(invalid)?)
+    } else {
+        None
+    };
     let at_shop = bank.at_shop(d, user, ctx, &price)?.ok_or_else(invalid)?;
     crate::partner::door::fits_a_day(
         "USDC",
@@ -136,28 +151,51 @@ fn write_down(
         ("debit", Json::str(debit.to_string())),
         ("ours", Json::str(ours.to_string())),
     ]);
-    let offer = Json::obj([
-        ("id", Json::str(id)),
-        ("userId", Json::str(user)),
-        ("way", Json::str("shop")),
-        ("payee", Json::str(&name)),
-        ("title", Json::str(rail::rupiah(minor))),
-        ("partner", Json::str(partner)),
-        ("amount", Json::str(dollars(debit))),
-        ("ours", Json::str(dollars(ours))),
-        ("agreed", Json::str(agreed.compact())),
-        ("signWithin", Json::int(SIGNS_S.into())),
-        ("signBefore", Json::str(Instant(now + SHOP_MS).iso())),
-    ])
-    .compact();
-    bank.set_aside(d, id, code, v("minor"))?;
+    bank.fair_rate(d, field(preview, "perDollar")?, (debit - ours, minor))?;
+    let guest = known.as_deref().map(|number| rail::Guest {
+        number,
+        wallet: &from,
+    });
+    let aside = bank.set_aside(d, id, code, v("minor"), guest.as_ref())?;
+    let doubt = aside.doubt;
+    let offer = || -> Result<String, Refusal> {
+        let mut offer = vec![
+            ("id", Json::str(id)),
+            ("userId", Json::str(user)),
+            ("way", Json::str("shop")),
+            ("payee", Json::str(&name)),
+            ("title", Json::str(rail::rupiah(minor))),
+            ("amount", Json::str(dollars(debit))),
+            ("ours", Json::str(dollars(ours))),
+            ("agreed", Json::str(agreed.compact())),
+            ("signWithin", Json::int(SIGNS_S.into())),
+        ];
+        let mut last = now + SHOP_MS;
+        match &aside.pays {
+            Some(pays) => {
+                let place = super::straight::Place::read(pays, &from, debit)?;
+                last = last.min(place.until);
+                offer.extend(place.offers(&from));
+            }
+            None => offer.push(("partner", Json::str(field(preview, "wallet")?))),
+        }
+        offer.push(("signBefore", Json::str(Instant(last).iso())));
+        Ok(named(offer).compact())
+    };
+    let offer = offer().inspect_err(|_| bank.give_back(id))?;
     let written = in_tx(d.store(), |tx| {
         tx.execute(
             "INSERT INTO bank.bank_plans(id,user_id,payee,minor,debit,cadence,times,first_ms,source) VALUES($1::text::uuid,$2,$3::text::uuid,$4,$5,'once',1,0,'new')",
             &[&id, &user, &v("payee"), &minor, &debit],
         )
         .map_err(|e| pg(&e))?;
-        shop::record(tx, id, user, (code, at_shop.once), ours)?;
+        shop::record(
+            tx,
+            id,
+            user,
+            (code, at_shop.once),
+            (ours, doubt, is_straight),
+        )?;
         tx.execute(
             "UPDATE bank.shop_payments SET offer=$2 WHERE plan=$1::text::uuid",
             &[&id, &offer],
@@ -235,10 +273,12 @@ pub(super) fn advance(
             Ok(Next::Later) if waits && order.stage != "waiting" => {
                 std::thread::sleep(Duration::from_millis(200));
             }
+            Ok(Next::Rests) => return load(d, &of.user, &of.plan, of.n)?.view(d),
             // An answer that got lost: the next round asks again.
             Ok(Next::Later) | Err(Refusal::Bank(_) | Refusal::Trpc(_)) => {
                 // Somebody stands at the till and waits for it.
-                if order.code.is_some() {
+                if order.code.is_some() && !matches!(order.stage.as_str(), "arrived" | "returning")
+                {
                     order.rests(d, SHOP_RETRY_MS)?;
                 }
                 return load(d, &of.user, &of.plan, of.n)?.view(d);
@@ -252,7 +292,7 @@ pub(super) fn run(bank: &Bank, d: &Deps<'_>) -> Result<(), Refusal> {
     let rows = with(d.store(), |c| {
         c.query(
             &format!(
-                "{} WHERE o.wallet AND o.stage NOT IN ('cancelled','returned','stopped') AND o.retry_ms<=$1 ORDER BY o.retry_ms,o.id LIMIT 32",
+                "{} WHERE o.wallet AND o.stage NOT IN ('cancelled','returned','stopped','kept') AND o.retry_ms<=$1 ORDER BY o.retry_ms,o.id LIMIT 32",
                 super::select()
             ),
             &[&d.now().0],
@@ -286,6 +326,9 @@ impl Order {
         })
     }
     fn is_over(&self, now: i64, watched: bool) -> bool {
+        if self.straight {
+            return self.straight_is_over(now, watched);
+        }
         if self.stage == "arrived" && self.code.is_none() {
             // Nobody waits for a bank that may still send it back.
             return watched || now > self.arrived.unwrap_or(now).saturating_add(BOUNCES_MS);
@@ -305,7 +348,7 @@ impl Order {
         })
     }
     /// A shop's rupiah were set aside for it at the partner.
-    fn give_back(&self, bank: &Bank) {
+    pub(super) fn give_back(&self, bank: &Bank) {
         if self.code.is_some() {
             bank.give_back(&self.id);
         }
@@ -323,6 +366,9 @@ impl Order {
         Ok(Next::Again)
     }
     fn step(&mut self, bank: &Bank, d: &Deps<'_>, waits: bool) -> Result<Next, Refusal> {
+        if self.straight {
+            return self.straight_step(bank, d, waits);
+        }
         if self.stage == "arrived" && self.code.is_none() {
             return self.bounced(bank, d);
         }
@@ -389,7 +435,11 @@ impl Order {
         }
     }
     /// What became of the dollars. None: it was never offered.
-    fn seen(&self, d: &Deps<'_>, not: Option<&str>) -> Result<Option<(Json, String)>, Refusal> {
+    pub(super) fn seen(
+        &self,
+        d: &Deps<'_>,
+        not: Option<&str>,
+    ) -> Result<Option<(Json, String)>, Refusal> {
         let mut ask = vec![("id".to_owned(), Json::str(&self.id))];
         if let Some(not) = not {
             ask.push(("not".to_owned(), Json::str(not)));
@@ -409,14 +459,14 @@ impl Order {
         self.code.is_none() && now >= self.due.saturating_add(super::bill::SIGNS_MS)
     }
     /// From here on their yes is refused, unless it is there already.
-    fn off(&self, d: &Deps<'_>) -> Result<Next, Refusal> {
+    pub(super) fn off(&self, d: &Deps<'_>) -> Result<Next, Refusal> {
         let spends = d.w.spends.as_ref().ok_or_else(unavailable)?;
         match spends.ask("/off", Json::obj([("id", Json::str(&self.id))]).compact()) {
             Said::Yes(_) => Ok(Next::Again),
             _ => Err(unavailable()),
         }
     }
-    fn offer(&mut self, bank: &Bank, d: &Deps<'_>) -> Result<Next, Refusal> {
+    pub(super) fn offer(&mut self, bank: &Bank, d: &Deps<'_>) -> Result<Next, Refusal> {
         let spends = d.w.spends.as_ref().ok_or_else(unavailable)?;
         let offer = self.offer.clone().ok_or_else(invalid)?;
         match spends.ask("", offer) {

@@ -265,6 +265,10 @@ export function yearFile({ year, method, rates, moved, aside, ended, unshared = 
   ];
 
   const known = (values: readonly (Scaled | null)[]): Scaled => sumOf(values.flatMap((value) => value ?? []));
+  /** Counted in the lists with what was sold or closed this year. The app counted them in the year they were paid. */
+  const older =
+    parts.some(({ took }) => took.fee && took.at !== null && !inYear(took.at, year.id)) ||
+    trades.some(({ trade, fees }) => fees && !inYear(trade.openedAt, year.id));
   const [appSold, appFutures] = [dec(year.sold ?? '0')!, sub(dec(year.closed)!, dec(year.sold ?? '0')!)];
   const sums: readonly (readonly [name: string, listed: Scaled, app: Scaled, why: string])[] = [
     [
@@ -287,14 +291,18 @@ export function yearFile({ year, method, rates, moved, aside, ended, unshared = 
     ],
     [
       'Fees',
-      -add(known(parts.map((one) => one.fee)), known(trades.map((one) => one.fees))),
+      -known([...parts.flatMap((one) => [one.took.fee, one.fee]), ...trades.map((one) => one.fees)]),
       dec(year.fees)!,
-      'Fees of this year for buying coins, for trades that are still open or ended in another year, and for moving money.',
+      `Fees of this year for buying coins that aren’t in the lists, for trades that are still open or ended in another year, and for moving money.${
+        older ? ' The lists also hold fees of earlier years, for what was bought or opened then.' : ''
+      }`,
     ],
   ];
   const [listed, app] = [sumOf(sums.map((one) => one[1])), dec(year.booked)!];
   const ideas = moved.some((one) => one.where === 'ideas' && inYear(one.at, year.id)) ? ' And what your ideas traded.' : '';
   const swapped = moved.some((one) => one.kind === 'swap' && inYear(one.at, year.id));
+  const unknownFee = parts.some((one) => one.took.fee === null || one.fee === null);
+  const unknownNet = parts.some((one) => one.net === null) || trades.some((one) => one.funding === null);
   const halves = trades.some((one) => one.funding === null);
   return sheet([
     [`Tax report ${year.id}${year.running ? ', so far' : ''}`],
@@ -332,6 +340,14 @@ export function yearFile({ year, method, rates, moved, aside, ended, unshared = 
     [],
     ['Open trades and coins you still hold aren’t included.'],
     ...(year.blind ? [[`In the app: ${missingCost(year.blind)}`]] : []),
+    ...(unknownFee ? [['A fee that is “not known” in the lists isn’t counted in “In the lists above”.']] : []),
+    ...(unknownNet
+      ? [
+          [
+            'Where a net result or gain after fees is “not known”, the known gain, funding and fees of that line still count in “In the lists above”.',
+          ],
+        ]
+      : []),
     ...(halves ? [['Where funding isn’t known, the exchange reports it only as a daily total. It is in the app’s figure.']] : []),
     ...(swapped ? [['Coins you exchanged for other coins in your wallet aren’t in the lists. Activity shows them.']] : []),
     ...(unexplained.length

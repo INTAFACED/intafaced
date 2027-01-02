@@ -15,36 +15,22 @@ import { ROOT, compose, onHost, pause, run, services } from './stack.mjs';
 const OUTSIDE = ['outside', 'mail'];
 const seconds = (ms) => `${(ms / 1000).toFixed(0)} s`;
 
-export async function alarms({ note, fail, founders }) {
-  const { phone, heard, close } = await phones();
-  const second = await new Person('second-person').signUp();
-  // Their trade gives the ledger its first lines, our fee, so that one can be wrong later.
-  await second.openWallet();
-  const { asks } = (await second.must('GET', `/api/v1/venue/public-book?symbol=${MARKET}`)).value;
-  await second.order({ side: 'buy', amount: '0.001', price: String(Math.round(Number(asks[0].price) * 1.03)) });
-  const lines = () => Number(sql('SELECT count(*) FROM ledger.ledger_entries')[0][0]);
-  for (let tries = 0; tries < 60 && lines() === 0; tries += 1) await pause(1_000);
-  if (lines() === 0) fail('a trade was made and the ledger has no line of it');
-  const [[secondId]] = sql(`SELECT id FROM identity.users WHERE email = '${second.email}'`);
-  for (const [name, user] of [...founders.map(({ userId }, i) => [`founder ${i + 1}`, userId]), ['the second person', secondId]]) {
-    // Each has a phone that is signed in, and an old one that was signed out from elsewhere.
-    for (const [who, signIn] of [
-      [
-        name,
-        sql(`SELECT family_id FROM identity.sessions WHERE user_id = '${user}' AND NOT revoked ORDER BY created_at DESC LIMIT 1`)[0][0],
-      ],
-      [`${name}, signed out`, randomUUID()],
-    ]) {
-      const yes = phone(who);
-      sql(
-        `INSERT INTO notify.push_devices (user_id, device, address, locale, confirmed_at, sign_in)
-         VALUES ('${user}', '${yes.endpoint}', '${JSON.stringify(yes)}', 'en', now(), '${signIn}')`,
-      );
-    }
+/** Each has a phone that is signed in, and an old one that was signed out from elsewhere. */
+export function sayYes(phone, name, user) {
+  for (const [who, signIn] of [
+    [name, sql(`SELECT family_id FROM identity.sessions WHERE user_id = '${user}' AND NOT revoked ORDER BY created_at DESC LIMIT 1`)[0][0]],
+    [`${name}, signed out`, randomUUID()],
+  ]) {
+    const yes = phone(who);
+    sql(
+      `INSERT INTO notify.push_devices (user_id, device, address, locale, confirmed_at, sign_in)
+       VALUES ('${user}', '${yes.endpoint}', '${JSON.stringify(yes)}', 'en', now(), '${signIn}')`,
+    );
   }
-  if (!onHost('second-person', second.email).ok) return fail('the second person was not taken down');
+}
 
-  // The copy for testing stands on another machine and knows two things about this one: its address and its key.
+/** The copy for testing stands on another machine and knows two things about this one: its address and its key. Answers how to start its watch. */
+export function watchOutside() {
   const own = Object.fromEntries(
     [...readFileSync(`${ROOT}/.env`, 'utf8').matchAll(/^([A-Z_]+)=(.*)$/gm)].map((found) => [found[1], found[2]]),
   );
@@ -60,7 +46,7 @@ export async function alarms({ note, fail, founders }) {
     NODE_EXTRA_CA_CERTS: '/outside.pem',
   };
   const more = Object.keys(settings).flatMap((name) => ['-e', name]);
-  const otherMachine = (...extra) =>
+  return (...extra) =>
     execFileSync(
       'docker',
       [
@@ -77,6 +63,79 @@ export async function alarms({ note, fail, founders }) {
       ].concat(['intafaced/app:dev', 'node', 'tooling/alarm/watch.mjs']),
       { env: { ...process.env, ...settings }, stdio: 'pipe' },
     );
+}
+
+/** Two alarms of the shops, at night: one wakes the founders, the other waits for the morning. Each ends on their phones too. */
+async function shopAlarms({ ring, answer, heard, note, fail }) {
+  process.env.ADMIN_ORIGIN = 'https://console.intafaced.test';
+  const watchAt = (night) => {
+    process.env.WATCH_NIGHT = night;
+    compose(['up', '-d', '--no-build', '--no-deps', 'watch'], { quiet: true });
+  };
+  const hour = (new Date().getUTCHours() + 8) % 24;
+  watchAt(`${(hour + 22) % 24}-${(hour + 3) % 24}`);
+  const payment = `planted-${randomUUID()}`;
+  const planted = Date.now();
+  // No partner for shops is set here, so svc-bank itself ends what it would have raised, which has an empty `ref`. This one stays until we end it.
+  sql(`INSERT INTO bank.shop_alarms (kind, ref, says, at_ms) VALUES
+         ('silence', '${payment}', 'planted', ${planted}), ('paid_twice', '${payment}', 'Payment ${payment}', ${planted})`);
+  const silent = await ring('shop-silence', planted, 180_000);
+  if (!silent) return fail('the partner of the shops was silent and no phone rang');
+  note(`the partner that pays shops is silent at night: a founder's phone rang after ${seconds(silent.at - planted)}, "${silent.title}"`);
+  await answer(silent);
+  await pause(60_000);
+  if (heard.some((one) => one.alarm?.id === 'shop-paid-twice')) fail('a payment made twice woke somebody at night');
+  const morning = Date.now();
+  watchAt('none');
+  const twice = await ring('shop-paid-twice', morning, 120_000);
+  if (!twice) return fail('the night was over and no phone said that a payment was made twice');
+  note(`a payment made twice waited for the morning: a founder's phone rang ${seconds(twice.at - morning)} after it, "${twice.title}"`);
+  const [[row]] = sql(`SELECT id FROM bank.shop_alarms WHERE ref = '${payment}' AND kind = 'paid_twice'`);
+  const tapped = await fetch(twice.alarm.answer.replace('https://copy.intafaced.test', 'http://127.0.0.1:8088'), { redirect: 'manual' });
+  const opens = tapped.headers.get('location');
+  if (tapped.status !== 303 || opens !== `https://console.intafaced.test/bank-ops?alarm=${row}`)
+    fail(`a tap on it opens ${opens ?? `a page with status ${tapped.status}`}`);
+  else note('a tap on it opens exactly this alarm in the console');
+  await pause(200_000);
+  const again = heard.filter((one) => one.alarm?.id === 'shop-paid-twice' && one.phone === twice.phone).length;
+  if (again !== 1) fail(`one payment made twice rang ${again} times`);
+  const ended = Date.now();
+  sql(`UPDATE bank.shop_alarms SET ended_ms = ${ended} WHERE ended_ms IS NULL`);
+  for (const began of [silent, twice]) {
+    const over = await ring(began.alarm.id, ended, 180_000, (one) => one.title === `Over: ${began.title}`);
+    if (over) note(`it ended, and the phone said so after ${seconds(over.at - ended)}: "${over.title}"`);
+    else fail(`the phones never heard the end of "${began.title}"`);
+  }
+  if (heard.some((one) => `${one.title} ${one.body}`.includes(payment))) fail('a phone was told which payment it is');
+  // Shops are switched off while their partner is silent: svc-bank ends that within half a minute, and no phone rings for it.
+  const off = Date.now();
+  sql(`INSERT INTO bank.shop_alarms (kind, ref, says, at_ms) VALUES ('silence', '', 'planted', ${off})`);
+  const isOver = () => sql(`SELECT count(*) FROM bank.shop_alarms WHERE ref = '' AND ended_ms IS NOT NULL AND shops_off`)[0][0] === '1';
+  while (!isOver() && Date.now() < off + 60_000) await pause(1_000);
+  if (!isOver()) return fail('shops are switched off, and the silence of their partner still stands');
+  note(`shops are switched off: the silence of their partner was over after ${seconds(Date.now() - off)}`);
+  await pause(90_000);
+  if (heard.some((one) => one.alarm?.id === 'shop-silence' && one.at > off && !one.title.startsWith('Over: ')))
+    fail('a phone rang for the silent partner of shops that are switched off');
+}
+
+export async function alarms({ note, fail, founders }) {
+  const { phone, heard, close } = await phones();
+  const second = await new Person('second-person').signUp();
+  // Their trade gives the ledger its first lines, our fee, so that one can be wrong later.
+  await second.openWallet();
+  const { asks } = (await second.must('GET', `/api/v1/venue/public-book?symbol=${MARKET}`)).value;
+  await second.order({ side: 'buy', amount: '0.001', price: String(Math.round(Number(asks[0].price) * 1.03)) });
+  const lines = () => Number(sql('SELECT count(*) FROM ledger.ledger_entries')[0][0]);
+  for (let tries = 0; tries < 60 && lines() === 0; tries += 1) await pause(1_000);
+  if (lines() === 0) fail('a trade was made and the ledger has no line of it');
+  const [[secondId]] = sql(`SELECT id FROM identity.users WHERE email = '${second.email}'`);
+  for (const [name, user] of [...founders.map(({ userId }, i) => [`founder ${i + 1}`, userId]), ['the second person', secondId]]) {
+    sayYes(phone, name, user);
+  }
+  if (!onHost('second-person', second.email).ok) return fail('the second person was not taken down');
+
+  const otherMachine = watchOutside();
   otherMachine();
   await pause(45_000); // both watches read the list of phones every half minute
   if (heard.length) fail(`phones rang although nothing was wrong: ${heard.map((one) => one.title).join(', ')}`);
@@ -113,6 +172,8 @@ export async function alarms({ note, fail, founders }) {
     if (!over) fail('the phones never heard that the exchange is back');
   }
 
+  await shopAlarms({ ring, answer, heard, note, fail });
+
   // Several things at once, each planted where the alarm looks. svc-trade stands still, so it can't put its own table right.
   const died = (from = Date.now());
   compose(['stop', 'svc-trade'], { quiet: true });
@@ -124,7 +185,9 @@ export async function alarms({ note, fail, founders }) {
        VALUES (gen_random_uuid(), '${secondId}', 'planted', '0x${'0'.repeat(40)}', 'planted', 'planted', 'BTC-PERP', 'stop_loss', 'sell', 1, 'mark', 'EU',
          'waiting', 1, now(), now());
        SET session_replication_role = replica;
-       UPDATE ledger.ledger_entries SET amount = amount + 1 WHERE ctid = (SELECT ctid FROM ledger.ledger_entries LIMIT 1);`);
+       UPDATE ledger.ledger_entries SET amount = amount + 1 WHERE ctid = (SELECT ctid FROM ledger.ledger_entries LIMIT 1);
+       REVOKE SELECT ON bank.shop_alarms FROM watcher;
+       REVOKE SELECT (id, kind, at_ms, ended_ms) ON bank.shop_alarms FROM watcher;`);
   run('docker', ['stop', 'launch-store'], { quiet: true });
   const rang = await Promise.all([
     alarm('app-down', 'svc-trade dies and stays away', 90_000, died),
@@ -132,6 +195,7 @@ export async function alarms({ note, fail, founders }) {
     alarm('orders-unanswered', 'an order gets no answer', 240_000, planted),
     alarm('money-off', "one line of the ledger doesn't add up", 660_000, planted),
     alarm('backup-old', 'the storage of the backup is gone', 840_000, planted),
+    alarm('cannot-look', 'the alarm loses its right to read what shops are missing', 780_000, planted),
   ]);
   // Nobody touches the first one. Whoever is asked second opens the app's own address, and answers.
   const first = rang[0];
@@ -166,7 +230,9 @@ export async function alarms({ note, fail, founders }) {
   for (const name of ['', 'phones.json', 'sender.json']) chmodSync(join(state, name), name ? 0o666 : 0o777);
   from = Date.now();
   otherMachine('-v', `${state}:/state`, '-e', 'WATCH_STATE=/state', '-e', 'WATCH_SENDER_FILE=/state/sender.json');
-  await alarm('app-down', 'production may not push, and a service of it is down', 90_000, from);
+  const dead = await alarm('app-down', 'production may not push, and a service of it is down', 90_000, from);
+  // Its watch has just been made anew, and it still knows that svc-trade answered here before.
+  if (dead && dead.title !== 'svc-trade is down') fail(`a dead service was called "${dead.title}"`);
   const wrongPhone = heard.find((one) => one.at > from && !one.phone.endsWith('at the copy'));
   if (wrongPhone) fail(`production pushed although it may not: ${wrongPhone.phone} heard "${wrongPhone.title}"`);
 

@@ -49,7 +49,7 @@ const practiceExchange = await (async () => {
  *
  * There are two kinds. One is a page under a name of its own: it has a `host` and the port the front opens for it, `listen`. The other has no
  * name and no page. Only the app's front door asks it, on this machine: `edge` is the setting of svc-edge that holds its address
- * (`services/svc-edge/src/routes.ts`), and it is told the door's public key, so that it knows who is asking.
+ * (`services/svc-edge/src/routes.ts`), and it is told the door's public key, so that it knows who is asking. So is a page with `knowsAccounts`.
  *
  * One whose service isn't in the repository yet is left out until it is.
  *
@@ -61,6 +61,7 @@ const practiceExchange = await (async () => {
  * `hears` names settings that list rooms this one waits to hear from, each word with its room. One that doesn't run is left out.
  * `reaches` is every place outside this machine a room's settings may name. With any other in them it isn't started. An address that stands
  * in a service's own code isn't seen here: `tooling/ci/boundary-scan.mjs` names the files that may hold one.
+ * `database`, if a room has it, is the word for a database and a role of its own: another room here runs the same service on tables of the same names.
  * `waitsOnBeta`, if a room has it, says why the beta doesn't run it yet: it isn't built, gets no tables and isn't started there, and the front
  * door has no address for it. A walk's machine runs it all the same. Only this line decides that, and nothing on the box.
  * `off`, if a room has it, names settings that have to stay blank for now, and why. Then nothing can fill them, the box's own file neither.
@@ -109,23 +110,26 @@ const EVERY_ROOM = [
     connections: 4,
     heapMb: 384,
     door: 'PAYOUT_DESK_FRONT_DOOR',
-    reaches: ['payouts.intafaced.com', 'sepolia.base.org'],
+    knowsAccounts: true,
+    reaches: ['payouts.intafaced.com', 'beta.intafaced.com', 'sepolia.base.org'],
     settings: {
       // Base's free node for its test network, where the money has no value. The service refuses any other network.
       PAYOUT_DESK_PRACTICE: 'on',
       PAYOUT_DESK_RPC_URL: 'https://sepolia.base.org',
       PAYOUT_DESK_CONTRACT: '0xF4D7ecC629EAe41247BE56e5EeD72c1f999DB00E',
       PAYOUT_DESK_PUBLIC_URL: 'https://payouts.intafaced.com',
-      PAYOUT_DESK_MAX_PEOPLE: '50',
-      PAYOUT_DESK_MAX_USDC_PER_PERSON: '500',
-      PAYOUT_DESK_MAX_USDC_PER_PAYOUT: '5000',
+      PAYOUT_DESK_MAX_PEOPLE: '400',
+      PAYOUT_DESK_MAX_USDC_PER_PERSON: '10000',
+      PAYOUT_DESK_MAX_USDC_PER_PAYOUT: '250000',
       PAYOUT_DESK_TWO_APPROVERS_FROM: '1000',
       PAYOUT_DESK_NEW_DESKS_PER_DAY: '1',
       PAYOUT_DESK_SIGN_IN_REQUESTS_PER_HOUR: '30',
       PAYOUT_DESK_PAID_AFTER_SECONDS: '10',
       // Blank: we send nothing and hold no key. The firm's own wallet sends the payout.
       PAYOUT_DESK_RELAYER_KEY_FILE: '',
-      PAYOUT_DESK_ACCOUNTS_ONLY: 'off',
+      // Who wants a new desk opens it in the app. A desk that was opened here stays here, with its wallet, and works as before.
+      PAYOUT_DESK_ACCOUNTS_ONLY: 'on',
+      PAYOUT_DESK_APP_URL: 'https://beta.intafaced.com',
     },
     files: { PAYOUT_DESK_SECRET_FILE: 'serverSecret' },
     // Anvil with Circle's own code and our real contract. Its contract has an address of its own, which it tells.
@@ -252,6 +256,8 @@ const EVERY_ROOM = [
       // Dollars to a plain address, signed once and over after ten minutes, with test money (project-state decision PR #6078).
       PERSONAL_PAY_ADDRESSES: 'on',
       IDENTITY_URL: here(stack.identity),
+      // Whether payments are stopped for everybody.
+      LEDGER_URL: here(stack.ledger),
       PROTOCOL_URL: here(stack.protocol),
     },
     // Whether a dollar is promised already by another part of the app. Blank: it counts its own payments, as it did before.
@@ -278,7 +284,7 @@ const EVERY_ROOM = [
       MONEY_RPC_URL: here(chain.gate),
       MONEY_TOKEN: '0x000000000000000000000000000000000000d011',
       // Whoever is named here has to tell it at its own start what it promised before. Until then nobody gets a yes.
-      MONEY_ROOMS: 'people-pay,get-paid,save',
+      MONEY_ROOMS: 'people-pay,get-paid,save,payouts',
       // Whether somebody has frozen everything of theirs.
       IDENTITY_URL: here(stack.identity),
       // TEST values: the most that may leave one person in 24 hours, over everything, and for bills by themselves.
@@ -288,7 +294,7 @@ const EVERY_ROOM = [
       NATS_URL: `nats://127.0.0.1:${stack.nats}`,
       NATS_STREAM_PREFIX: 'LOCAL_TEST',
     },
-    hears: { MONEY_ROOMS: { 'people-pay': 'people-pay', 'get-paid': 'get-paid', save: 'savings' } },
+    hears: { MONEY_ROOMS: { 'people-pay': 'people-pay', 'get-paid': 'get-paid', save: 'savings', payouts: 'firm-payouts' } },
   },
   {
     name: 'savings',
@@ -319,6 +325,51 @@ const EVERY_ROOM = [
     shares: { INTERNAL_SERVICE_SECRET: 'moneyRooms' },
   },
   {
+    // The same service as `payouts` above, inside the app: an account opens a desk, the wallet the app gave it pays, and the dollars are those of everybody's
+    // wallet. What was opened at the address of its own stays there, with the wallet it was opened with.
+    name: 'firm-payouts',
+    is: 'A firm pays its people',
+    edge: 'PAYOUTS_URL',
+    port: 4068,
+    service: 'svc-payout-desk',
+    schema: 'payout_desk',
+    database: 'payout_desk_in_app',
+    connections: 4,
+    heapMb: 384,
+    reaches: [],
+    settings: {
+      // As people-pay: the only one that may stand on a chain of this machine.
+      APP_ENV: 'dev',
+      // The dollars in everybody's test wallet, on the beta's own chain, which also gives the coins for the fees. Our contract is put there by the service.
+      PAYOUT_DESK_IN_APP: 'on',
+      PAYOUT_DESK_RPC_URL: here(chain.gate),
+      PAYOUT_DESK_TOKEN: '0x000000000000000000000000000000000000d011',
+      PAYOUT_DESK_POLL_MS: '1000',
+      PAYOUT_DESK_PAID_AFTER_SECONDS: '10',
+      // That chain calls a block final after two or three minutes. With the ten of the real network the service would wait for its first one for ever.
+      PAYOUT_DESK_TEST_FINAL_SECONDS: '30',
+      // TEST values, the same as at the address of its own.
+      PAYOUT_DESK_MAX_PEOPLE: '400',
+      PAYOUT_DESK_MAX_USDC_PER_PERSON: '10000',
+      PAYOUT_DESK_MAX_USDC_PER_PAYOUT: '250000',
+      PAYOUT_DESK_TWO_APPROVERS_FROM: '1000',
+      PAYOUT_DESK_NEW_DESKS_PER_DAY: '1',
+      PAYOUT_DESK_SIGN_IN_REQUESTS_PER_HOUR: '30',
+      PAYOUT_DESK_RELAY_MAX_GAS: '15000000',
+      PAYOUT_DESK_RELAY_MAX_ETH_PER_DAY: '10',
+      PAYOUT_DESK_RELAY_MAX_ETH_PER_FIRM_PER_DAY: '1',
+      PAYOUT_DESK_MONEY_URL: here(4062),
+      IDENTITY_URL: here(stack.identity),
+      // Whether payments are stopped for everybody.
+      LEDGER_URL: here(stack.ledger),
+      PROTOCOL_URL: here(stack.protocol),
+    },
+    // Without it nobody could say whether a dollar is promised already, so it doesn't start.
+    asks: { PAYOUT_DESK_MONEY_URL: 'money' },
+    needs: ['money'],
+    shares: { INTERNAL_SERVICE_SECRET: 'moneyRooms' },
+  },
+  {
     name: 'get-paid',
     is: 'Get paid',
     // On the beta with test money, and only beside `money` (project-state decision PR #6078).
@@ -339,6 +390,8 @@ const EVERY_ROOM = [
       // What a leader made with the wallet they trade with, for whoever looks at their page.
       GET_PAID_RECORD_URL: here(6230),
       IDENTITY_URL: here(stack.identity),
+      // Whether payments are stopped for everybody.
+      LEDGER_URL: here(stack.ledger),
       PROTOCOL_URL: here(stack.protocol),
     },
     // Whether a dollar is promised already by another part of the app. Without it the service doesn't start.

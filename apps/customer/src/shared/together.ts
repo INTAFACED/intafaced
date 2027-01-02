@@ -28,6 +28,24 @@ const MARKET_PATH = /^\/api\/v1\/venue\/(?:markets|tickers|market-states)(?:$|\?
 /** What came in, went out and is lent or owed counts in every total, and takes as long as the exchange needs for its list: neither history nor the account waits for it. */
 const PASSAGE_PATH = /^\/api\/v1\/venue\/(?:deposits|withdrawals|lending)(?:$|\?)/;
 
+/** The lists that are long and that nobody presses a button for: every trade and payment of an account, and a year of prices. */
+const LONG_PATH =
+  /^\/api\/(?:v1\/venue\/(?:fills|funding-payments|account-history|orders\/history|orders\/over-time|arrivals|departures|own-moves)|trade\/trpc\/(?:facts\.(?:dayLines|marketDays|pastPrices)|journal\.[^?]+))(?:$|\?)/;
+/** What the long lists wait for before they leave. Null: nothing. */
+let longWaits: Promise<void> | null = null;
+/**
+ * While a page opens, the long lists wait until this is over. Asked for in the same moment as the few lines that somebody's total is made of, they kept the
+ * service, the line and the page busy, and those lines waited behind them. Nothing else waits, and the lists then go in one question.
+ */
+export function holdsLong(until: Promise<void>): void {
+  const mine = until.then(() => {
+    if (longWaits === mine) longWaits = null;
+  });
+  longWaits = mine;
+}
+/** Whether a page is opening this moment, and its long lists wait. */
+export const isOpening = (): boolean => longWaits !== null;
+
 const isEligible = (url: string): boolean => PART.test(url) && !NOT_A_READ.test(url) && !CSV.test(url);
 
 const patience = new WeakMap<AbortSignal, number>();
@@ -41,6 +59,12 @@ export function readParsedBody(response: Response): { readonly ok: true; readonl
 /** This signal's next reads come back by themselves, so they may wait this long for others to go with. */
 export const mayWait = (signal: AbortSignal, ms = COMPANY_MS): void => void patience.set(signal, ms);
 export const canWaitForPolls = (signal: AbortSignal | undefined): boolean => signal !== undefined && (patience.get(signal) ?? 0) > 0;
+/** The same signal, and it waits for others as long as that one would. */
+export function waitsLike(signal: AbortSignal, other: AbortSignal | undefined): AbortSignal {
+  const wait = other && patience.get(other);
+  if (wait !== undefined) patience.set(signal, wait);
+  return signal;
+}
 /** A signal of that kind for reads that nobody ends early. */
 export function inCompany(ms = COMPANY_MS): AbortSignal {
   const { signal } = new AbortController();
@@ -64,7 +88,7 @@ export function untilBeat(waitMs: number, now = performance.now()): number {
 type Settled = { readonly status: number; readonly body: unknown; readonly id: string | null } | { readonly response: Response };
 type CacheEntry = { readonly etag: string; readonly body: unknown; readonly barPrefix?: string };
 const isChart = (url: string) => /^\/api\/v1\/venue\/candles(?:\?|$)/.test(url) && !/[?&](?:before|since)=/.test(url);
-type Lane = 'company' | 'burst:fast' | 'burst:market' | 'burst:passage' | 'burst:heavy';
+type Lane = 'company' | 'burst:fast' | 'burst:market' | 'burst:passage' | 'burst:heavy' | 'burst:long';
 const burstOf = (url: string): Lane =>
   HEAVY_PATH.test(url) ? 'burst:heavy' : MARKET_PATH.test(url) ? 'burst:market' : PASSAGE_PATH.test(url) ? 'burst:passage' : 'burst:fast';
 
@@ -373,7 +397,8 @@ export function gatherer(
   return (url: string, token: string | undefined, signal: AbortSignal | undefined): Promise<Response | null> | undefined => {
     if (signal?.aborted || !token || Date.now() < apartUntil || !isEligible(url)) return undefined;
     const wait = signal ? patience.get(signal) : undefined;
-    const lane: Lane = wait !== undefined ? 'company' : burstOf(url);
+    const until = longWaits && LONG_PATH.test(url) ? longWaits : null;
+    const lane: Lane = wait !== undefined ? 'company' : until ? 'burst:long' : burstOf(url);
     const groupKey = `${token}\0${lane}`;
     let group = groups.get(groupKey);
     if (wait !== undefined) {
@@ -406,7 +431,9 @@ export function gatherer(
       groups.set(groupKey, created);
       group = created;
       // Include synchronous reads and ownRead continuations after one await without starting a timer.
-      queueMicrotask(() => queueMicrotask(() => void leave(created)));
+      const leaves = () => queueMicrotask(() => queueMicrotask(() => void leave(created)));
+      if (until) void until.then(leaves);
+      else leaves();
     }
     let part = group.parts.get(url);
     if (!part) {

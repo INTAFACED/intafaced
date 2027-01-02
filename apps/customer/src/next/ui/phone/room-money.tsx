@@ -2,8 +2,8 @@ import { Win } from '../rooms/payday/win.tsx';
 import { Payday, PaydayReady, useBillsInPayday } from '../rooms/payday/index.tsx';
 /** Phone Money room: where balances lie, what moves, and who you send to. */
 import { Suspense, useContext, useEffect, useState, type JSX } from 'react';
-import { add, cmp, isDec, round, sub } from '../../base/dec.ts';
-import { money as fmtMoney } from '../../base/format.ts';
+import { add, cmp, isDec, sub } from '../../base/dec.ts';
+import { cents as safeCents } from '../../base/safe-short.ts';
 import { isMoneyMove, oneLineOn } from '../../base/one-line.ts';
 import { still } from '../../base/still.ts';
 import { useCovered } from '../../base/veil.ts';
@@ -36,7 +36,9 @@ import {
 } from '../columns/leaves.ts';
 import { Unread, Why, useGap, useNoMoves, useUnread } from '../columns/state.tsx';
 import { dueWords, outcomeOf, whenEnded } from '../columns/outcome.ts';
+import { ShutWallet, useShut } from '../columns/shut.tsx';
 import { SIMULATED, useSimulated } from '../columns/simulated.tsx';
+import { PAYS_OUT, usePaysOut } from '../columns/pays-out.ts';
 import { SELLS, SELLS_WHAT, ShopRow, useSells, useShops } from '../columns/sells.ts';
 import { known, placePage } from '../columns/trail.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
@@ -93,20 +95,18 @@ const billDaysLeft = (b: Bill): number =>
 const billDueLabel = (left: number): string =>
   left < 0 ? 'overdue' : left === 0 ? 'due today' : left === 1 ? 'due tomorrow' : `in ${left}d`;
 
-function shortUsd(amount: Dec): string {
-  const whole = round(amount, 0, 'floor') === round(amount, 0, 'ceil');
-  return `$${fmtMoney(amount, { places: whole ? 0 : 2 })}`;
-}
-
 function PhoneBillAmount({ amount }: { amount: string }): JSX.Element {
   return <span className="ph-b-amt">{useCovered(cash(amount))}</span>;
 }
 
-function PhoneSafeFigure({ amount }: { amount: Dec }): JSX.Element {
-  return <strong>{useCovered(shortUsd(amount))}</strong>;
+/** What moves: no cent more than goes. */
+const shortUsd = (amount: Dec): string => safeCents(amount, false, 'floor');
+/** `way`: what is missing or has to stay is rounded up, what is there or moves is rounded down, as Home and the answers say it. */
+function PhoneSafeFigure({ amount, way }: { amount: Dec; way: 'ceil' | 'floor' }): JSX.Element {
+  return <strong>{useCovered(safeCents(amount, false, way))}</strong>;
 }
 
-function PhoneBills(): JSX.Element | null {
+export function PhoneBills(): JSX.Element | null {
   const plug = usePlug();
   const open = useOpens();
   const who = useKnown(plug.who);
@@ -405,7 +405,7 @@ function PhoneBills(): JSX.Element | null {
         <div className="ph-s-summary">
           <div className="ph-s-head">
             <span>Must stay safe</span>
-            <PhoneSafeFigure amount={safeStatus!.target!} />
+            <PhoneSafeFigure amount={safeStatus!.target!} way="ceil" />
           </div>
           {saveError ? (
             <p className="words ph-b-err" role="status">
@@ -425,15 +425,15 @@ function PhoneBills(): JSX.Element | null {
               <p className="ph-s-status warn" role="status">
                 {allShortfallInTrading && safeStatus.shortfall ? (
                   <>
-                    <PhoneSafeFigure amount={safeStatus.shortfall} /> of it is still in trading.
+                    <PhoneSafeFigure amount={safeStatus.shortfall} way="ceil" /> of it is still in trading.
                   </>
                 ) : (
                   <>
-                    <PhoneSafeFigure amount={safeStatus.outsideSafe!} /> {placeWord}
+                    <PhoneSafeFigure amount={safeStatus.outsideCents ?? safeStatus.outsideSafe!} way="floor" /> {placeWord}
                     {safeStatus.shortfall ? (
                       <>
                         {' '}
-                        — <PhoneSafeFigure amount={safeStatus.shortfall} /> short.
+                        — <PhoneSafeFigure amount={safeStatus.shortfall} way="ceil" /> short.
                       </>
                     ) : (
                       '.'
@@ -444,7 +444,7 @@ function PhoneBills(): JSX.Element | null {
               {showTradingNote ? <p className="ph-s-note">Money in trading can be lost, so it never counts as safe.</p> : null}
               {safeStatus.inTransitToSafe && cmp(safeStatus.inTransitToSafe, '0') > 0 ? (
                 <p className="ph-s-note">
-                  <PhoneSafeFigure amount={safeStatus.inTransitToSafe} /> is already on its way out.
+                  <PhoneSafeFigure amount={safeStatus.inTransitToSafe} way="floor" /> is already on its way out.
                 </p>
               ) : null}
               {safeStatus.moveOffer ? (
@@ -558,6 +558,7 @@ export function MoneyRoom(): JSX.Element {
     none = useNoMoves(),
     open = useOpens(),
     sell = useSells(),
+    desk = usePaysOut(),
     shops = useShops(),
     pay = usePay(),
     unkept = useKeptCount(plug) === 0,
@@ -603,8 +604,9 @@ export function MoneyRoom(): JSX.Element {
       (x) => x.amount === null && places.some((p) => p.where === x.where && p.read !== 'unknown'),
     ),
     silent = useUnread(),
+    shut = useShut(plug),
     /** One calm line for all places that don't answer. */ beyond = gaps.filter(
-      (g) => silent.length < 2 || (!silent.some((x) => x.id === g.id) && !g.id.startsWith('leaves-')),
+      (g) => !(shut && g.unconnected) && (silent.length < 2 || (!silent.some((x) => x.id === g.id) && !g.id.startsWith('leaves-'))),
     ),
     hold = plug.holdings.read(),
     unread = places.filter((p) => p.read === 'unknown'),
@@ -669,6 +671,11 @@ export function MoneyRoom(): JSX.Element {
           )}
         </Lead>
       )}
+      {shut ? (
+        <p className="m-shut">
+          <ShutWallet next={shut} />
+        </p>
+      ) : null}
       <BecauseOf of={places.find((p) => p.where === 'trading' && !p.aside)?.because} few={2} />
       <KeepUsual plug={plug} />
       <Presses people={!!pay} />
@@ -759,7 +766,11 @@ export function MoneyRoom(): JSX.Element {
             face={<Sign of="card" />}
             name="Shop passes"
             sub={passes.now}
-            b={<span className="dim">Open</span>}
+            b={
+              <span className="dim" data-verb>
+                Open
+              </span>
+            }
           />
         ) : null}
         {unkept ? (
@@ -791,6 +802,11 @@ export function MoneyRoom(): JSX.Element {
               <ShopRow more={shops} draw={({ name, sub, go }) => <Line press={go} face={<Sign of="wallet" />} name={name} sub={sub} />} />
             </Suspense>
           ) : null}
+        </Pane>
+      ) : null}
+      {desk ? (
+        <Pane label={PAYS_OUT}>
+          <Line press={desk.go} face={<Sign of="people" />} name={PAYS_OUT} sub={desk.says} />
         </Pane>
       ) : null}
       <PhoneFromWallet />
@@ -865,6 +881,7 @@ export function MoneyRoom(): JSX.Element {
             to={{ k: 'move', id: m.id }}
             face={<FaceOf m={m} />}
             name={outcomeOf(m).line}
+            sub={outcomeOf(m).from}
             b={<span className="dim">{whenEnded(m)}</span>}
           />
         ))}

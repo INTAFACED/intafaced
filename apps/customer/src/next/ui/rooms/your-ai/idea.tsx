@@ -246,12 +246,15 @@ function useBegun(engine: Connector, job: AssistantJob, lab: LabPart, idea: Test
       draft && 'value' in ideas
         ? ideas.value.find((one) => {
             // Without closed days it ends where they would begin.
-            const end = Math.max(one.until, one.kept.until) + (one.kept.state === 'none' ? daysOf(idea).closed * DAY : 0);
+            const end = Math.max(one.until, one.kept.until) + (one.kept.state === 'none' ? daysOf(idea).closed * DAY : 0),
+              days = Math.round((end - one.from) / DAY),
+              // Asked for just after midnight UTC, the Lab left out the day that had only just ended.
+              isShort = one.kept.state !== 'none' && days === idea.days - 1;
             return (
               one.name === draft.name &&
               one.coin === draft.coin &&
               one.step === draft.step &&
-              Math.round((end - one.from) / DAY) === idea.days &&
+              (days === idea.days || isShort) &&
               Math.abs(end - draft.until) < 2 * DAY
             );
           })

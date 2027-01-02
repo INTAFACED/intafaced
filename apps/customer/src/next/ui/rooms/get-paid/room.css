@@ -279,10 +279,14 @@
 .gr .press {
   width: 100%;
 }
+/* Two presses share a line in halves. Where the words of one need more than its half, each has a line of its own. */
 .gr-does {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
+  & > .press {
+    flex: 1 1 calc(50% - 4px);
+  }
 }
 .gr-top {
   display: flex;

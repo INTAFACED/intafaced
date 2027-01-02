@@ -12,7 +12,10 @@ import { InMemoryPreparedActionStore } from '../venue/prepared-action-store.js';
 import { UserVenueDoor, type BuilderFeeValue } from '../venue/user-venue-door.js';
 import { postBuilderFees } from './builder-fee-poster.js';
 import { builderFeeRecon, expectedBuilderFee } from './builder-fee-recon.js';
-import { bookFoundFees } from './builder-fee-found.js';
+import { bookFoundFees, forgottenOrders } from './builder-fee-found.js';
+import { tellDeskOfForgotten } from '../partner-desk/forgotten-orders.js';
+import { DeskUnavailable, type PartnerDesk } from '../partner-desk/desk-terms.js';
+import type { DeskTerms, OrdersPlacedElsewhere } from '@intafaced/partner-desk-contract';
 import { InMemoryBuilderFeeStore, type BuilderFeeAccount } from './builder-fee-store.js';
 import { listedTestStore } from '../venue/venue-listing-store.js';
 import { StoreVenueRoutingGate } from '../venue/venue-listing.js';
@@ -395,6 +398,77 @@ describe('review fixes: what stops a run, what is skipped, and what is a break',
     expect([...store.rows.values()].map((row) => row.amount)).toEqual(kept);
     expect(await found(asks, back)).toMatchObject({ late: 0, forgotten: 0, read: { matched: true } });
     expect(ledger.journal()).toHaveLength(fills.length);
+  });
+
+  // Catches: a leader paid by the exchange for an order that the lost database took from their desk too, so that their statement never adds up; our
+  // fee booked before the desk knows, after which nobody looks at the order again; and a stop from before the loss that goes off after it, which
+  // kept every other forgotten fee out of our books.
+  it('after a comeback the leaders’ desk hears of a forgotten order before its fee is booked, also of one that fills later', async () => {
+    const fills = await venueFees();
+    const placedAt = new Date(TEST_NOW_MS - 1);
+    const listed = async (id = sim.venue.id) => {
+      const real = await door.venue();
+      const placed = fills.map((fill) => ({
+        placedAt,
+        order: { ...fill, venueOrderId: '7', type: 'limit', timeInForce: 'GTC', reduceOnly: false },
+      }));
+      return new Proxy(real, {
+        get: (own, name) => {
+          const value = Reflect.get(own, name, own);
+          if (name === 'orderHistory') return async () => ({ value: placed, asOf: new Date(TEST_NOW_MS) });
+          if (name === 'venue') return { ...own.venue, id };
+          return typeof value === 'function' ? value.bind(own) : value;
+        },
+      });
+    };
+    const over = { ourOrders: async () => new Map() };
+    const reports: OrdersPlacedElsewhere[] = [];
+    let away = true;
+    const terms: DeskTerms = {
+      deskId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      version: 3,
+      builder: BUILDER.address,
+      agreedMaxTenthsBp: 10,
+      recipients: [{ address: '0x00000000000000000000000000000000000000c7', share: 20_000 }],
+    };
+    const desk: PartnerDesk = {
+      terms: async () => terms,
+      placedElsewhere: async (report) => {
+        if (away) throw new DeskUnavailable('away');
+        expect(ledger.journal()).toHaveLength(0);
+        reports.push(report);
+      },
+    };
+    // The fills themselves are from after the comeback. Only their orders are from before it.
+    const back = fills[0]!.filledAt;
+    const run = async () => {
+      const [read] = (await builderFeeRecon({ ...deps(), ...over, venue: () => listed(), cameBackAt: back }, ...period())).venues;
+      if (read?.state !== 'read') throw new Error('the venue was not read');
+      const tellLeadersDesk = async (lines: Parameters<typeof forgottenOrders>[1]) => {
+        await tellDeskOfForgotten(
+          { desk, venue: await listed('intafaced-practice'), alert: () => undefined },
+          forgottenOrders(read.venueId, lines),
+        );
+      };
+      return bookFoundFees({ ledger, store, now: deps().now, cameBackAt: back, tellLeadersDesk }, read);
+    };
+    await expect(run()).rejects.toThrow(DeskUnavailable);
+    expect(ledger.journal()).toHaveLength(0);
+    away = false;
+    expect(await run()).toMatchObject({ late: 0, forgotten: fills.length });
+    expect(ledger.journal()).toHaveLength(fills.length);
+    expect(reports.map((one) => one.orders[0]!.cloid).toSorted()).toEqual(
+      [...new Set(fills.map((one) => one.venueClientOrderId))].toSorted(),
+    );
+    for (const report of reports) {
+      const fill = fills.find((one) => one.venueClientOrderId === report.orders[0]!.cloid)!;
+      expect(report).toMatchObject({ member: owner, deskId: terms.deskId, termsVersion: 3, feeTenthsBp: 10 });
+      expect(report.orders).toMatchObject([
+        { coin: 'BTC', side: fill.side, size: formatAmount(fill.amount), outcome: 'accepted', tif: 'Gtc' },
+      ]);
+    }
+    expect(await run()).toMatchObject({ late: 0, forgotten: 0 });
+    expect(reports).toHaveLength(new Set(fills.map((one) => one.venueClientOrderId)).size);
   });
 
   // Catches: two workers, or one that starts while the old one still runs, that each book the same fee.

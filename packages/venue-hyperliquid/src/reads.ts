@@ -178,6 +178,12 @@ const REMOVAL_FLOOR_SHARE = parseAmount('0.1');
 const LEDGER_UPDATES_SURELY_WHOLE = 500;
 const LISTED_WITHDRAWALS_KEPT = 10_000;
 const LONG_LEDGERS_KEPT = 50;
+/**
+ * An account that still owes the opening fee is looked at again this often. What it sends from here is seen at once. Until the next look only a move
+ * made elsewhere can be missed, and that can only take the fee away: nobody is charged more than they were shown.
+ */
+const OPENING_FEE_AGAIN_MS = 5 * 60_000;
+const OPENED_KEPT = 10_000;
 const ORDER_HISTORIES_KEPT = 50;
 /** Each weighs 2 of the 300 an account has a minute, and the list may be read every 15 seconds. */
 const ORDERS_ASKED_SINGLY = 20;
@@ -355,6 +361,8 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   /** Withdrawals the venue has listed, by account and signed nonce. */
   private readonly listedWithdrawals = new Map<string, ListedWithdrawal>();
   private readonly longLedgers = new Map<string, LongLedger>();
+  /** Accounts whose one-time opening fee is paid. It never comes back, so their list of moves isn't read for it again. */
+  private readonly opened = new Set<string>();
   /** The second answer about the loans of an account is the first one of its next reading. */
   private readonly lastLoans = new Map<string, ReadonlyMap<number, HlLoan>>();
   private readonly priceSamples = new Map<string, { mark: VenuePriceSample[]; index: VenuePriceSample[] }>();
@@ -1469,7 +1477,12 @@ export abstract class HyperliquidReads extends HyperliquidCore {
 
   async openOrders(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrder[]>> {
     const user = this.user(account);
+    const now = this.clock();
     const raw = (await this.perDex((dex) => this.waitingOrders(user, dex))).flat();
+    // The oldest of the lists says of when it all is.
+    const trueAt = ['', ...this.perpDexs].map(
+      (dex) => this.trueAt({ type: 'frontendOpenOrders', user, ...(dex === '' ? {} : { dex }) }) ?? now,
+    );
     const lev = this.leverageLookup(account);
     const entryOf = entriesOfWaitingExits(raw);
     const list: SizedAsSent[] = [];
@@ -1482,7 +1495,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         placedAtMs: typeof open.timestamp === 'number' ? open.timestamp : null,
       });
     }
-    return this.asOf(await this.sized(account, list));
+    return this.asAsked(await this.sized(account, list), new Date(Math.min(...trueAt.map((at) => at.getTime()))));
   }
 
   /**
@@ -2095,11 +2108,14 @@ export abstract class HyperliquidReads extends HyperliquidCore {
    *
    * `askedAt`: when its newest page was asked for. What reads the list says so, or a list from before a move looks as if it knew that nothing moved.
    */
-  private async ledgerUpdates(user: string): Promise<{ readonly entries: readonly Json[]; readonly askedAt: Date }> {
+  private async ledgerUpdates(
+    user: string,
+    how: { readonly withinMs?: number } = {},
+  ): Promise<{ readonly entries: readonly Json[]; readonly askedAt: Date }> {
     const timeOf = (entry: Json) => int(obj(entry, 'ledger update').time, 'ledger update time');
     let { before, startTime } = this.longLedgers.get(user) ?? { before: [], startTime: 0 };
     for (;;) {
-      const { answer, askedAt } = await this.infoAsked({ type: 'userNonFundingLedgerUpdates', user, startTime });
+      const { answer, askedAt } = await this.infoAsked({ type: 'userNonFundingLedgerUpdates', user, startTime }, how);
       const page = arr(answer, 'ledger updates');
       if (page.length < LEDGER_UPDATES_SURELY_WHOLE) return { entries: [...before, ...page], askedAt };
       const lastTime = page.reduce<number>((last, entry) => Math.max(last, timeOf(entry)), startTime);
@@ -2243,6 +2259,16 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     };
   }
 
+  private async openingFeeOf(user: string): Promise<Amount> {
+    if (this.opened.has(user)) return ZERO;
+    const { entries } = await this.ledgerUpdates(user, { withinMs: OPENING_FEE_AGAIN_MS });
+    if (owesOpeningFee(entries, user)) return OPENING_FEE;
+    const [oldest] = this.opened;
+    if (oldest !== undefined && this.opened.size >= OPENED_KEPT) this.opened.delete(oldest);
+    this.opened.add(user);
+    return ZERO;
+  }
+
   /**
    * The fast ways out open to this account now. None while Circle has them paused, and null when any figure a person must see first can't be
    * read: either way the bridge's own withdrawal stays.
@@ -2250,10 +2276,9 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   private async fastRoutes(ways: FastWithdrawals, account: UserVenueAccount): Promise<readonly UserVenueFastWithdrawal[] | null> {
     try {
       const user = this.user(account);
-      const [open, { entries: updates }, mids] = await Promise.all([ways.open(), this.ledgerUpdates(user), this.info({ type: 'allMids' })]);
+      const [open, openingFee, mids] = await Promise.all([ways.open(), this.openingFeeOf(user), this.info({ type: 'allMids' })]);
       if (open.length === 0) return [];
       const sendFee = await ways.sendCost(amt(obj(mids, 'allMids').HYPE, 'HYPE price'));
-      const openingFee = owesOpeningFee(updates, user) ? OPENING_FEE : ZERO;
       return open.map(({ chain, networkFee, arrivalSeconds }) => ({
         chainId: chain.chainId,
         network: chain.network,

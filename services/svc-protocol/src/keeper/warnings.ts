@@ -520,7 +520,7 @@ export class ProtectedAccountWarnings {
     const known = withAllKeys(await this.deps.store.of(userId)).find((one) => one.chainId === chainId)?.keys ?? [];
     const proven = shown && (await keyOf(shown, { chainId, keeper, person: userId }));
     // Kept only with the account they showed it for, and only if that one names it: anywhere else it would pass for theirs on somebody else's word.
-    const key = proven && isIn(state, [proven]) ? proven : null;
+    const key = proven && namesAny(state, [proven]) ? proven : null;
     // Everybody may read what stands on the chain. Being warned of it, day by day, is for those whose account it is and for those it names.
     if (!namesAny(state, await this.held({ userId, keys: known })) && key === null)
       throw refusal('FORBIDDEN', 'protocol.protected_account_not_in_it', 'this account names no wallet and no key of theirs.');

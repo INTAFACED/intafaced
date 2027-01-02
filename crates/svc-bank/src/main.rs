@@ -90,6 +90,13 @@ fn jobs<'a>(door: &'a BankDoor, env: &'a BankEnv) -> Vec<(&'static str, Job<'a>)
             }),
         ));
     }
+    out.push((
+        "Shops switched off",
+        Box::new(move || {
+            door.end_alarms_of_closed_shops()
+                .map_err(|_| "An alarm about shops that are switched off still rings.".to_owned())
+        }),
+    ));
     if timers::weekly_enabled(env) {
         out.push((
             "Dated bills",

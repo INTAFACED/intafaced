@@ -2,15 +2,7 @@
 export default {
   '{a}{b} We make one for you. You can connect your own later.': '{a}{b} Te creamos una. Puedes conectar la tuya más adelante.',
   'This account, i{way}': 'Esta cuenta, i{way}',
-  'No answer yet. It may be there already, so look at your orders before you order it again.':
-    'Aún sin respuesta. Puede que ya esté puesta, así que mira tus órdenes antes de pedirla otra vez.',
-  'No answer yet. Look here again in a moment.': 'Aún sin respuesta. Vuelve a mirar aquí en un momento.',
-  'Nothing is ordered from your wallet, and it allows nothing.': 'No hay nada pedido desde tu billetera, y no permite nada.',
-  'Not read right now.': 'Ahora no se puede leer.',
-  'Nobody can be asked for a price right now.': 'Ahora no se le puede pedir un precio a nadie.',
-  'No answer yet. Try it again in a moment.': 'Aún sin respuesta. Inténtalo de nuevo en un momento.',
-  'Look at your wallet': 'Mirar en tu billetera',
-  'Show that it’s your wallet': 'Demuestra que es tu billetera',
+  'No response yet. Check again in a moment.': 'Aún sin respuesta. Vuelve a mirar aquí en un momento.',
   '{length} other networks': 'otras {length} redes',
   'There are no dollars in your wallet': 'No hay dólares en tu billetera',
   'There is no {asset} in your wallet': 'No hay {asset} en tu billetera',
@@ -18,251 +10,42 @@ export default {
   'Where the money comes from': 'De dónde sale el dinero',
   'Sells here': 'Vende aquí',
   'Buys here': 'Compra aquí',
-  'It lands in your own wallet': 'Llega a tu propia billetera',
-  'The dollars land in your own wallet': 'Los dólares llegan a tu propia billetera',
-  'You pay each time': 'Pagas cada vez',
-  'Asking for a price': 'Pidiendo un precio',
-  'All of them together {a}': 'Todas juntas {a}',
-  'Sells if it falls to': 'Vende si baja a',
-  'How far from now': 'A qué distancia de ahora',
   Until: 'Hasta',
   'Until when': 'Hasta cuándo',
   Every: 'Cada',
   'How many times': 'Cuántas veces',
-  'Your wallet signs once that it is yours. That is free and moves nothing.':
-    'Tu billetera firma una vez que es tuya. Es gratis y no mueve nada.',
   'Put {join} in it': 'Pon {join} en ella',
-  'Order it again anyway': 'Pedirla de nuevo de todos modos',
   'Hold to buy': 'Mantén pulsado para comprar',
   'Hold to sell': 'Mantén pulsado para vender',
-  'Hold to go on': 'Mantén pulsado para continuar',
-  'What it allows': 'Qué permite',
   'Not read right now': 'Ahora no se puede leer',
   'One permission': 'Un permiso',
   '{held} permissions': '{held} permisos',
-  'Nothing. Nobody may take anything out of it.': 'Nada. Nadie puede sacar nada de ella.',
-  'Take away what nothing needs': 'Quitar lo que nada necesita',
-  'Take everything away': 'Quitarlo todo',
-  'Bring it back to my wallet': 'Devolverlo a mi billetera',
   '{does} if it falls': '{does} si baja',
   '{does} if it falls to {priceWords}': '{does} si baja a {priceWords}',
   'Your {coin} stop sells nothing now': 'Tu stop de {coin} no vende nada ahora',
-  'Your next {coin} buy would be left out': 'Tu próxima compra de {coin} se saltaría',
-  'Your {coin} order can’t trade now': 'Tu orden de {coin} no puede ejecutarse ahora',
-  'What your wallet asks': 'Qué te pide tu billetera',
-  'Your wallet asks you once': 'Tu billetera te pregunta una vez',
-  'Your wallet asks you twice': 'Tu billetera te pregunta dos veces',
-  'Your wallet asks you {times} times': 'Tu billetera te pregunta {times} veces',
-  'Save the way home': 'Guardar el camino de vuelta',
   'From my wallet': 'Desde mi billetera',
-  'It lands in your wallet': 'Llega a tu billetera',
-  'Dollars land in your wallet': 'Los dólares llegan a tu billetera',
-  'One signature. It is free and moves nothing.': 'Una firma. Es gratis y no mueve nada.',
   'Not ordered': 'No pedida',
-  'From your wallet. Look once, then hold': 'Desde tu billetera. Míralo una vez y mantén pulsado',
-  'What my wallet allows': 'Qué permite mi billetera',
-  'One permission to take money for your orders': 'Un permiso para tomar dinero para tus órdenes',
-  '{held} permissions to take money for your orders': '{held} permisos para tomar dinero para tus órdenes',
-  'Nothing. Nobody may take anything': 'Nada. Nadie puede tomar nada',
-  'Can come back to your wallet': 'Puede volver a tu billetera',
-  'If we’re ever gone': 'Si algún día no estamos',
-  Regularly: 'Periódicamente',
-  'If it falls': 'Si baja',
-  'The money stays in your own wallet until it trades.': 'El dinero se queda en tu propia billetera hasta que se ejecuta.',
-  '{WHY} Allowing it takes a small network fee.': '{WHY} Permitirlo cuesta una pequeña comisión de red.',
-  '{WHY} It waits even while we are away. Allowing it takes a small network fee.':
-    '{WHY} Espera incluso cuando no estamos. Permitirlo cuesta una pequeña comisión de red.',
-  'The money stays in your own wallet until each one trades. Our service has to be running then. Setting it up takes a network fee.':
-    'El dinero se queda en tu propia billetera hasta que se ejecuta cada una. Nuestro servicio tiene que estar funcionando entonces. Configurarlo cuesta una comisión de red.',
-  'It sells everything or nothing, and our service has to be running at that moment. Setting it up takes a network fee.':
-    'Vende todo o nada, y nuestro servicio tiene que estar funcionando en ese momento. Configurarlo cuesta una comisión de red.',
-  'You have {many} {coin} in your own wallet, and none in trading.': 'Tienes {many} {coin} en tu propia billetera, y nada en trading.',
   'Checking how much {coin} your own wallet holds…': 'Comprobando cuánto {coin} tiene tu propia billetera…',
-  '{thereIs} of yours lies on {length} other networks. An order from your wallet can use only what is on {network}.':
-    '{thereIs} tuyos están en otras {length} redes. Una orden desde tu billetera solo puede usar lo que está en {network}.',
-  '{thereIs} of yours lies on {join}. An order from your wallet can use only what is on {network}.':
-    '{thereIs} tuyos están en {join}. Una orden desde tu billetera solo puede usar lo que está en {network}.',
-  'On {network} this wallet is still empty, and the money here isn’t real.':
-    'En {network} esta billetera aún está vacía, y el dinero aquí no es real.',
-  'This wallet is still empty, and the money here isn’t real.': 'Esta billetera aún está vacía, y el dinero aquí no es real.',
   ', and {thereIs} to pay the network': ', y {thereIs} para pagar a la red',
   '{has}{fuel} in it': '{has}{fuel} en ella',
-  'In a wallet it is called {name}: {coin} in the form that can be traded there. The {coin2} that pays the network is counted apart.':
-    'En una billetera se llama {name}: {coin} en la forma en que se puede operar allí. El {coin2} que paga a la red se cuenta aparte.',
-  '{gives} may leave your wallet, and only if at least {about} comes back for it':
-    '{gives} pueden salir de tu billetera, y solo si a cambio vuelven al menos {about}',
   'You allow one trade: {only}.': 'Permites una operación: {only}.',
-  'You allow one trade: {only}. Until then the money stays with you.':
-    'Permites una operación: {only}. Hasta entonces el dinero se queda contigo.',
-  'You allow {times} trades, one {every}. Each may take {short} from your wallet, and nothing more.':
-    'Permites {times} operaciones, una cada {every}. Cada una puede tomar {short} de tu billetera, y nada más.',
-  'You allow one sale: {gives} may leave your wallet once the price has fallen to {priceWords}.':
-    'Permites una venta: {gives} pueden salir de tu billetera cuando el precio haya bajado a {priceWords}.',
-  'Our service has to be running at that moment. It sells everything or nothing, and it is no guarantee: nothing is sold if the price falls so fast that nobody pays {about} any more, or while the network has no fresh price.':
-    'Nuestro servicio tiene que estar funcionando en ese momento. Vende todo o nada, y no es una garantía: no se vende nada si el precio cae tan rápido que ya nadie paga {about}, o mientras la red no tenga un precio reciente.',
-  'A time is left out when nobody trades that close to the market price, when there is too little in your wallet, or when our service isn’t running then.':
-    'Una vez se salta cuando nadie opera tan cerca del precio de mercado, cuando hay muy poco en tu billetera o cuando nuestro servicio no está funcionando.',
-  'The network takes': 'La red cobra',
-  'Out of the trade too': 'También sale de la operación',
-  'Known when it trades': 'Se sabe cuando se ejecuta',
-  '{inside}, already taken off': '{inside}, ya descontado',
-  'Taken off when it trades': 'Se descuenta cuando se ejecuta',
-  'You get about': 'Recibes unos',
   'Each time': 'Cada vez',
-  'Market price then, at most {share} worse': 'El precio de mercado de ese momento, como máximo {share} peor',
-  'All of them together': 'Todas juntas',
-  'Floor, if that price is wrong': 'Mínimo, si ese precio está mal',
-  'You get at least': 'Recibes al menos',
-  'At worst, for one {coin}': 'En el peor caso, por un {coin}',
   'Our fee': 'Nuestra comisión',
-  '{share}, already taken off': '{share}, ya descontado',
-  'It ends by itself': 'Termina sola',
-  'Takes a network fee.': 'Cuesta una comisión de red.',
-  'Your wallet allows {short} of it already, and another app may use that too. The rest comes on top, for orders you confirmed here. {fee}':
-    'Tu billetera ya permite {short}, y otra app también puede usarlo. El resto se suma, para órdenes que confirmaste aquí. {fee}',
-  'Your wallet allows {short} of it already, and another app may use that too. {fee}':
-    'Tu billetera ya permite {short}, y otra app también puede usarlo. {fee}',
-  'For this one and your others that still wait.': 'Para esta y las demás que aún esperan.',
-  '{others}Up to that much of your {coin} may be taken, and only for orders you confirmed. {fee}':
-    '{others}Se puede tomar hasta esa cantidad de tu {coin}, y solo para órdenes que confirmaste. {fee}',
   'Sign the order': 'Firmar la orden',
-  'Free. It says exactly this trade, and nothing else.': 'Gratis. Dice exactamente esta operación, y nada más.',
   'Permission for {short}': 'Permiso por {short}',
   'Start the order': 'Iniciar la orden',
   'One more step': 'Un paso más',
-  'It is written into the network, where only you can end it. Takes a network fee.':
-    'Queda escrita en la red, donde solo tú puedes terminarla. Cuesta una comisión de red.',
-  '{others} times. They are written into the network, where only you can end it. Takes a network fee.':
-    '{others} veces. Quedan escritas en la red, donde solo tú puedes terminarlas. Cuesta una comisión de red.',
-  'You can stop it at any time, for a network fee. You take the permission away in Money, under “From your wallet”.':
-    'Puedes detenerla cuando quieras, por una comisión de red. El permiso lo quitas en Dinero, en “Desde tu billetera”.',
-  'You can stop it at any time, for a network fee.': 'Puedes detenerla cuando quieras, por una comisión de red.',
-  'After that it can’t trade any more. You take the permission away in Money, under “From your wallet”.':
-    'Después ya no puede ejecutarse. El permiso lo quitas en Dinero, en “Desde tu billetera”.',
-  'After that it can’t trade any more.': 'Después ya no puede ejecutarse.',
-  'You can stop it for free as long as it hasn’t traded. You take the permission away in Money, under “From your wallet”.':
-    'Puedes detenerla gratis mientras no se haya ejecutado. El permiso lo quitas en Dinero, en “Desde tu billetera”.',
-  'You can stop it for free as long as it hasn’t traded.': 'Puedes detenerla gratis mientras no se haya ejecutado.',
   'Getting ready': 'Preparándose',
   'Not finished': 'Sin terminar',
   'Goes on': 'Continúa',
-  Traded: 'Ejecutada',
-  'Stopped, but not for certain': 'Detenida, pero no con certeza',
-  'Its time is over': 'Su plazo terminó',
-  'Turned down': 'Rechazada',
   'Not enough {coins} for it': 'No hay suficiente {coins} para ella',
-  'Its permission is missing': 'Falta su permiso',
-  'Can’t trade now': 'No puede ejecutarse ahora',
-  'Turned down, but could still trade': 'Rechazada, pero aún podría ejecutarse',
-  'Stopped, not final yet': 'Detenida, aún no es definitivo',
-  'Traded, not final yet': 'Ejecutada, aún no es definitivo',
-  'Looks for the best price': 'Busca el mejor precio',
-  '{done} of {all} traded': '{done} de {all} ejecutadas',
-  'Your wallet doesn’t allow its money to be taken any more, and it needs {needs}. Until you allow it again it can’t trade.':
-    'Tu billetera ya no permite que se tome su dinero, y necesita {needs}. Hasta que lo permitas de nuevo no puede ejecutarse.',
-  'Your wallet allows only {has} to be taken, and it needs {needs}. Until you allow it again it can’t trade.':
-    'Tu billetera solo permite tomar {has}, y necesita {needs}. Hasta que lo permitas de nuevo no puede ejecutarse.',
   'There are no dollars left in your wallet': 'No quedan dólares en tu billetera',
   'There is no {coins} left in your wallet': 'No queda {coins} en tu billetera',
   'Your wallet holds only {has}': 'Tu billetera solo tiene {has}',
-  '{left}, so this stop sells nothing. Put {needs} back, or stop it.': '{left}, así que este stop no vende nada. Repón {needs}, o detenlo.',
-  '{left}, and this stop sells {needs} or nothing. So now it sells nothing. Put the rest back, or stop it and set one for what is there.':
-    '{left}, y este stop vende {needs} o nada. Así que ahora no vende nada. Repón el resto, o detenlo y pon uno para lo que hay.',
-  '{left}, and each time takes {needs}. The next one is left out unless enough is there by then.':
-    '{left}, y cada vez toma {needs}. La próxima se salta si para entonces no hay suficiente.',
-  '{left}, and this needs {needs}. It can trade again as soon as that is there.':
-    '{left}, y esto necesita {needs}. Podrá ejecutarse de nuevo en cuanto lo haya.',
-  'The network is writing it down. You can leave this page.': 'La red lo está escribiendo. Puedes salir de esta página.',
-  'It stopped before the end. Nothing has traded, and your money is still in your wallet. Go on where it stopped, or put it away.':
-    'Se detuvo antes del final. No se ejecutó nada, y tu dinero sigue en tu billetera. Continúa donde se detuvo, o apártala.',
-  'Once one {coin} costs {priceWords} or less, all of it is sold or nothing is. Until then it stays in your wallet. Our service has to be running at that moment, and the network needs a fresh price.':
-    'Cuando un {coin} cueste {priceWords} o menos, se vende todo o no se vende nada. Hasta entonces se queda en tu billetera. Nuestro servicio tiene que estar funcionando en ese momento, y la red necesita un precio reciente.',
-  'Once one {coin} costs that much or less, all of it is sold or nothing is. Until then it stays in your wallet. Our service has to be running at that moment, and the network needs a fresh price.':
-    'Cuando un {coin} cueste eso o menos, se vende todo o no se vende nada. Hasta entonces se queda en tu billetera. Nuestro servicio tiene que estar funcionando en ese momento, y la red necesita un precio reciente.',
-  '{gives} stays in your wallet until it trades. Keep it there, or it can’t trade. It waits even while we are away.':
-    '{gives} se quedan en tu billetera hasta que se ejecuta. Déjalos ahí, o no podrá ejecutarse. Espera incluso cuando no estamos.',
-  '{gives} stays in your wallet until it trades. Keep it there, or it can’t trade.':
-    '{gives} se quedan en tu billetera hasta que se ejecuta. Déjalos ahí, o no podrá ejecutarse.',
-  'It takes the money from your wallet each time, so keep enough there. A time with too little is left out.':
-    'Toma el dinero de tu billetera cada vez, así que deja suficiente ahí. Una vez con muy poco se salta.',
-  'The network can still take this back for about a quarter of an hour.':
-    'La red aún puede revertir esto durante un cuarto de hora aproximadamente.',
-  'It can’t trade any more.': 'Ya no puede ejecutarse.',
-  'It didn’t trade, and your money never left your wallet.': 'No se ejecutó, y tu dinero nunca salió de tu billetera.',
-  'Nobody can say yet whether it arrived, so don’t order it a second time. This page asks again by itself.':
-    'Aún nadie puede decir si llegó, así que no la pidas otra vez. Esta página vuelve a preguntar sola.',
-  'Nobody has it so far. The first try may still come in until {moment}. Trying again sends the very same order, so it can’t trade twice.':
-    'Por ahora nadie la tiene. El primer intento aún puede llegar hasta {moment}. Intentarlo de nuevo envía exactamente la misma orden, así que no puede ejecutarse dos veces.',
-  'Waits until {fullDay}': 'Espera hasta {fullDay}',
-  'Put it away': 'Apartarla',
-  'Make certain that it can’t trade': 'Asegurar que no pueda ejecutarse',
-  'Stopping it is one signature, and free.': 'Detenerla es una firma, y es gratis.',
-  'Stopping it takes one or two transactions: the second takes its permission away. Each costs a network fee.':
-    'Detenerla son una o dos transacciones: la segunda quita su permiso. Cada una cuesta una comisión de red.',
-  'Making certain takes one transaction, for a network fee.': 'Asegurarlo es una transacción, por una comisión de red.',
   'For orders you signed': 'Para órdenes que firmaste',
   'For orders you signed. Another app may use it too': 'Para órdenes que firmaste. Otra app también puede usarlo',
-  'For orders you signed. No order here needs it, but another app may':
-    'Para órdenes que firmaste. Ninguna orden de aquí lo necesita, pero otra app quizá sí',
-  'For orders you signed. Orders here need {short} of it, and another app may use the rest':
-    'Para órdenes que firmaste. Las órdenes de aquí necesitan {short}, y otra app puede usar el resto',
-  'For orders you signed. Nothing needs it now': 'Para órdenes que firmaste. Nada lo necesita ahora',
-  'For orders you signed. Orders need {short}, so not all of them can trade':
-    'Para órdenes que firmaste. Las órdenes necesitan {short}, así que no todas pueden ejecutarse',
   'For orders you signed. Orders need {short} of it': 'Para órdenes que firmaste. Las órdenes necesitan {short}',
-  'For what repeats, and for stops': 'Para lo que se repite, y para stops',
-  'For what repeats, and for stops. Another app may use it too': 'Para lo que se repite, y para stops. Otra app también puede usarlo',
-  'For what repeats, and for stops. No order here needs it, but another app may':
-    'Para lo que se repite, y para stops. Ninguna orden de aquí lo necesita, pero otra app quizá sí',
-  'For what repeats, and for stops. Orders here need {short} of it, and another app may use the rest':
-    'Para lo que se repite, y para stops. Las órdenes de aquí necesitan {short}, y otra app puede usar el resto',
-  'For what repeats, and for stops. Nothing needs it now': 'Para lo que se repite, y para stops. Nada lo necesita ahora',
-  'For what repeats, and for stops. Orders need {short}, so not all of them can trade':
-    'Para lo que se repite, y para stops. Las órdenes necesitan {short}, así que no todas pueden ejecutarse',
-  'For what repeats, and for stops. Orders need {short} of it': 'Para lo que se repite, y para stops. Las órdenes necesitan {short}',
   'Allow {to}': 'Permitir {to}',
-  'Your wallet then allows {to} to be taken instead of {now}. That is all the {coins} your repeated orders and stops still need, and no more. It costs a network fee.':
-    'Tu billetera permite entonces tomar {to} en lugar de {now}. Es todo el {coins} que aún necesitan tus órdenes repetidas y tus stops, y nada más. Cuesta una comisión de red.',
-  'Your wallet then allows {to} to be taken instead of {now}. That is all the {coins} your waiting orders still need, and no more. It costs a network fee.':
-    'Tu billetera permite entonces tomar {to} en lugar de {now}. Es todo el {coins} que aún necesitan tus órdenes en espera, y nada más. Cuesta una comisión de red.',
-  'Take back the {now}': 'Retirar los {now}',
-  'Allow only {only} instead of {now}': 'Permitir solo {only} en lugar de {now}',
-  'You can set it to just what your orders here need. Do that only if no other app of yours still needs the rest: an order there could not trade any more.':
-    'Puedes dejarlo justo en lo que necesitan tus órdenes de aquí. Hazlo solo si ninguna otra app tuya necesita el resto: una orden de allí ya no podría ejecutarse.',
-  'It went out. The network is counting it, and this page says so in a moment. No second press needed.':
-    'Ya salió. La red lo está contando, y esta página lo dice en un momento. No hace falta pulsar otra vez.',
-  'Each costs a network fee. With everything taken away nothing that waits can trade. A signed order can again once you allow it, but what repeats and every stop has to be set anew.':
-    'Cada uno cuesta una comisión de red. Con todo quitado, nada de lo que espera puede ejecutarse. Una orden firmada podrá de nuevo cuando lo permitas, pero lo que se repite y cada stop hay que ponerlos de nuevo.',
-  'Your orders wait on the network, not with us. This file has every step that ends them and brings your money home without us. Save it again after a new order.':
-    'Tus órdenes esperan en la red, no con nosotros. Este archivo tiene cada paso que las termina y trae tu dinero de vuelta sin nosotros. Guárdalo de nuevo después de una orden nueva.',
-  '{join} lies in your order account, and nothing that still trades needs it. Only you can take it back, with one transaction for a network fee.':
-    '{join} está en tu cuenta de órdenes, y nada que aún opere lo necesita. Solo tú puedes recuperarlo, con una transacción por una comisión de red.',
-  '{join} lie in your order account, and nothing that still trades needs it. Only you can take it back, with one transaction for a network fee.':
-    '{join} están en tu cuenta de órdenes, y nada que aún opere los necesita. Solo tú puedes recuperarlos, con una transacción por una comisión de red.',
-  'Bringing it back also ends this order for good. One of them can’t be shown here.':
-    'Recuperarlo también termina esta orden para siempre. Una de ellas no se puede mostrar aquí.',
-  'Bringing it back also ends this order for good. {lost} of them can’t be shown here.':
-    'Recuperarlo también termina esta orden para siempre. {lost} de ellas no se pueden mostrar aquí.',
-  'Bringing it back also ends this order for good.': 'Recuperarlo también termina esta orden para siempre.',
-  'Bringing it back also ends these {length} orders for good. One of them can’t be shown here.':
-    'Recuperarlo también termina estas {length} órdenes para siempre. Una de ellas no se puede mostrar aquí.',
-  'Bringing it back also ends these {length} orders for good. {lost} of them can’t be shown here.':
-    'Recuperarlo también termina estas {length} órdenes para siempre. {lost} de ellas no se pueden mostrar aquí.',
-  'Bringing it back also ends these {length} orders for good.': 'Recuperarlo también termina estas {length} órdenes para siempre.',
-  'This isn’t here any more. If your wallet still allows money for it, take that back below.':
-    'Esto ya no está aquí. Si tu billetera aún permite dinero para ello, retíralo abajo.',
-  'You got': 'Recibiste',
-  'It took': 'Tomó',
-  'It was for': 'Era para',
-  'It may take': 'Puede tomar',
-  Begun: 'Empezada',
-  Ordered: 'Pedida',
-  'To come': 'Por venir',
-  'Left out': 'Saltada',
-  '“{nameOf}” from {moment} has no answer yet. It may still trade until {moment2}.':
-    '“{nameOf}” de {moment} aún no tiene respuesta. Todavía puede ejecutarse hasta {moment2}.',
-  '“{nameOf}” from {moment} isn’t finished. You can go on with it.': '“{nameOf}” de {moment} no está terminada. Puedes continuarla.',
-  '“{nameOf}” is there already. This would be a second one.': '“{nameOf}” ya está puesta. Esta sería una segunda.',
   '“{nameOf}” from {moment} is still open.': '“{nameOf}” de {moment} sigue abierta.',
   'Hourly closes · dashed mark': 'Cierres por hora · marca en línea discontinua',
   'Open value': 'Valor abierto',
@@ -615,12 +398,11 @@ export default {
   'Historical order book depth is not published for this minute.': 'La profundidad histórica del libro no se publica para este minuto.',
   'Tick-by-tick historical trades are not published for this minute.':
     'Las operaciones históricas una a una no se publican para este minuto.',
-  'Stop and target edits apply to market closes only in ten-minute replay. Use Edit exits separately.':
-    'En la repetición de diez minutos, los cambios de stop y objetivo solo valen para cierres a mercado. Usa Editar salidas aparte.',
-  'Trigger entries are not offered in ten-minute replay. Use a market or limit order.':
-    'Las entradas con disparador no están en la repetición de diez minutos. Usa una orden a mercado o límite.',
-  'Only standard resting limit orders are offered in ten-minute replay.':
-    'En la repetición de diez minutos solo hay órdenes límite normales.',
+  'Stop and target edits apply to market closes only in a replay. Use Edit exits separately.':
+    'En la repetición, los cambios de stop y objetivo solo valen para cierres a mercado. Usa Editar salidas aparte.',
+  'Trigger entries are not offered in a replay. Use a market or limit order.':
+    'Las entradas con disparador no están en la repetición. Usa una orden a mercado o límite.',
+  'Only standard resting limit orders are offered in a replay.': 'En la repetición solo hay órdenes límite normales.',
   'This market runs in {expectedMode} margin during this replay. Keep {expectedMode2} to open here.':
     'Este mercado usa margen {expectedMode} durante esta repetición. Mantén {expectedMode2} para abrir aquí.',
   'Replay can close one position or all positions in full. Choose one of those.':
@@ -630,9 +412,9 @@ export default {
   'Only an isolated position can change its own margin.': 'Solo una posición aislada puede cambiar su propio margen.',
   'At most {usd} can be removed while keeping required margin at this minute.':
     'Como máximo se pueden retirar {usd} sin bajar del margen necesario en este minuto.',
-  'Ladder orders are not supported in a ten-minute replay. Choose a single order, stop, or close.':
-    'Las órdenes en escalera no están en la repetición de diez minutos. Elige una sola orden, un stop o un cierre.',
-  'Withdrawals are not part of a ten-minute trade replay.': 'Los retiros no son parte de una repetición de diez minutos.',
+  'Ladder orders are not supported in a replay. Choose a single order, stop, or close.':
+    'Las órdenes en escalera no están en la repetición. Elige una sola orden, un stop o un cierre.',
+  'Withdrawals are not part of a replay.': 'Los retiros no son parte de una repetición.',
   'Cancel and replace an order, or adjust stops and positions directly in this replay.':
     'Cancela y cambia una orden, o ajusta stops y posiciones directamente en esta repetición.',
   'There are no open resting orders to move at the starting minute.': 'No hay órdenes en espera que mover en el minuto inicial.',
@@ -647,7 +429,7 @@ export default {
     'La repetición puede cerrar una posición o todas juntas. Elige una de las dos.',
   'A closing quote is unavailable.': 'No hay cotización de cierre.',
   'There are no open positions at this minute.': 'No hay posiciones abiertas en este minuto.',
-  '{market} is not part of this ten-minute replay.': '{market} no es parte de esta repetición de diez minutos.',
+  '{market} is not part of this replay.': '{market} no es parte de esta repetición.',
   'Minimum order value is $10.': 'El valor mínimo de una orden es $10.',
   'Needs {usd} free margin; {usd2} is free at this minute.': 'Necesita {usd} de margen libre; en este minuto hay {usd2} libres.',
   'The existing position would liquidate before this stop.': 'La posición actual se liquidaría antes de este stop.',
@@ -688,7 +470,7 @@ export default {
   'It can confirm {more} more things this month. After that it only {still}. {then}':
     'Puede confirmar {more} cosas más este mes. Después solo {still}. {then}',
   'It has confirmed all it can this month. It still {still}. {then}': 'Ya confirmó todo lo que puede este mes. Todavía {still}. {then}',
-  'It can confirm nothing more this month. What you set still ends by itself on its end date, and your main key still stops protected money. {then}':
+  'It can confirm nothing more this month. Permissions you set still expire on their end date, and your main key still stops protected money. {then}':
     'No puede confirmar nada más este mes. Lo que pusiste termina solo en su fecha final, y tu clave principal sigue deteniendo el dinero protegido. {then}',
   'Its key': 'Su clave',
   'Set up your wallet': 'Configura tu billetera',

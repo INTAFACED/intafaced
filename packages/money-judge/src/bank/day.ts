@@ -458,6 +458,10 @@ export const saysWhy =
     const rows = await book`SELECT reason FROM bank.card_notices WHERE purchase = ${notice} ORDER BY seq LIMIT 1`.catch(() => null);
     return rows === null ? 'nobody could read why' : String(rows[0]?.['reason'] ?? 'no reason');
   };
+/**
+ * After a try that broke off the bank keeps its place in the day until it has looked, for a minute at most, and says so: "try again in a minute".
+ */
+export const PATIENT_MS = 90_000;
 /** Every transfer to another bank comes to its end, and the other bank has each of them once or not at all. */
 async function outside(
   story: Story,
@@ -478,14 +482,16 @@ async function outside(
       if (wire.stage === 'waiting') await story.funds(who, wire.cents);
       // The bank needs up to a quarter of a minute after each start until it has asked over there.
       const how = story.dice.one(['resume', 'release'] as const);
-      let since = 0;
+      let since: number | null = null;
       await until(
         `${wire.name} is ${wire.stage} and comes to no end`,
         async () => {
-          if (Date.now() - since > 20_000 && (wire.stage === 'waiting' || wire.stage === 'arrived')) {
+          // After many days it has hundreds to ask for before it comes to this one, and with each night to all of them again.
+          const rest = wire.stage === 'arrived' && story.nights.length > 5 ? 90_000 : 20_000;
+          if ((since === null || performance.now() - since > rest) && (wire.stage === 'waiting' || wire.stage === 'arrived')) {
             await night();
             await story.keeps();
-            since = Date.now();
+            since = performance.now();
           }
           await story.listsBills(who);
           if (story.lacks.delete(wire)) await story.funds(who, wire.cents);
@@ -535,17 +541,19 @@ export async function settles(
   await look.all();
   for (const who of story.people) {
     for (const one of who.funds)
-      if (one.took === null) await until(`${one.key} is unclear`, async () => (await story.funds(who, 0n, one), one.took !== null), 4_000);
+      if (one.took === null)
+        await until(`${one.key} is unclear`, async () => (await story.funds(who, 0n, one), one.took !== null), PATIENT_MS);
     for (const one of who.spends) if (one.took === null) await story.spends(who, 0n, one);
     for (const one of who.pays)
-      if (one.took === null) await until(`${one.key} is unclear`, async () => (await story.pays(who, 0n, one), one.took !== null), 8_000);
+      if (one.took === null)
+        await until(`${one.key} is unclear`, async () => (await story.pays(who, 0n, one), one.took !== null), PATIENT_MS);
     await story.counted(who);
     for (const one of who.sends)
       if (one.took === null)
         await until(
           `${one.key} is unclear`,
           async () => (await story.passes(who, one.to, { cents: one.cents, again: one }), one.took !== null),
-          4_000,
+          PATIENT_MS,
         );
     for (const card of who.cards) if (!card.status.isSure) await story.sets(card, card.status.now);
   }

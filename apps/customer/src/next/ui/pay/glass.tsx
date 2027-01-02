@@ -67,6 +67,7 @@ import {
   withOf,
 } from './words.ts';
 import { Before } from './before.tsx';
+import { LimitNear } from './limit-near.tsx';
 import { MyCode } from './my-code.tsx';
 import './pay.css';
 
@@ -213,13 +214,14 @@ export function GlassPay({
         />
       </label>
       {f.paidBefore ? <p className="m-warn">{f.paidBefore}</p> : null}
-      {f.way === 'pay' && !f.link && !f.supplier ? <Often f={f} /> : null}
+      {f.way === 'pay' && !f.link && !f.supplier && f.oftens ? <Often f={f} /> : null}
       {f.bad && !f.stopped && !(f.who[0]?.noWallet && f.bad.field === 'to') ? (
         // Where the way to bring it stands right under this, a room that shows what the wallet has over the form needn't say it again (`has`).
         <p className={`${stops && !onItsWay ? 'm-warn' : 'm-note'}${lack !== null && bring && !onItsWay ? ' has' : ''}`}>
           {onItsWay ?? f.bad.words}
         </p>
       ) : null}
+      {f.supplier && !f.stopped ? <LimitNear amount={f.amount} said={f.bad?.words} note="m-note" under /> : null}
       {refused ? (
         <p className="m-warn" role="alert">
           {refused}
@@ -232,8 +234,15 @@ export function GlassPay({
         {f.way !== 'pay'
           ? `Nothing leaves your account. They can pay for ${LINK_DAYS} days, or say no.`
           : ((f.now?.off ? speech.heard(f.now.off, 'Payments can’t go out right now.') : null) ??
-            (f.now?.most === null ? (
-              say('What you can pay with couldn’t be read right now.')
+            (f.now?.cant ? (
+              // The form says it already, as soon as it is filled in.
+              f.bad?.field === 'account' ? (
+                ''
+              ) : (
+                holds(f.now, speech)
+              )
+            ) : f.now?.most === null ? (
+              say('Your available balance can’t be read right now.')
             ) : f.now && lack === null && !f.stopped ? (
               <span className="has">{holds(f.now, speech)}</span>
             ) : (
@@ -461,6 +470,8 @@ export const GlassSurePay = (p: { draft: PayDraft }): JSX.Element => (
   </Anew>
 );
 function Sure({ draft }: { draft: PayDraft }): JSX.Element {
+  /** See `Hold`. */
+  const unsent = useRef(false);
   const open = useOpen(),
     speech = useSpeech(),
     { say } = speech,
@@ -518,7 +529,12 @@ function Sure({ draft }: { draft: PayDraft }): JSX.Element {
             {null}
           </Main>
         ) : (
-          <Hold off={!s.ready || s.state !== 'read'} why={s.missing ? say('Agree to the line above first.') : undefined} go={s.go}>
+          <Hold
+            off={!s.ready || s.state !== 'read'}
+            unsent={s.state === 'read' && !s.missing ? unsent : undefined}
+            why={s.missing ? say('Accept the line above first.') : undefined}
+            go={s.go}
+          >
             {say(s.state !== 'read' ? GOING[s.state] : draft.do === 'link' ? 'Hold to make the link' : 'Hold to pay')}
           </Hold>
         )}

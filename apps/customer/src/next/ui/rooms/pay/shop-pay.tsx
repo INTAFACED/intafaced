@@ -2,6 +2,7 @@
 import { useCallback, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { clockTime, dayDate } from '../../../../shared/time.ts';
 import { bankAmount } from '../../../base/bank-amount.ts';
+import { billTime } from '../../../base/bill-goes.ts';
 import { cmp, isZero, sub } from '../../../base/dec.ts';
 import { useFreeze } from '../../../base/frozen.ts';
 import { hoursSay } from '../../../base/offer-hours.ts';
@@ -13,6 +14,7 @@ import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { HouseIs, Sign, cash, usePlug, useKnown } from '../../columns/kit.tsx';
 import { sumIn } from '../../columns/outcome.ts';
 import type { Page } from '../../columns/trail.ts';
+import { HALTED } from '../../../base/stopped.ts';
 import { FROZEN } from '../../pay/words.ts';
 import { Letter, ReceiptNo, Sum, afterSays, brief, canUse, fromMinor, useAsked, useOne } from '../family.tsx';
 import { LoanFor } from '../borrow/to-pay.tsx';
@@ -20,7 +22,7 @@ import { TestMoney } from '../test-money.tsx';
 import { Code } from '../till/ticket.tsx';
 import { topUpPage, useTopUp, type More } from './bring.tsx';
 import { Camera } from './camera.tsx';
-import { BACK_TO_WALLET, FromBoth, PayFrom, useOwnWallet, type From } from './pay-from.tsx';
+import { BACK_TO_WALLET, FromBoth, fromSays, PayFrom, useOwnWallet, type From } from './pay-from.tsx';
 import { useSpending } from './invoice.tsx';
 import { Abroad, AbroadLately, AbroadReceipt, AbroadTries, isAbroad, isPaidHere, receiptOf } from './abroad.tsx';
 import { Top } from './shop-top.tsx';
@@ -32,6 +34,13 @@ export const scan = (code: string | null): void => {
   scanned = code;
 };
 const NOT_NOW = 'Shops can’t be paid right now. Nothing was sent. Pay another way.';
+/** Nobody can confirm what a dollar is worth in rupiah, or the partner's price is too far from it. */
+const NO_RATE = 'There’s no fair rate for rupiah right now. Nothing was sent. Pay another way.';
+/** The partner takes the guest's own dollars, and only from somebody whom it has checked. */
+const NO_GUEST = 'The partner that pays the shop doesn’t know you yet. Nothing was sent. Pay another way.';
+const WHY_NOT = { rate: NO_RATE, guest: NO_GUEST } as const;
+/** Nobody here can call them back, so it stands before the hold. */
+const STRAIGHT = 'Your dollars go straight to the partner that pays the shop. If the shop can’t be paid, the partner sends them back.';
 type Bank = PayPart['bank'];
 /** A part of nothing is none. */
 const taken = (ours: string | undefined): boolean => !!ours && ours !== '0';
@@ -306,18 +315,24 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
     over = !!preview && !!costs && (cmp(costs, preview.nowLeft) > 0 || !!preview.leavesMs),
     notNow = !!preview?.notNow,
     first = preview?.back,
-    own = useOwnWallet(),
+    // Only the wallet can pay it then, and our contract that joins a part out of savings isn't in between.
+    straight = preview?.straight,
+    own = useOwnWallet('shop', !!straight),
     partner = preview?.wallet,
     ownNo = costs ? own.no(costs) : null,
     split = costs && ownNo === null ? own.parts(costs) : null,
     // The wallet, as long as it can pay this. Spending where only that can without savings. What they chose themselves stays.
-    from: From = !partner ? 'spending' : (chosen ?? ((ownNo === null && !split) || !has || short ? 'wallet' : 'spending')),
+    from: From = straight
+      ? 'wallet'
+      : !partner
+        ? 'spending'
+        : (chosen ?? ((ownNo === null && !split) || !has || short ? 'wallet' : 'spending')),
     isOwn = from === 'wallet',
     both = isOwn ? split : null,
     // The bank has the money already, and the list of what is there is read a moment later: until then it isn't called short.
     still = !!preview && !short && !!costs && !!has && cmp(has, costs) < 0,
     // Nobody moves money for a bill that can't be paid afterwards either.
-    lacks = notNow || frozen ? null : isOwn ? (costs ? own.lacks(costs) : null) : over ? null : missing,
+    lacks = notNow || frozen || own.halted ? null : isOwn ? (costs ? own.lacks(costs) : null) : over ? null : missing,
     began = useRef(false),
     {
       coming,
@@ -337,10 +352,19 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
       bring(page);
     },
     ready =
-      !!price && !!preview && !busy && frozen === false && asked.lost === null && !notNow && (isOwn ? ownNo === null : !short && !over);
+      !!price &&
+      !!preview &&
+      !busy &&
+      frozen === false &&
+      asked.lost === null &&
+      !notNow &&
+      !own.halted &&
+      (isOwn ? ownNo === null : !short && !over);
   const pay = (): void =>
     void run('pay', async () => {
       if (!ready || !price) return;
+      // Then it isn't sent at all, and nobody has to wait for what became of it.
+      if (navigator.onLine === false) throw new Error('No connection. Nothing was sent. Try again once you’re back online.');
       const { payee, debit, currency, fee } = price;
       const plan: BankPlan = {
         ...{ payee, debit, currency, fee, minor: price.minor, id },
@@ -349,13 +373,15 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
         ...(first ? { back: first.cents } : {}),
       };
       try {
-        if (isOwn && partner) await bank.fromWallet(plan, { shop: shop.name, ours: preview.ours ?? '0', partner, savings: both?.savings });
+        if (isOwn && partner)
+          await bank.fromWallet(plan, { shop: shop.name, ours: preview.ours ?? '0', partner, savings: both?.savings, straight });
         else await bank.schedule(plan);
       } catch (error) {
         // Only a clear no leaves this bill open here. After any other answer it may have been paid, so the payment itself is looked up.
         if (error instanceof Error && error.name === 'BankRefusal') {
           // Their wallet never signs that one any more. The next hold is another payment, from wherever they choose then.
-          if (isOwn) renew(crypto.randomUUID());
+          // Where nobody answered, the bank may have written it down all the same: from the wallet it is the same one again.
+          if (isOwn && !('unheard' in error)) renew(crypto.randomUUID());
           void asked.again();
           throw error;
         }
@@ -455,7 +481,7 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
             <FromBoth of={both} />
           ) : (
             <div>
-              <dt>{isOwn ? 'From your wallet' : 'From Spending'}</dt>
+              <dt>{isOwn ? fromSays(own) : 'From Spending'}</dt>
               <dd>
                 {isOwn
                   ? costs && !ownNo
@@ -479,20 +505,35 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
           ) : null}
         </dl>
       ) : null}
-      {partner && !onlyOwn ? <PayFrom is={from} set={choose} off={!!busy} has={[own.has, has]} /> : null}
+      {partner && !onlyOwn && !straight ? (
+        <PayFrom
+          is={from}
+          set={(next) => {
+            choose(next);
+            renew(crypto.randomUUID());
+          }}
+          off={!!busy}
+          has={[own.has, has]}
+          brought={own.brought}
+        />
+      ) : null}
       {first ? <p className="rk-note">Your first bill at this shop. It is yours after seven days, if the bill isn’t given back.</p> : null}
       {preview ? <Terms {...preview} /> : null}
       {both && own.after(both) ? <p className="rk-note">{own.after(both)}</p> : null}
       {both ? <p className="rk-note">{BACK_TO_WALLET}</p> : null}
-      {asked.lost !== null ? <p className="rk-warn">The price can’t be read right now. Nothing was paid.</p> : null}
-      {frozen ? <p className="rk-warn">{FROZEN}</p> : null}
-      {notNow && !(isOwn && costs && own.tooMuch(costs)) ? <p className="rk-warn">{NOT_NOW}</p> : null}
+      {straight && !notNow ? <p className="rk-note">{STRAIGHT}</p> : null}
+      {/* One thing went wrong, so one sentence says it: what came of the hold, or else that nothing can be read. */}
+      {asked.lost !== null && !bad ? <p className="rk-warn">The price can’t be read right now. Nothing was paid.</p> : null}
+      {frozen || own.halted ? <p className="rk-warn">{frozen ? FROZEN : HALTED}</p> : null}
+      {notNow && !own.halted && !(isOwn && costs && own.tooMuch(costs)) ? (
+        <p className="rk-warn">{preview.why ? WHY_NOT[preview.why] : NOT_NOW}</p>
+      ) : null}
       {lacks && !settling ? (
         <p className={coming ? 'rk-note' : 'rk-warn'} role="status">
           {coming ? comingSays(coming) : isOwn ? ownNo : `Spending is ${cash(lacks)} short.`}
         </p>
       ) : null}
-      {isOwn && ownNo && !lacks ? (
+      {isOwn && ownNo && !lacks && !own.halted && asked.lost === null ? (
         <p className="rk-warn" role="status">
           {ownNo}
         </p>
@@ -556,19 +597,68 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
 }
 
 const WAITS_MS = 60_000;
-const OVER = ['cancelled', 'stopped', 'returned'];
+const OVER = ['cancelled', 'stopped', 'returned', 'kept'];
 // Once paid, the shop can still give some or all of it back while the receipt is open.
 function checkAgain(order: BankOrder | null): number | null {
   if (order?.stage === 'arrived') return order.backCents === order.debit ? null : 5_000;
+  // Dollars on their way back take hours, and nobody stands at a till for them.
+  if (order?.stage === 'returning') return 15_000;
   return order && OVER.includes(order.stage) ? null : order?.fromWallet ? 1_000 : 2_000;
+}
+/** The shop has its rupiah. From their wallet that is so before the network has written the last step down, and nobody has to stand there for that. */
+const hasIt = (order: BankOrder): boolean =>
+  order.stage === 'arrived' || (order.stage === 'on_way' && !!order.fromWallet && !order.elsewhere);
+/**
+ * The same where the dollars went straight to the partner and it hasn't paid the shop, or took that back. Only its word ends it and nobody here holds the
+ * dollars, so none of this promises them. Null: the words of every other payment fit.
+ */
+function straightSays(order: BankOrder): { readonly state: string; readonly means: string } | null {
+  const costs = cash(fromMinor(order.debit)),
+    by = order.backByMs ? Number(order.backByMs) : null,
+    why = order.arrivedMs ? 'It was paid, and then reversed.' : 'The shop couldn’t be paid.';
+  switch (order.stage) {
+    case 'waiting':
+      return order.inDoubt
+        ? { state: 'Checking', means: `It isn’t clear yet whether ${costs} left your wallet. Don’t pay this again.` }
+        : null;
+    case 'submitting':
+    case 'review':
+      return order.inDoubt || order.stage === 'review'
+        ? {
+            state: 'Checking',
+            means: `The partner hasn’t said yet whether the shop was paid. ${costs} left your wallet. Don’t pay this again.`,
+          }
+        : { state: 'Paying', means: `${costs} is with the partner that pays the shop. Don’t pay this again.` };
+    case 'returning':
+      return {
+        state: order.arrivedMs ? 'On its way back' : 'Not paid',
+        means:
+          by === null
+            ? `${why} ${costs} is on its way back to your wallet.`
+            : by > Date.now()
+              ? `${why} ${costs} is on its way back to your wallet, by ${billTime(by)} at the latest.`
+              : `${why} ${costs} should have been back by ${billTime(by)}. We’re asking the partner.`,
+      };
+    case 'kept':
+      return {
+        state: 'Not paid',
+        means: `${why} ${rupiah(order.minor)} is with the partner in your name. Write to us with the receipt number to get it. Pay the shop another way.`,
+      };
+    case 'returned':
+      return order.arrivedMs ? { state: 'Money back', means: `${why} ${costs} is back in your wallet. Check with the shop.` } : null;
+    default:
+      return null;
+  }
 }
 /** What became of it, for whoever paid. While nobody knows, it says so and offers no second payment. */
 function says(order: BankOrder): { readonly state: string; readonly means: string } {
   const costs = cash(fromMinor(order.debit)),
     back = order.backCents ? cash(fromMinor(order.backCents)) : null,
     from = order.fromWallet ? 'your wallet' : 'Spending',
-    into = order.fromWallet ? 'your wallet' : 'your Spending';
-  if (order.stage === 'arrived') {
+    into = order.fromWallet ? 'your wallet' : 'your Spending',
+    other = order.straight ? straightSays(order) : null;
+  if (other) return other;
+  if (hasIt(order)) {
     if (back === null)
       return {
         state: 'Paid',
@@ -587,6 +677,9 @@ function says(order: BankOrder): { readonly state: string; readonly means: strin
       state: 'Not paid',
       means: order.fromWallet ? 'Nothing left your wallet.' : `This payment was stopped. ${costs} is in your Spending.`,
     };
+  // The network never took the shop's yes, so the dollars went back after the shop had its rupiah. It was paid all the same.
+  if (order.stage === 'returned' && order.fromWallet && order.arrivedMs)
+    return { state: 'Money back', means: `The shop was paid. ${costs} is back in ${into} all the same.` };
   if (order.stage === 'stopped' || order.stage === 'returned')
     return { state: 'Not paid', means: `The shop couldn’t be paid. ${costs} is back in ${into}.` };
   if (order.elsewhere) return { state: 'Checking', means: `If this went through too, you get ${costs} back. You don’t have to stay here.` };
@@ -597,11 +690,9 @@ function says(order: BankOrder): { readonly state: string; readonly means: strin
       means:
         order.stage === 'cancelling'
           ? `The shop wasn’t paid. ${costs} is on its way back to your wallet.`
-          : order.stage === 'on_way'
-            ? 'The shop has its rupiah. This is being written down.'
-            : order.stage === 'waiting'
-              ? 'Your wallet hasn’t sent it yet. Don’t pay this again.'
-              : `${costs} is set aside for the shop. Don’t pay this again.`,
+          : order.stage === 'waiting'
+            ? 'Your wallet hasn’t sent it yet. Don’t pay this again.'
+            : `${costs} is set aside for the shop. Don’t pay this again.`,
     };
   return { state: 'Checking', means: 'Don’t pay this again. The result shows here by itself.' };
 }
@@ -626,7 +717,7 @@ function Paid({ bank, id, done }: { bank: Bank; id: string; done(): void }): JSX
       every,
     ),
     order = asked.is?.order,
-    isPaid = order?.stage === 'arrived' && !order.elsewhere,
+    isPaid = !!order && hasIt(order) && !order.elsewhere,
     isOwn = isPaid && !!order.fromWallet,
     savings = useAsked(
       useCallback(async () => (isOwn ? bank.savedPart(id) : null), [bank, id, isOwn]),
@@ -666,7 +757,7 @@ function Paid({ bank, id, done }: { bank: Bank; id: string; done(): void }): JSX
       {order.newGuest && here ? (
         <p className="rk-note">{backSays(order.newGuest, order.fromWallet ? 'your wallet' : 'your Spending')}</p>
       ) : null}
-      {order.inDoubt ? (
+      {order.inDoubt && !order.straight ? (
         <button
           type="button"
           className="press"

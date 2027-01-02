@@ -8,6 +8,7 @@ import type { BankHome, BankOrder, BankPlan } from '../../../plug/rooms/bank.ts'
 import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { Hold } from '../../glass/hold.tsx';
 import { useBring } from '../../pay/acts.ts';
+import { HALTED } from '../../../base/stopped.ts';
 import { FROZEN } from '../../pay/words.ts';
 import type { Page } from '../../columns/trail.ts';
 import { Chips, Letter, Sum, afterSays, canUse, fromMinor, useAsked, useOne } from '../family.tsx';
@@ -257,16 +258,18 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
     partner = checked?.preview.leavesMs ? undefined : checked?.preview.wallet,
     ownNo = costs ? (frozen ? FROZEN : own.no(costs)) : null,
     split = costs && ownNo === null ? own.parts(costs) : null,
-    // The wallet, as long as it can pay this. Spending where only that can without savings. What they chose themselves stays.
+    // The wallet, as long as it can pay this, and where nothing is in Spending. Spending where only that can without savings. What they chose themselves stays.
     isOwn =
       when === 'now' &&
       !!checked &&
       (!!home?.onlyWallet ||
-        (!!partner && (chosen ?? ((ownNo === null && !split) || checked.preview.missing ? 'wallet' : 'spending')) === 'wallet')),
+        (!!partner &&
+          (chosen ?? ((ownNo === null && !split) || !spending || checked.preview.missing ? 'wallet' : 'spending')) === 'wallet')),
     both = isOwn ? split : null,
-    ownStops = isOwn ? (partner ? ownNo : (ownNo ?? 'This bill can’t be paid from your wallet right now.')) : null,
-    lacks = isOwn && partner && !frozen && costs && own.has && !both && cmp(costs, own.has) > 0 ? sub(costs, own.has) : null,
-    step = useBring(lacks, (page) => {
+    // Paused for everybody: Spending can't pay it either, nor set it aside.
+    stops = own.halted ? HALTED : isOwn ? (partner ? ownNo : (ownNo ?? 'This bill can’t be paid from your wallet right now.')) : null,
+    lacks = isOwn && partner && !frozen && costs ? own.lacks(costs) : null,
+    step = useBring(own.brings(lacks), (page) => {
       hand(source, me);
       bring?.(page);
     });
@@ -355,7 +358,7 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
       }
     });
   const payOwn = async (): Promise<void> => {
-    if (!checked || !partner || ownStops) return;
+    if (!checked || !partner || stops) return;
     const { name, country, account } = checked.destination,
       plan = { ...checked.terms, ...(similar ? { previousPayment: similar.id } : {}), firstMs: 'now' };
     try {
@@ -584,6 +587,7 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
                   }}
                   off={busy || !!again}
                   has={[own.has, spending]}
+                  brought={own.brought}
                 />
               ) : null}
               {both ? (
@@ -597,7 +601,7 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
               ) : (
                 <p className="rk-note">
                   {isOwn
-                    ? `Your wallet has ${lacks ? canUse(own.has) : afterSays(own.has, fromMinor(checked.terms.debit)).words}`
+                    ? `${own.brought ?? 'Your wallet'} has ${own.has && costs && cmp(costs, own.has) > 0 ? canUse(own.has) : afterSays(own.has, fromMinor(checked.terms.debit)).words}`
                     : spending === undefined
                       ? 'From Spending'
                       : `Spending has ${afterSays(spending, fromMinor(checked.terms.debit)).words}`}
@@ -628,9 +632,9 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
                   ]}
                 />
               ) : null}
-              {warning || action.busy === 'check' ? null : ownStops ? (
+              {warning || action.busy === 'check' ? null : stops ? (
                 <p className="rk-warn" role="status">
-                  {ownStops}
+                  {stops}
                 </p>
               ) : isOwn ? (
                 <strong>Leaves now</strong>
@@ -664,8 +668,8 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
                     busy ||
                     needsRepeat ||
                     Boolean(changed && !confirmed) ||
-                    (isOwn
-                      ? ownStops !== null
+                    (isOwn || stops
+                      ? stops !== null
                       : (when === 'now' && !!checked.preview.missing) ||
                         cmp(fromMinor(checked.terms.debit), roomFor(checked, when).left) > 0)
                   }

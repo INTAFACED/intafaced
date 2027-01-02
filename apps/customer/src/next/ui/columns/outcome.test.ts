@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { carried } from '../../base/carried.ts';
 import type { Move, Way } from '../../plug/money.ts';
-import { listed } from './cents.ts';
+import { listed, listedLine } from './cents.ts';
 import { dueWords, feeAhead, feeOf, hasLeft, moveAmounts, outcomeOf, sumIn, whenEnded } from './outcome.ts';
 
 const MARA = { where: 'somebody', address: '0x1234567890abcdef1234567890abcdef12345678', name: 'Mara' } as const;
@@ -137,7 +137,7 @@ test('one time, and only a clock’s', () => {
 
 // Catches: "You paid $25.00" while the wallet is still asked to sign, and nothing is sent when the person says no.
 test('nothing is told as paid before it has left', () => {
-  const asked = move({ state: 'moving', now: { where: 'trading', words: 'Your wallet is asked to sign it.' }, expected: 1 });
+  const asked = move({ state: 'moving', now: { where: 'trading', words: 'Waiting for your wallet to sign.' }, expected: 1 });
   expect(hasLeft(asked)).toBe(false);
   expect(hasLeft(move(FLIES))).toBe(true);
   expect(outcomeOf(asked)).toMatchObject({
@@ -145,7 +145,7 @@ test('nothing is told as paid before it has left', () => {
     figure: '$24.00',
     under: 'You pay $25.00, including the $1.00 fee',
   });
-  expect(dueWords(asked)).toBe('Your wallet is asked to sign it.');
+  expect(dueWords(asked)).toBe('Waiting for your wallet to sign.');
 });
 
 // Catches: money that was called back halfway, told to lie where it began.
@@ -170,6 +170,15 @@ test('dollars stand to the last digit that moved, and never more of a coin than 
     '−$1,024.01',
   ]);
   expect(listed('deposit', '1023.005', true)).toBe('+$1,023.005');
+  // What a pool gives back is no round sum (#22797). Its line is in cents, never one too many, and no other move loses a digit by it.
+  const saved = { what: 'transfer', savings: true } as const;
+  expect(['93.930772', '1023.009999', '100', '0.004'].map((x) => listedLine(saved, x))).toEqual([
+    '$93.93',
+    '$1,023.00',
+    '$100.00',
+    '$0.004',
+  ]);
+  expect(listedLine({ what: 'transfer' }, '93.930772')).toBe('$93.930772');
   expect(['24', '0.125', '1024.005', '24.000001'].map((x) => sumIn('USDC', x))).toEqual(['$24.00', '$0.125', '$1,024.005', '$24.000001']);
   expect(['0.123456789', '836.965659', '0.000000019'].map((x) => sumIn('BTC', x))).toEqual([
     '0.12345678… BTC',
@@ -233,4 +242,33 @@ test('what somebody is sent is received at once, and paid once nothing can undo 
   // By name it stands in the network's list at once, and the service says that it isn't for good yet.
   expect(names(move({ inBlock: true }))).toBe('Received');
   expect([outcomeOf(move(FLIES)).lead, names(move(FLIES))]).toEqual(['Mara should receive', 'Arrives']);
+});
+
+// Catches: "$199.669957 arrived in your wallet" on the phone's Money page (#22797). Its own page keeps every digit.
+test('a savings move stands in a list in cents, and on its page to the last digit', () => {
+  const back = move({
+    kind: 'move',
+    from: { where: 'savings' },
+    to: { where: 'wallet' },
+    amount: '199.669957',
+    arrives: '199.669957',
+    fee: '0',
+    state: 'arrived',
+  });
+  expect(outcomeOf(back)).toMatchObject({ line: '$199.66 arrived in your wallet', figure: '$199.669957' });
+  expect(outcomeOf({ ...back, from: { where: 'trading' } }).line).toBe('$199.669957 arrived in your wallet');
+});
+
+// Catches: a phone's list that cuts off who sent the coin for network fees, and a stranger's coin told the same way.
+test('the coin we gave for network fees says so in a list, and who sent it stands under it', () => {
+  const eth = { kind: 'receive', asset: 'ETH', amount: '0.001', fee: '0', arrives: '0.001', to: { where: 'wallet' } } as const,
+    from = { where: 'outside', address: '0x1', name: 'INTAFACED' } as const;
+  expect(outcomeOf(move({ ...eth, from, forFees: true }))).toMatchObject({
+    line: '0.001 ETH for network fees',
+    from: 'From INTAFACED',
+    under: 'For network fees, from INTAFACED',
+  });
+  const other = outcomeOf(move({ ...eth, from: { where: 'outside', address: '0x1' } }));
+  expect(other.line).toBe('0.001 ETH arrived in your wallet');
+  expect(other.from).toBeUndefined();
 });

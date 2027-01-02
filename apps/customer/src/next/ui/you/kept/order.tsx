@@ -134,11 +134,12 @@ export function Order({
         <>
           <What review={review} />
           {review.means ? <p className="k-means">{review.means}</p> : null}
-          {after || review.instead || review.gift ? (
+          {after || review.instead || review.open || review.gift ? (
             <p className="y-say">
               {[
                 after,
                 review.instead ? 'Your previous confirmation hasn’t gone through yet. This replaces it.' : null,
+                review.open ? 'An earlier request may still be open in your wallet. Reject it there first, or both can go through.' : null,
                 review.gift
                   ? `The wallet open here ${review.gift.first ? 'first' : 'then'} sends your main key up to ${atMost(review.gift.amount)} ${review.gift.asset} for ${review.gift.first ? 'this fee' : 'the next one'}.`
                   : null,

@@ -40,7 +40,7 @@ export const lands = (due: Time, now: Time): string => {
 function ends(one: Moved): { from: End; to: End } {
   if (one.kind === 'own' && one.to !== null) {
     const out = one.legs.find((leg) => leg.amount < ZERO && leg.where !== one.to);
-    // nothing has left yet: it still lies in the place that the row names
+    // nothing sent yet: it still lies in the place that the row names
     const still = one.where !== one.to ? one.where : null;
     return { from: { where: out?.where ?? still ?? 'wallet' }, to: { where: one.to } };
   }
@@ -121,7 +121,16 @@ export function moveOf(one: Moved, now: Time): Move {
 
   const steps: MoveStep[] = [];
   if (start === null)
-    steps.push(step(one.grant ? `${one.asset === 'USDC' ? 'Dollars' : one.asset} added by INTAFACED` : 'Seen on the network', one.at));
+    steps.push(
+      step(
+        one.fromUs
+          ? `${one.asset} for network fees, from INTAFACED`
+          : one.grant
+            ? `${one.asset === 'USDC' ? 'Dollars' : one.asset} added by INTAFACED`
+            : 'Seen on the network',
+        one.at,
+      ),
+    );
   else if (asking || (spending && spending.status !== 'sent')) steps.push(step(`Leaving ${PLACE[start]}`, null, 'now'));
   else steps.push(step(`Left ${PLACE[start]}`, one.at));
   if (landing && !lost)
@@ -186,6 +195,8 @@ export function moveOf(one: Moved, now: Time): Move {
     ...(beside ? { also: { asset: beside.asset, amount: str(beside.amount) } } : {}),
     ...(beside?.asset === one.asset && start === 'wallet' && state !== 'came back' ? { left: str(add(gross, beside.amount)) } : {}),
     ...(one.handedIn ? { weSend: true as const } : {}),
+    ...(one.paid ? { paid: one.paid } : {}),
+    ...(one.fromUs ? { forFees: true as const } : {}),
     from,
     to,
     startedAt: one.at,
@@ -216,10 +227,14 @@ export const isFlying = (id: string, flying: readonly string[]): boolean =>
     .some((part) => flying.includes(part));
 const isMoney = (one: Moved) => one.kind === 'in' || one.kind === 'out' || one.kind === 'own';
 /** Open ones first, then the newest. */
-export const movesOf = (moved: readonly Moved[], now: Time, flying: readonly string[] = []): Move[] =>
+export const movesOf = (moved: readonly Moved[], now: Time, flying: readonly string[] = [], landed: readonly string[] = []): Move[] =>
   moved
     .filter(isMoney)
-    .map((one) => moveOf(one.state === 'done' && isFlying(one.id, flying) ? { ...one, state: 'on its way' } : one, now))
+    .map((one) => {
+      if (one.state === 'done' && isFlying(one.id, flying)) return moveOf({ ...one, state: 'on its way' }, now);
+      const move = moveOf(one, now);
+      return one.state === 'on its way' && isFlying(one.id, landed) ? { ...move, landed: true as const } : move;
+    })
     .sort((a, b) => Number(a.endedAt !== null) - Number(b.endedAt !== null) || b.startedAt - a.startedAt);
 
 /** Everybody money was sent to, the last one first, and then those who only have a name so far. */

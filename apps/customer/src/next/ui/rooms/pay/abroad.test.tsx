@@ -40,7 +40,10 @@ async function draw(
       account: still({ is: 'loading' }),
       positions: still({ is: 'loading' }),
       person: partial<NonNullable<Plug['person']>>({ standing: still({ is: 'unknown', why: '' }) }),
-      pay: partial<Pay>({ now: still({ is: 'known', value: partial<PayNow>({ most: '100', off: null, links: false, ...now }), at: 0 }) }),
+      pay: partial<Pay>({
+        now: still({ is: 'known', value: partial<PayNow>({ most: '100', off: null, links: false, ...now }), at: 0 }),
+        reread: () => undefined,
+      }),
       ...more,
     });
   await act(async () =>
@@ -125,8 +128,13 @@ it.each<[string, Partial<PayNow>, string]>([
     { most: '12.014999', saved: '10.005', beside: true },
     'Your wallet and savings are $2.95 short.',
   ],
-  ['a daily limit', { today: { left: '10', more: null } }, 'Your daily limit lets $10.00 go now.'],
+  [
+    'a daily limit, though too little is there as well',
+    { most: '5', today: { left: '10', more: null }, keeps: { left: '10', words: 'Your limit lets $10 go now, and $20 more from 14:05.' } },
+    'Your limit lets $10 go now, and $20 more from 14:05.',
+  ],
   ['payments stopped', { stopped: true }, 'You stopped payments, so nothing goes out.'],
+  ['payments paused for everybody', { halted: true }, 'Payments are paused for everybody right now.'],
 ])('can’t be held with %s, and says why', async (_, now, words) => {
   scan('the code');
   const page = await draw({ shop: async () => shop, price: async () => price }, { now });
@@ -270,6 +278,58 @@ it.each<[AbroadPaid['state'], string, boolean]>([
   await page.end();
 });
 
+// Catches: a receipt that says dollars left the wallet of somebody who paid with another person's card, or that shows what it was for as the amount.
+it.each<[string | undefined, string]>([
+  [undefined, '$14.95 left your wallet'],
+  ['ada', 'Paid with @ada’s card. Nothing left your wallet.'],
+])('the receipt of a card at our own till says the dollars, what it was for and whose they were: %s', async (sharedBy, words) => {
+  const page = await draw(
+    { look: async () => ({ ...paid, way: 'card', ours: null, total: 'Coffee', state: 'paid', ...(sharedBy && { sharedBy }) }) },
+    { id: 'from-wallet-1' },
+  );
+  expect(page.text()).toContain('$14.95Coffee');
+  expect(page.text()).toContain(words);
+  await page.end();
+});
+
+// Catches: a receipt that still says all of it left the wallet, and an open one that never hears of a later refund.
+it('the receipt of a card at our own till says each part that came back, and goes on asking until all of it has', async () => {
+  vi.useFakeTimers({ now: 1_798_900_000_000 });
+  const back = (amount: string, at: number) => ({ amount, at });
+  let backs: AbroadPaid['backs'] = [];
+  const look = vi.fn(async () => ({
+    ...paid,
+    way: 'card' as const,
+    ours: null,
+    total: 'Coffee',
+    state: 'paid' as const,
+    final: true,
+    backs,
+  }));
+  const later = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
+  try {
+    const page = await draw({ look }, { id: 'from-wallet-1' });
+    expect(page.text()).toContain('$14.95 left your wallet.');
+    expect(page.text()).not.toContain('came back');
+    backs = null;
+    await later(10_000);
+    expect(page.text()).toContain('Refunds couldn’t be read. Activity may have them.');
+    backs = [back('3.33', 1_798_800_000_000)];
+    await later(10_000);
+    expect(page.text()).toMatch(/Paid\d.*\$14\.95 left your wallet\.\$3\.33 came back \d+ \w+, \d\d:\d\d/);
+    backs = [...backs, back('11.62', 1_798_890_000_000)];
+    await later(10_000);
+    expect(page.text()).toMatch(/Refunded\$14\.95 left your wallet\.\$3\.33 came back .*\$11\.62 came back/);
+    expect(document.querySelector('.py-state svg')).toBeNull();
+    look.mockClear();
+    await later(30_000);
+    expect(look).not.toHaveBeenCalled();
+    await page.end();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it('says of a shop nobody here can pay what its code claims, and offers no hold', async () => {
   scan('the code');
   const page = await draw({ shop: async () => null });
@@ -312,13 +372,19 @@ it('leads back to the receipt of what was paid lately', async () => {
     codes: async () => [
       partial<Awaited<ReturnType<AbroadPart['codes']>>[number]>({ code: 'a', name: 'Som Tam', country: 'Thailand', about: '' }),
     ],
-    lately: async () => [
-      { ...paid, id: 'one' },
-      { ...paid, id: 'two', shop: 'Ran Song', state: 'paid' },
-      { ...paid, id: 'three', way: 'shop', shop: 'Kopi Satu', total: 'Rp 45,000', state: 'paid' },
-    ],
+    lately: async () => ({
+      lost: false,
+      paid: [
+        { ...paid, id: 'one' },
+        { ...paid, id: 'two', shop: 'Ran Song', state: 'paid' },
+        { ...paid, id: 'three', way: 'shop', shop: 'Kopi Satu', total: 'Rp 45,000', state: 'paid' },
+        { ...paid, id: 'four', way: 'card', shop: 'Our own till', total: 'Coffee', state: 'paid' },
+      ],
+    }),
   });
   expect(page.text()).toContain('Krua Nueng · THB 462.00Paying');
+  // That list stands beside the codes of shops. What a card paid at our own till is under Recent payments.
+  expect(page.text()).not.toContain('Our own till');
   await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Ran Song'))!.click());
   expect(page.to).toHaveBeenCalledWith('shop/from-wallet-two');
   await act(async () =>

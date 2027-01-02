@@ -282,6 +282,8 @@ export interface Message {
   idea?: string;
   /** The copied trader that it is about, by the number of the copy, for the same room. */
   copy?: string;
+  /** The later room that it is about, as in its address after `/my/`: "card" for a payment that waits for their yes. */
+  place?: string;
   /** What closed, and what the whole trade earned, fees and funding included: "BTC stopped −$78.63". The result is `Trade.result`. Absent while it isn't known. */
   closed?: { by: 'stop' | 'target' | 'liquidation'; result: Dec };
   /**

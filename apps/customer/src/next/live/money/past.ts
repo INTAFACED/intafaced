@@ -118,8 +118,12 @@ export interface Past {
   readonly unlisted?: readonly Unseen[];
   /** When the wallet paid a network fee that nobody can say. It is in no sum here, so each moment before it is too low by that fee. Left out: never. */
   readonly feesUnsaid?: readonly Time[];
+  /** What came in or went out in a coin whose price at that moment isn't final yet, so its worth still moves. Only on paper. Left out: none. */
+  readonly estimated?: readonly { readonly at: Time; readonly way: 'in' | 'out' }[];
 }
 const SMALL = dec('1')!;
+/** How far our price of a coin at a past moment can stand from the one the exchange counted it at. */
+const PRICED_APART = dec('0.02')!;
 export const NOTHING: Parts = { deposits: ZERO, withdrawals: ZERO, apart: ZERO, trading: ZERO, funding: ZERO, fees: ZERO };
 
 export const isDollar = (asset: string) => PAR_ASSETS.has(asset);
@@ -198,8 +202,9 @@ export function partsOf(one: Moved, price: PastIn['price'], only?: PastIn['only'
     if (value === null) return null;
     put = add(put, value);
   }
+  // What went to another wallet of theirs is as much theirs as before.
   // $6.56 for the fees of their own main key stood under "Went out", beside payments of $50.14 (the beta, 2 Jan 2027)
-  if (one.kind === 'apart' || one.toOwnKey) return { ...parts, apart: put };
+  if (one.kind === 'apart' || one.toOwnKey || one.crosses !== undefined) return { ...parts, apart: put };
   return put >= ZERO ? { ...parts, deposits: put } : { ...parts, withdrawals: put };
 }
 
@@ -270,8 +275,12 @@ interface Step {
   readonly rest: Scaled;
   /** What lay in the wallet in dollars, less what lies there now. */
   readonly wallet: Scaled;
-  /** The same for the trading account, without what was made. Null: something else than USDC lay there too, and nobody wrote down what that was worth. */
-  readonly trading: Scaled | null;
+  /** The same for the trading account, without what was made. */
+  readonly trading: Scaled;
+  /** What the coins were worth that lay there too. */
+  readonly coins: Scaled;
+  /** How far that, and every other dollar there, can stand from what the exchange counted them at: our price of a coin is that of a candle. */
+  readonly unsure: Scaled;
   readonly since: Parts;
   readonly futures: Scaled;
   readonly each: Pick<Moment, 'each'>;
@@ -394,10 +403,19 @@ function wayBack({ moved, known, price, only, times: moments, coins, told, paid,
       worths.push(...lay.map((one) => ({ ...one, value: one.value! })));
       rest = add(rest, value);
     }
-    const alone = [...others.values(), ...[...amounts.values()].map((places) => places.get('trading') ?? ZERO)].every(
-      (one) => one === ZERO,
-    );
-    steps.push({ of, rest, wallet, trading: alone ? trading : null, since, futures, each: eachOf(moves, worths) });
+    const inCoins = sumOf(worths.filter((one) => one.where === 'trading').map((one) => one.value));
+    const priced = sumOf([inCoins, ...[...others.values()].map((one) => (one < ZERO ? -one : one))]);
+    steps.push({
+      of,
+      rest,
+      wallet,
+      trading,
+      coins: inCoins,
+      unsure: times(priced, PRICED_APART),
+      since,
+      futures,
+      each: eachOf(moves, worths),
+    });
   }
   return { steps, stopped: feesUnsaid.length > 0 ? FEE_UNSAID : null, feesUnsaid };
 }
@@ -436,6 +454,24 @@ function heldBy(inWallet: Scaled, way: Way): Way {
       };
 }
 
+/** The coins in the trading account at the price the exchange counted them at: `less` of all that they were worth by ours, each by its part. */
+function atTheirs({ each }: Pick<Moment, 'each'>, less: Scaled, all: Scaled): Pick<Moment, 'each'> {
+  if (!each) return {};
+  const there = Object.keys(each).filter((name) => each[name]!.where === 'trading' && each[name]!.worth !== ZERO);
+  let left = less;
+  const part = (name: string, i: number): Scaled => {
+    const own = i === there.length - 1 ? left : (less * each[name]!.worth) / all;
+    left = sub(left, own);
+    return own;
+  };
+  return {
+    each: {
+      ...each,
+      ...Object.fromEntries(there.map((name, i) => [name, { ...each[name]!, worth: sub(each[name]!.worth, part(name, i)) }])),
+    },
+  };
+}
+
 /** The first moments have to be ones the exchange recorded: only there is it known what the open trades had made. */
 export function pastOf(all: PastIn, kept: WayKept = {}): Past | { readonly why: string } {
   if (all.drift === null) return { why: 'The exchange’s history doesn’t match your balance. The cause of the difference is unknown.' };
@@ -468,12 +504,16 @@ export function pastOf(all: PastIn, kept: WayKept = {}): Past | { readonly why: 
   const alone = Math.min(...moved.filter((one) => one.beside !== undefined).map((one) => one.at));
   const inTrading = sumOf(all.has.filter((one) => one.where === 'trading' && isDollar(one.asset)).map((one) => one.amount));
   let off = ZERO;
-  const moments = steps.map(({ of, rest, trading, since, futures, each }): Moment => {
+  const moments = steps.map(({ of, rest, trading, coins: inCoins, unsure, since, futures, each }): Moment => {
     const { at, until } = made[of]!;
     const wrote = said?.at.get(at);
-    if (said && wrote !== undefined && trading !== null && at < alone) {
-      const more = sub(sub(add(inTrading, trading), add(until, drift)), wrote);
-      if ((more < ZERO ? -more : more) <= said.within) off = more;
+    let priced = ZERO;
+    if (said && wrote !== undefined && at < alone) {
+      const more = sub(sub(sumOf([inTrading, trading, inCoins]), add(until, drift)), wrote);
+      const size = (one: Scaled) => (one < ZERO ? -one : one);
+      // What the price of a coin can explain is its price: the day is worth what was written, and nobody made or lost it by trading.
+      if (inCoins > ZERO && size(sub(more, off)) < unsure) priced = sub(more, off);
+      else if (size(more) <= said.within && size(sub(more, off)) >= unsure) off = more;
     }
     // A moment between two of the record was counted from now, trade by trade, and lacks no cent.
     const result = add(add(until, drift), said?.of.has(at) ? off : ZERO);
@@ -481,8 +521,8 @@ export function pastOf(all: PastIn, kept: WayKept = {}): Past | { readonly why: 
       ...since,
       trading: add(sub(result, since.funding), futures),
       t: at,
-      worth: add(sub(rest, result), dollars),
-      ...each,
+      worth: sub(add(sub(rest, result), dollars), priced),
+      ...(priced === ZERO ? each : atTheirs(each, priced, inCoins)),
       ...(end === undefined ? {} : { made: sub(end, until) }),
     };
   });

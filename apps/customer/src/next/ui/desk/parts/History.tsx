@@ -5,6 +5,7 @@ import type { Before } from '../../../plug/copy';
 import type { Measure } from '../../../plug/measured';
 import type { Activity as Happened, Results } from '../../../plug/money';
 import { NOT_YET, still } from '../../../base/known';
+import { orderType } from '../../../base/distance';
 import { age, show } from '../../../base/format';
 import { counted, riskSaid } from '../../../base/results-said';
 import {
@@ -564,7 +565,7 @@ export function Activity({ funding = false, orders = false, rows = 12 }: { fundi
                 <MarketLink id={r.market} />
               </td>
               <td>{r.side}</td>
-              <td>{r.liquidation ? 'liquidation' : r.kind}</td>
+              <td>{r.liquidation ? 'Liquidation' : orderType(r)}</td>
               <td>
                 {r.trigger === null && r.price === null && r.kind === 'market' ? (
                   <span title="No limit price. See Fills for execution prices.">Market</span>

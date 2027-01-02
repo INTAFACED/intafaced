@@ -8,6 +8,7 @@ import { onLine, onStudy } from '../../alerts/draft';
 import type { Drawing } from './drawings';
 import type { Used } from './studies';
 import { useShell, usePlug } from '../core';
+import '../parts/condition-desk.css';
 
 export interface AskedAlert {
   readonly x: number;
@@ -25,10 +26,17 @@ export function AskAlert({ x, y, on, step, m, close }: AskedAlert & { m: Market;
   useLayoutEffect(() => {
     const el = ref.current!;
     el.showPopover();
-    const room = roomOf(el.ownerDocument.defaultView!);
-    el.style.left = Math.max(4, Math.min(x, room.w - el.offsetWidth - 6)) + 'px';
-    el.style.top = Math.max(4, Math.min(y, room.h - el.offsetHeight - 6)) + 'px';
+    const place = (): void => {
+      const room = roomOf(el.ownerDocument.defaultView!);
+      el.style.left = Math.max(4, Math.min(x, room.w - el.offsetWidth - 4)) + 'px';
+      el.style.top = Math.max(4, Math.min(y, room.h - el.offsetHeight - 4)) + 'px';
+    };
+    place();
     el.querySelector<HTMLElement>('[data-start], select')?.focus({ preventScroll: true });
+    // An order that gets ready makes it longer: it stays in the window.
+    const grows = new ResizeObserver(place);
+    grows.observe(el);
+    return () => grows.disconnect();
   }, [x, y]);
   return (
     <div

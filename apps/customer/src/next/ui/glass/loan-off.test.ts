@@ -6,7 +6,7 @@ const bar = (free: string, coins: string | null, more: string | null = null) => 
   { id: 'trading', name: 'Free in trading', amount: free },
   { id: 'wallet', name: 'Your wallet', amount: '70' },
   ...(coins === null ? [] : [{ id: 'trading-coins-In coins', name: 'Coins in trading', amount: coins }]),
-  ...(more === null ? [] : [{ id: 'trading-positions-Behind them', name: 'Behind your trades', amount: more }]),
+  ...(more === null ? [] : [{ id: 'trading-positions-Behind them', name: 'Margin in use', amount: more }]),
 ];
 const drawn = (parts: ReturnType<typeof bar>) => parts.map(({ name, amount }) => [name, amount]);
 

@@ -78,7 +78,7 @@ export default {
             ['A stop loss doesn’t cap the loss exactly.', 'If a price jumps past it, you can lose more, up to the whole amount.'],
             ['You trade after them.', 'The price has often moved by then, and you pay the full [fee](fees) each time.'],
             ['Some trades are left out.', 'They are too small for your amount, or in a market that isn’t here. The page says which.'],
-            ['The permission runs out.', 'After that nothing opens or closes until you let it go on. The page names the day.'],
+            ['The permission runs out.', 'After that nothing opens or closes until you renew it. The page names the day.'],
           ],
         },
       ],

@@ -95,7 +95,7 @@ export default {
   '{wordsOf} It is post only: the exchange turns it down if it would trade at once.':
     '{wordsOf} Es solo maker: el exchange la rechaza si se ejecutaría al instante.',
   '{words} Nothing was sent.': '{words} No se envió nada.',
-  'The price moved before the exchange could fill it. Nothing was bought or sold.':
+  'Not filled: the price moved. Nothing was bought or sold.':
     'El precio se movió antes de que el exchange pudiera ejecutarla. No se compró ni se vendió nada.',
   'If anything still rests in {coinOf}, it stays.': 'Si todavía queda algo en espera en {coinOf}, se queda.',
   "{nameOf} wasn't sent.": '{nameOf} no se envió.',
@@ -112,12 +112,11 @@ export default {
     'Tu cuenta está bloqueada, así que su stop y su objetivo se quedan donde están. Todavía puedes cerrarla entera o una parte. No se envió nada.',
   'Your account is frozen, so the stop and target of an open trade stay. You can still close the trade, and take back orders that wait. Nothing was sent.':
     'Tu cuenta está bloqueada, así que el stop y el objetivo de una operación abierta se quedan. Todavía puedes cerrar la operación y retirar las órdenes en espera. No se envió nada.',
-  'This review is too old. Nothing was sent. Review it again.': 'Esta revisión es demasiado antigua. No se envió nada. Revísala de nuevo.',
   'What this would leave free in your account can’t be read right now.': 'Ahora no se puede leer qué dejaría esto libre en tu cuenta.',
   "This browser can't show what it sent before, so an order could go out twice. Nothing was sent.":
     'Este navegador no puede mostrar lo que envió antes, así que una orden podría salir dos veces. No se envió nada.',
   'Review this first. Nothing was sent.': 'Revisa esto primero. No se envió nada.',
-  'Connect the wallet you trade with first.': 'Conecta primero la billetera con la que operas.',
+  'Connect your trading wallet first.': 'Conecta primero la billetera con la que operas.',
   'Checking what is open in {coinOf}.': 'Comprobando qué hay abierto en {coinOf}.',
   'Checking what is open.': 'Comprobando qué hay abierto.',
   "Your account can't be read right now.": 'Ahora no se puede leer tu cuenta.',
@@ -157,7 +156,7 @@ export default {
   'The terms changed. Nothing was sent. {words} Review it again.':
     'Las condiciones cambiaron. No se envió nada. {words} Revísala de nuevo.',
   'Another wallet is connected now.': 'Ahora hay otra billetera conectada.',
-  'Another account stands here now.': 'Ahora hay otra cuenta aquí.',
+  'You switched accounts.': 'Cambiaste de cuenta.',
   'Something else was sent in {coin} while these orders were going out.': 'Se envió otra cosa en {coin} mientras salían estas órdenes.',
   "{words} Sent at {clock}, no answer yet. Don't send it again: we are asking the exchange.":
     '{words} Enviada a las {clock}, sin respuesta todavía. No la envíes de nuevo: estamos preguntando al exchange.',
@@ -869,6 +868,9 @@ export default {
   'can make your {side} smaller.': 'puede reducir tu {side}.',
   'This also stops your spread with {left} left to {side}. A piece already on its way may still fill.':
     'Esto también detiene tu orden repartida, con {left} por {side}. Una parte que ya esté en camino todavía puede ejecutarse.',
+  'This can also stop your spread with {left} left to {side}.': 'Esto también puede detener tu orden repartida, con {left} por {side}.',
+  'Removing the stop loss a spread was set with stops its remaining pieces.':
+    'Quitar el stop loss con el que se puso una orden repartida detiene sus partes restantes.',
   'The exchange takes one target here, for all of the trade.': 'El exchange acepta aquí un solo objetivo, para toda la operación.',
   'Set up to {MOST_TARGETS} targets.': 'Pon hasta {MOST_TARGETS} objetivos.',
   'Say how much of the trade {name} closes.': 'Di cuánto de la operación cierra {name}.',
@@ -907,7 +909,7 @@ export default {
   'Worst entry': 'Peor entrada',
   'The new position may fail to open after the close.': 'La nueva posición puede no abrirse después del cierre.',
   "The new {now} wasn't opened.": 'El nuevo {now} no se abrió.',
-  'Another account stands here now. Review it again.': 'Ahora hay otra cuenta aquí. Revísala de nuevo.',
+  'You switched accounts. Review it again.': 'Cambiaste de cuenta. Revísala de nuevo.',
   'Stopped. Nothing was sent.': 'Detenido. No se envió nada.',
   'Allow trading in this browser first, only this once. It can trade for you, and never withdraw.':
     'Permite primero el trading en este navegador, solo esta vez. Puede operar por ti, y nunca retirar.',
@@ -940,9 +942,9 @@ export default {
   'INTAFACED takes {join} and {at}, on top of the exchange’s own fee. Buying a coin has none. We can’t take more unless you agree again.':
     'INTAFACED cobra {join} y {at}, además de la comisión propia del exchange. Comprar una moneda no tiene. No podemos cobrar más a menos que lo aceptes de nuevo.',
   'Agree to our fee first, only this once. {feeWords}': 'Acepta primero nuestra comisión, solo esta vez. {feeWords}',
-  'Two things to allow, only this once. First, this browser may trade for you, and never withdraw. Then our fee: {feeWords} Your wallet asks you about each.':
+  'Two things to allow, only this once. First, this browser may send your orders. It can never withdraw. Then our fee: {feeWords} Your wallet asks you about each.':
     'Dos cosas que permitir, solo esta vez. Primero, este navegador puede operar por ti, y nunca retirar. Luego nuestra comisión: {feeWords} Tu billetera te pregunta por cada una.',
-  'Two things to allow, only this once. First, this browser may trade for you, and never withdraw. Then our fee: {feeWords}':
+  'Two things to allow, only this once. First, this browser may send your orders. It can never withdraw. Then our fee: {feeWords}':
     'Dos cosas que permitir, solo esta vez. Primero, este navegador puede operar por ti, y nunca retirar. Luego nuestra comisión: {feeWords}',
   '{shown} is above the price, so this buys at once, at about {shown2}. It doesn’t wait for {shown3}.':
     '{shown} está por encima del precio, así que compra al instante, a unos {shown2}. No espera a {shown3}.',
@@ -971,7 +973,7 @@ export default {
   'Your own pause after a loss still runs. Nothing was sent.': 'Tu propia pausa después de una pérdida sigue activa. No se envió nada.',
   'You reached your own loss limit for today. New trades open again {moment}. Nothing was sent.':
     'Alcanzaste tu propio límite de pérdida de hoy. Las operaciones nuevas se abren de nuevo {moment}. No se envió nada.',
-  'You turned it down in your wallet. Nothing was sent.': 'Lo rechazaste en tu billetera. No se envió nada.',
+  'Rejected in your wallet. Nothing was sent.': 'Lo rechazaste en tu billetera. No se envió nada.',
   'Another request is still open in your wallet. Nothing was sent.':
     'Todavía hay otra solicitud abierta en tu billetera. No se envió nada.',
   'its entry ended before it filled': 'su entrada terminó antes de ejecutarse',

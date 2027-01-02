@@ -12,7 +12,7 @@ export interface Later<T> {
 }
 
 const RELOAD = 'Reload the page and try again.';
-const LOST = { ok: false, words: `A part of the app didn’t load. ${RELOAD}` } as const;
+export const LOST = { ok: false, words: `A part of the app didn’t load. ${RELOAD}` } as const;
 /** The same for a press that would have sent something. */
 export const UNSENT = { refused: 'next.not_loaded', words: `A part of the app didn’t load, so nothing was sent. ${RELOAD}` } as const;
 /** One question to a part, which is fetched for it. A part that doesn't come is an answer too. */

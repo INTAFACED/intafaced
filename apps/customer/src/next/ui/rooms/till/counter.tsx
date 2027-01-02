@@ -6,7 +6,8 @@ import { SpeechSwitch } from '../../../speech/switch.tsx';
 import { useSpeech, type Lang } from '../../../speech/speech.ts';
 import { cash, HouseIs, useKnown, useOpen } from '../../columns/kit.tsx';
 import { CHOOSE_SHOP, isGiven } from '../../pay/my-name.tsx';
-import { useOne } from '../family.tsx';
+import { fromMinor, useOne } from '../family.tsx';
+import { Leaves } from '../leaves.tsx';
 import { SellAgain } from './again.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { Buyer, Seller, TakenBack, type BuyerProps } from './sale.tsx';
@@ -27,8 +28,9 @@ const unnamed = new Set<string>();
 export function Counter({ engine, at, to, door, plug, typing, opens = false, bring }: CounterProps): JSX.Element {
   const { owner, sales } = engine,
     user = useSyncExternalStore(owner.watch, owner.read, owner.read);
-  const path = /^(sale|pay)\/([A-Za-z0-9_-]{12,40})$/.exec(at),
-    code = path?.[2],
+  // Behind a sale, the cents that a cashier asked to have given back of it.
+  const path = /^(?:(sale|pay)\/([A-Za-z0-9_-]{12,40})|(sale)\/([A-Za-z0-9_-]{12,40})\/([1-9]\d{0,13}))$/.exec(at),
+    code = path?.[2] ?? path?.[4],
     me = useKnown(plug.person?.me),
     { say } = useSpeech(),
     later = useMemo(() => plug.kept?.<boolean>('till-unnamed', false), [plug]),
@@ -40,6 +42,7 @@ export function Counter({ engine, at, to, door, plug, typing, opens = false, bri
   return (
     <div className="till" key={JSON.stringify([user, at])}>
       <SpeechSwitch />
+      {user ? <Leaves key={user} sales={sales} /> : null}
       {user && path?.[1] !== 'pay' ? <TakenBack sales={sales} but={code} /> : null}
       {!user ? (
         <>
@@ -64,7 +67,7 @@ export function Counter({ engine, at, to, door, plug, typing, opens = false, bri
       ) : path?.[1] === 'pay' ? (
         <Buyer sales={sales} code={code} plug={plug} bring={bring} />
       ) : (
-        <Seller sales={sales} code={code} to={to} />
+        <Seller sales={sales} code={code} to={to} asked={path?.[5] && fromMinor(path[5])} />
       )}
     </div>
   );
@@ -77,7 +80,7 @@ function NameFirst({ handle, later }: { handle: string; later(): void }): JSX.El
   return (
     <>
       <header>
-        <h2>{say('What is your shop called?')}</h2>
+        <h2>{say('Name your shop')}</h2>
         <p>{say('Your customers read who they pay. Now that is {name}.', { name: `@${handle}` })}</p>
       </header>
       <button type="button" className="press" onClick={() => open('', CHOOSE_SHOP)}>
@@ -127,9 +130,11 @@ function Start({ sales, to, typing, plug, opens, begin }: StartProps): JSX.Eleme
     { say, lang, money, no } = useSpeech(),
     read = readDollars(typed, lang),
     amount = read.is === 'one' ? read.amount : null,
-    title = what.trim(),
+    // Somebody in a hurry types only the amount, and the buyer still reads what it is.
+    title = what.trim() || say('Sale'),
     { busy, bad, run, hush } = useOne();
-  useEffect(() => typing?.({ title, amount }), [typing, title, amount]);
+  const reads = amount ? title : what.trim();
+  useEffect(() => typing?.({ title: reads, amount }), [typing, reads, amount]);
   return (
     <>
       <header>
@@ -141,7 +146,7 @@ function Start({ sales, to, typing, plug, opens, begin }: StartProps): JSX.Eleme
         onClickCapture={begin}
         onSubmit={(e) => {
           e.preventDefault();
-          if (!amount || !title) return;
+          if (!amount) return;
           void run('open', async () => {
             const made = await sales.make({ kind: 'sale', amount, title, opened });
             if ('refused' in made) throw new Error(no(made.refused, made.words));
@@ -152,7 +157,7 @@ function Start({ sales, to, typing, plug, opens, begin }: StartProps): JSX.Eleme
         <SellAgain
           sales={sales}
           off={!!busy}
-          on={{ what: title, amount }}
+          on={{ what: what.trim(), amount }}
           pick={(one) => {
             hush();
             type(typedAs(one.amount, lang));
@@ -195,7 +200,7 @@ function Start({ sales, to, typing, plug, opens, begin }: StartProps): JSX.Eleme
         </label>
         <p>{say('Your buyer reads this before paying. The code lasts 15 minutes.')}</p>
         {bad ? <p role="alert">{bad}</p> : null}
-        <button className="press" disabled={!amount || !title || !!busy}>
+        <button className="press" disabled={!amount || !!busy}>
           {busy ? say('Making code…') : amount ? say('Show code for {amount}', { amount: money(cash(amount)) }) : say('Show code')}
         </button>
       </form>

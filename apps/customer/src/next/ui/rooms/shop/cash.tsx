@@ -164,7 +164,7 @@ export function TakeCash({
           <Typed value={typed} set={pick} busy={!!busy} />
           {short ? <p role="alert">{say('{amount} is still missing.', { amount: show(sub(minor, given)) })}</p> : null}
           <p className="till-change" role="status">
-            <span>{say('Change')}</span>
+            <span>{say('Change due')}</span>
             <strong>{change ? show(change) : '–'}</strong>
           </p>
           {bad ? <p role="alert">{heard(bad)}</p> : null}
@@ -218,7 +218,7 @@ export function CashReceipt({ sale, engine }: { sale: ShopSale; engine: ShopPart
             <span>{say('Change from {amount}', { amount: show(cash.given) })}</span>
             <strong>{show(change)}</strong>
           </p>
-          {cash.waits ? <p>{say('No answer from the shop’s book yet. It is kept here and goes in by itself, once.')}</p> : null}
+          {cash.waits ? <p>{say('No answer from the shop’s book yet. It is saved here and recorded automatically, once.')}</p> : null}
         </>
       )}
     </section>
@@ -312,9 +312,7 @@ export function EndShift({
 /** "Rp 5,000 missing", "Rp 2,000 too much", or that it fits. */
 const offSays = (off: string, { usd, say, show }: ShopMoney): string =>
   off === '0'
-    ? usd
-      ? say('Right to the cent')
-      : 'Right to the rupiah'
+    ? say(usd ? 'Right to the cent' : 'Right to the rupiah')
     : off.startsWith('-')
       ? say('{amount} missing', { amount: show(off.slice(1)) })
       : say('{amount} too much', { amount: show(off) });

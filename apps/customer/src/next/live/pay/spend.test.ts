@@ -38,7 +38,11 @@ interface Lie {
   lastsMs?: number;
   /** The answer to the signature never arrives. */
   lost?: boolean;
+  /** The line is gone before the words to sign came. */
+  gone?: boolean;
   off?: boolean;
+  /** They brought the wallet that is open, and haven't connected it yet. */
+  brought?: boolean;
   /** The part out of savings that the page showed. */
   read?: string;
   /** The one that the service answers with, and what it wants signed for it. */
@@ -112,7 +116,9 @@ function service(lie: Lie = {}) {
       ),
     },
     bodies: Body[] = [],
-    signatures: unknown[] = [];
+    signatures: unknown[] = [],
+    asked: unknown[] = [],
+    connect = vi.fn(async () => ({ ok: true as const }));
   const scopedRest = vi.fn(async (module: string, path: string, schema: z.ZodType, { body }: { body?: unknown } = {}) => {
     const ok = (data: unknown) => ({ ok: true as const, data: module === 'money' ? data : schema.parse(data) });
     if (module === 'money') return ok({ ward: { offSince: lie.off ? '2027-01-01T00:00:00Z' : null, left: null, frees: [] } });
@@ -121,6 +127,10 @@ function service(lie: Lie = {}) {
       return ok({ id: ID });
     }
     if (path.endsWith('/words')) {
+      if (lie.gone) return { ok: false as const, reason: 'uncertain', message: 'It may have gone through.' };
+      asked.push(body);
+      if (lie.brought && !connect.mock.calls.length)
+        return { ok: false as const, reason: 'error', message: '', code: 'personal_pay.not_your_wallet' };
       const toSign = [{ id: ID, typedData: { ...typed, message: lie.signed?.(plain) ?? plain } }],
         said = { chainId: 31337, token: TOKEN, partner: PARTNER, guard: terms.guard, ours: sum(cost.ours), until: String(until) };
       return signatures.length
@@ -133,13 +143,31 @@ function service(lie: Lie = {}) {
   const sign = vi.fn<SpendDeps['sign']>(async () => ({ status: 'signed', signature: `0x${'1'.repeat(130)}` })),
     user = { read: () => 'ada' as string | null, watch: () => () => undefined },
     address = { read: () => ME as string | null, watch: () => () => undefined };
-  const pay = () =>
-    abroadPay({
-      ...{ api: () => partial<ApiClient>({ scopedRest: scopedRest as never }), userId: user, address, sign, moved: () => undefined },
+  const abroad = abroadPay({
+      ...{
+        api: () => partial<ApiClient>({ scopedRest: scopedRest as never }),
+        userId: user,
+        address,
+        sign,
+        moved: () => undefined,
+        connect,
+      },
+      brought: { read: () => (lie.brought ? 'MetaMask' : null), watch: () => () => undefined },
       alone: async (_, work) => ({ done: await work() }),
-    }).pay(ID, { code: CODE, shop: lie.shown ?? 'Dosa Ek', savings: lie.read }, price);
-  return { pay, sign, bodies, signatures };
+    }),
+    pay = () => abroad.pay(ID, { code: CODE, shop: lie.shown ?? 'Dosa Ek', savings: lie.read }, price);
+  return { pay, sign, bodies, signatures, asked, connect };
 }
+
+// Catches: a shop that asks for the wallet we made while MetaMask is open, or one that can't be paid before some other page connected MetaMask.
+it('pays a shop from a wallet they brought, and connects that one the first time', async () => {
+  const s = service({ brought: true });
+  await s.pay();
+  expect(s.asked).toEqual([{ from: ME }, { from: ME }]);
+  expect(s.connect.mock.calls).toEqual([[ME]]);
+  expect(s.sign).toHaveBeenCalledTimes(1);
+  expect(s.signatures).toHaveLength(1);
+});
 
 it('signs the price that was read, once, and hands it in', async () => {
   const s = service();
@@ -161,7 +189,7 @@ it.each<[string, Lie]>([
   ['another payment’s text', { terms: (t) => ({ ...t, purpose: purposeOf(OTHER, 'x') }) }],
   ['another shop', { shown: 'Chai Do' }],
   ['straight to somebody', { to: OTHER }],
-  ['from another wallet', { signed: (m) => ({ ...m, from: OTHER }) }],
+  ['from a different wallet', { signed: (m) => ({ ...m, from: OTHER }) }],
   ['a number of its own', { signed: (m) => ({ ...m, nonce: `0x${'5'.repeat(64)}` }) }],
   ['for two days', { lastsMs: 172_800_000 }],
   ['on a real network', { chainId: 8453 }],
@@ -170,7 +198,7 @@ it.each<[string, Lie]>([
   ['another bill', { agreed: (a) => ({ ...a, parts: { ...a.parts, bill: 45_001n } }) }],
 ])('signs nothing where the service wants %s', async (_, lie) => {
   const s = service(lie);
-  await expect(s.pay()).rejects.toThrow(/Nothing was signed|from another wallet/);
+  await expect(s.pay()).rejects.toThrow(/Nothing was signed|from a different wallet/);
   expect(s.sign).not.toHaveBeenCalled();
   expect(s.signatures).toEqual([]);
 });
@@ -215,5 +243,38 @@ it('doesn’t call it a no when the answer to the signature is lost', async () =
     done = s.pay();
   await vi.runAllTimersAsync();
   await expect(done).resolves.toBeUndefined();
+  vi.useRealTimers();
+});
+
+// Met at a till: "nothing was paid" and "it may have gone through" on one screen, before the wallet had signed anything.
+it('says for sure that nothing was paid when the line drops before the wallet signs', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout'] });
+  const s = service({ gone: true }),
+    done = expect(s.pay()).rejects.toThrow(/^Connection lost before your wallet signed\. Nothing was paid\./);
+  await vi.runAllTimersAsync();
+  await done;
+  expect(s.sign).not.toHaveBeenCalled();
+  vi.useRealTimers();
+});
+// Met at a till: "whether it signed or sent is not known" above the button to pay, though no signature had reached us.
+it('says that nothing was paid when the wallet’s own answer is lost, and hands nothing in', async () => {
+  const s = service();
+  s.sign.mockResolvedValueOnce({ status: 'failed', reason: 'not_sent', message: 'whether it signed is not known', unanswered: true });
+  await expect(s.pay()).rejects.toThrow(/^Your wallet’s answer never came\. Nothing was paid\./);
+  expect(s.signatures).toEqual([]);
+  await s.pay();
+  expect(s.signatures).toHaveLength(1);
+});
+it('doesn’t say so once a signature was handed in, whatever happened to the answer', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout'] });
+  const lie: Lie = { lost: true },
+    s = service(lie),
+    first = s.pay();
+  await vi.runAllTimersAsync();
+  await first;
+  lie.gone = true;
+  const again = expect(s.pay()).rejects.toThrow(/may have gone through/);
+  await vi.runAllTimersAsync();
+  await again;
   vi.useRealTimers();
 });

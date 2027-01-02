@@ -255,10 +255,10 @@ export const bootScript = (
     hint.setAttribute('href', href);
     document.head.append(hint);
   }
-  // What stands there before the app does is said in the language of the app (\`next/speech/lang.ts\`), and English asks for nothing (\`next/speech/app/spanish/ahead.ts\`).
+  // What stands there before the app does is said in the language of the app (\`next/speech/lang.ts\`), and only Spanish has words for it (\`next/speech/app/spanish/ahead.ts\`).
   try {
     var spoken = localStorage.getItem('if.speech');
-    if (!/^(en|es)$/.test(spoken)) spoken = (navigator.languages || []).map(function (one) { return one.slice(0, 2).toLowerCase(); }).find(function (one) { return /^(en|es)$/.test(one); });
+    if (!/^(en|es|id)$/.test(spoken)) spoken = (navigator.languages || []).map(function (one) { return one.slice(0, 2).toLowerCase(); }).find(function (one) { return /^(en|es|id)$/.test(one); });
     if (spoken === 'es') ${JSON.stringify(spanish)}.forEach(function (href, i) {
       var says = document.createElement(i ? 'link' : 'script');
       if (i) says.rel = 'modulepreload';

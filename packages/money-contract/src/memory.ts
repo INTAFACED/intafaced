@@ -469,6 +469,8 @@ export class MemoryMoney {
       },
       // Nothing goes through a contract of ours here, so nothing ever comes back out of one.
       cameBack: async () => this.answered({ sure: false }),
+      // Nobody here has a phone.
+      cardAsks: async () => undefined,
       givesBack: async (given) => {
         const { userId, wallet, nonce, to, amount, diesAt, came } = givesBackSchema.parse(given);
         if (room !== 'get-paid') throw new Error('money.service_only');

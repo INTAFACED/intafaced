@@ -91,15 +91,34 @@ interface Kept {
   /** What its resting orders hold, or where that isn't `exact`, the least they hold. */
   readonly least: Amount;
   readonly exact: boolean;
+  /** It is worth nothing, so its own figures can't say whether orders rest there. */
+  readonly empty: boolean;
 }
 function keptIn(list: string, state: State): Kept {
   const used = amt(obj(state.marginSummary, 'marginSummary').totalMarginUsed, 'totalMarginUsed');
   const cross = crossOf(state, list) ?? { worth: ZERO, used: ZERO, kept: ZERO };
   const leaves = amt(state.withdrawable, 'withdrawable');
   // What a list is worth and neither keeps for its positions nor lets go lies in its orders. Where it lets go nothing, they hold at least that.
-  // One that is worth nothing holds nothing for them: with such an order it was worth something on every account that was read.
+  // One that is worth nothing holds nothing for them, unless the balance holds more than all lists say (`restsUnsaid`).
   const least = max(sub(sub(cross.worth, cross.kept), leaves), ZERO);
-  return { list, used, extra: sub(cross.kept, cross.used), least, exact: leaves > ZERO || cross.worth === ZERO };
+  const empty = cross.worth === ZERO && leaves === ZERO;
+  return { list, used, extra: sub(cross.kept, cross.used), least, exact: leaves > ZERO || empty, empty };
+}
+
+/**
+ * External: a list can be worth nothing and still have an order that the balance holds money for. An account with one sale of STRK in the main list had
+ * $10,201.82 in `hold` for it while that list named zero everywhere, and a new order in the main list got the hundredth back: $6,900.18 where
+ * $6,799.18 may leave (2 January 2027). So where the balance holds more than every list explains (`open`), those lists are asked for their orders.
+ * The main one first, because buys of coins rest there and explain it too. The others cost a request each: only for more than a price that moved between
+ * two reads.
+ */
+async function restsUnsaid(all: readonly Kept[], open: Amount, rests: Unified['rests']): Promise<ReadonlySet<Kept>> {
+  const empty = all.filter((one) => one.empty);
+  if (open < CENT || empty.length === 0) return new Set();
+  const main = await rests(MAIN_LIST);
+  const used = all.reduce((sum, one) => add(sum, one.used), ZERO);
+  const asked = main.futures || main.coins || mul(open, HUNDRED, 'floor') <= used ? empty.filter(({ list }) => list === MAIN_LIST) : empty;
+  return new Set((await Promise.all(asked.map(async (one) => ((await rests(one.list)).futures ? [one] : [])))).flat());
 }
 
 /**
@@ -129,15 +148,22 @@ interface Unified {
 }
 /** An account with one balance behind all its lists. */
 export async function freeOfUnified({ state, others, one, rests }: Unified): Promise<FreeMargin> {
-  const main = keptIn(MAIN_LIST, state);
-  const beside = others.map(([dex, theirs]) => keptIn(dex, theirs));
-  const all = [main, ...beside];
+  const own = keptIn(MAIN_LIST, state);
+  const apart = others.map(([dex, theirs]) => keptIn(dex, theirs));
+  const lists = [own, ...apart];
   const held = ({ least }: Kept) => mul(least, HELD_FOR_ORDERS, 'floor');
-  const everywhere = all.reduce((sum, { used }) => add(sum, used), ZERO);
+  const everywhere = lists.reduce((sum, { used }) => add(sum, used), ZERO);
   // What of `hold` isn't there for a position, nor for an order that is known of.
-  const open = all.reduce((left, kept) => sub(left, add(add(kept.used, kept.extra), held(kept))), one.hold);
+  const open = lists.reduce((left, kept) => sub(left, add(add(kept.used, kept.extra), held(kept))), one.hold);
+  const unsaid = await restsUnsaid(lists, open, rests);
+  const known = (kept: Kept): Kept => (unsaid.has(kept) ? { ...kept, exact: false } : kept);
+  const [main, beside] = [known(own), apart.map(known)];
+  const all = [main, ...beside];
   /** The hundredth that a new order in this list gets back. Null: the venue's figures don't say it to the cent. */
   const hundredth = async (kept: Kept): Promise<Amount | null> => {
+    // All that the lists leave open lies in the orders of this one.
+    if (kept.empty && !kept.exact && all.every((other) => other === kept || other.exact) && !(await rests(MAIN_LIST)).coins)
+      return div(div(open, HELD_FOR_ORDERS, 'floor'), HUNDRED, 'floor');
     const most = kept.exact ? kept.least : div(max(add(open, held(kept)), ZERO), HELD_FOR_ORDERS, 'ceil');
     const [low, high] = [div(kept.least, HUNDRED, 'floor'), div(most, HUNDRED, 'ceil')];
     if (sub(high, low) < CENT) return low;
@@ -174,8 +200,9 @@ export async function freeOfUnified({ state, others, one, rests }: Unified): Pro
  * Whether those against it do too, no account told: where that changes the figure, it isn't known.
  * An order that only closes counts as one of those, with all it was sent with. So one that was sent for more than twice what is open now holds margin
  * (26,747 for 4,000 with 919.74 open), and one far from the mark leaves a new order on its side less than is free (46.78 and 62,976.34 where 63.50 and
- * 86,306.77 were). One on the other side may use all of it. Four accounts, each asked at one moment, 1 January 2027. Beside other orders against the
- * position no account told.
+ * 86,306.77 were). One on the other side may use all that they hold, less what the orders there do: 673,852.53 in ZEN beside 650,482.17 elsewhere, with
+ * 40,037.06 held for such exits and 16,666.67 for a buy. Seven accounts, each asked at one moment, 1 and 2 January 2027. Beside other orders against
+ * the position no account told.
  * `orders`: what rests in that list. Null: it couldn't be read, and then no open position's market is known. `side`: only for a new order on it.
  */
 export function heldApart(
@@ -212,7 +239,7 @@ export function heldApart(
     const exits = exitsOf(p, size);
     if (against.length === 0 && exits.length === 0) return [];
     // Where no other market's orders hold anything, what the list holds for orders is held here.
-    const alone = kept.exact && [...holding].every((one) => one === p.coin) ? kept.least : null;
+    const alone = kept.exact && !kept.empty && [...holding].every((one) => one === p.coin) ? kept.least : null;
     const worth = (rows: readonly State[], sizeOf: Size) =>
       rows.reduce((sum, one) => add(sum, mul(sizeOf(one), amt(one.limitPx, 'order limit'), 'ceil')), ZERO);
     const times = parseAmount(String(int(obj(p.leverage, 'position leverage').value, 'leverage value')));
@@ -225,21 +252,28 @@ export function heldApart(
       times,
       'ceil',
     );
-    const moreBy = (rows: readonly State[], sizeOf: Size): Amount | null => {
+    /** What the larger side holds already, and what it holds more once a new order comes to it. Null: nobody says it. */
+    const holdsBy = (rows: readonly State[], sizeOf: Size): { said: Amount; more: Amount } | null => {
       const [all, amount] = [worth(rows, sizeOf), many(rows, sizeOf)];
       const byAverage = div(sub(all, div(mul(all, add(abs(size), abs(size)), 'floor'), amount, 'floor')), times, 'floor');
       const anew = sub(div(all, times, 'ceil'), taken);
-      if (max(byAverage, anew) <= beside) return ZERO;
+      if (max(byAverage, anew) <= beside) return { said: beside, more: ZERO };
       const said = alone ?? (long ? max(max(beside, byAverage), ZERO) : null);
-      return said === null ? null : sub(max(beside, anew), said);
+      return said === null ? null : { said, more: sub(max(beside, anew), said) };
     };
-    const side = long ? 'sell' : 'buy';
+    const [side, other] = long ? (['sell', 'buy'] as const) : (['buy', 'sell'] as const);
     if (against.length === 0) {
-      const more = moreBy(exits, sent);
-      return more === ZERO ? [] : [[p.coin, more, side]];
+      const holds = holdsBy(exits, sent);
+      if (holds === null) return [[p.coin, null, side]];
+      // The larger side is held for both, so a new order on the other one may use what it holds above the orders there.
+      const spare = sub(holds.said, beside);
+      return [
+        ...(holds.more === ZERO ? [] : [[p.coin, holds.more, side] as const]),
+        ...(spare > ZERO ? [[p.coin, sub(ZERO, spare), other] as const] : []),
+      ];
     }
-    const more = moreBy(against, left);
-    if (more !== moreBy(against, sent)) return [[p.coin, null]];
+    const more = holdsBy(against, left)?.more ?? null;
+    if (more !== (holdsBy(against, sent)?.more ?? null)) return [[p.coin, null]];
     const unsaid = sub(div(worth(exits, sent), times, 'ceil'), taken);
     return [...(more === ZERO ? [] : [[p.coin, more] as const]), ...(unsaid > ZERO ? [[p.coin, null, side] as const] : [])];
   });

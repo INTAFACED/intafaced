@@ -9,6 +9,7 @@ import type { ScreenProps } from '../screen.ts';
 import { InDollars } from '../shop/money.tsx';
 import { isShopPage, ShopRoom } from '../shop/shop.tsx';
 import { WORK } from '../shop/staff.tsx';
+import { Leaves } from '../leaves.tsx';
 import { TakenBack } from './sale.tsx';
 import { Today, useEarlier, useToday } from './today.tsx';
 
@@ -29,10 +30,12 @@ export function TillShop(props: Room): JSX.Element {
 }
 /**
  * The end of each link, which names the wallet that it pays, so that a buyer's page notices another one. It is the wallet that is open at the owner's, and at a
- * cashier's the one in the link that the owner gave them. Never what our own server says.
+ * cashier's the one in the link that the owner gave them. Never what our own server says. An owner who is paid into another wallet than the open one: none.
  */
 function useEnds({ engine: { sales }, at, plug }: Room): (staff: string | null) => string {
   const open = useSyncExternalStore(sales.wallet.watch, sales.wallet.read, sales.wallet.read),
+    into = useKnown(sales.morning)?.paidInto?.wallet,
+    ours = open && (!into || into.toLowerCase() === open.toLowerCase()) ? linkWith(open) : '',
     kept = useMemo(() => plug.kept?.<Readonly<Record<string, string>>>('till-pays', {}), [plug]),
     told = useKnown(kept) ?? {},
     staff = at.startsWith(WORK) ? at.slice(WORK.length) : '',
@@ -41,27 +44,32 @@ function useEnds({ engine: { sales }, at, plug }: Room): (staff: string | null) 
   useEffect(() => {
     if (came && told[staff] !== came) kept?.set({ ...told, [staff]: came });
   });
-  return (who) => (who === null ? open && linkWith(open) : scannedWith(who) || told[who]) || '';
+  return (who) => (who === null ? ours : scannedWith(who) || told[who]) || '';
 }
 function Opened({ shop, ...props }: Room & { shop: NonNullable<TillPart['shop']> }): JSX.Element {
   const { engine, to } = props,
-    { sales } = engine,
+    { sales, owner } = engine,
+    user = owner.read(),
     end = useEnds(props),
     earlier = useEarlier(engine);
   return (
-    <ShopRoom
-      {...props}
-      engine={shop}
-      link={(code, staff) => sales.urlOf({ code }) + end(staff)}
-      hands={end(null)}
-      besides={earlier ? <Today day={earlier} to={to} /> : undefined}
-      first={
-        <>
-          <TakenBack sales={sales} />
-          <NoSale engine={engine} to={to} />
-        </>
-      }
-    />
+    <>
+      {/* They were told that it leaves by itself, and after a reload this is the page they stand on. */}
+      {user ? <Leaves key={user} sales={sales} /> : null}
+      <ShopRoom
+        {...props}
+        engine={shop}
+        link={(code, staff) => sales.urlOf({ code }) + end(staff)}
+        hands={end(null)}
+        besides={earlier ? <Today day={earlier} to={to} /> : undefined}
+        first={
+          <>
+            <TakenBack sales={sales} />
+            <NoSale engine={engine} to={to} />
+          </>
+        }
+      />
+    </>
   );
 }
 /** Money that came to a code without paying for it. It is in no day of the shop, and the owner gives it back. */

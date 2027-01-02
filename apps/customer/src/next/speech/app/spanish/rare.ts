@@ -110,7 +110,6 @@ export default {
   '{coin}, the last one you closed': '{coin}, la última que cerraste',
   'Up or down?': '¿Sube o baja?',
   'Turn off: {title}': 'Apagar: {title}',
-  'It’s solved': 'Está resuelto',
   'On-device voice isn’t available in this browser. Use keyboard dictation or type here.':
     'La voz en el dispositivo no está disponible en este navegador. Usa el dictado del teclado o escribe aquí.',
   'Microphone access was blocked. Allow it in your browser settings.':
@@ -191,7 +190,6 @@ export default {
   '{name} is on another network. Switch it to the right one, or choose another wallet, then press again. Nothing was signed or sent.':
     '{name} está en otra red. Cámbiala a la correcta, o elige otra billetera, y pulsa de nuevo. No se firmó ni se envió nada.',
   '{coin} can’t be bought or sold right now.': '{coin} no se puede comprar ni vender ahora.',
-  '{coin} goes in steps of {shown}: this is {shown2}.': '{coin} va en pasos de {shown}: esto es {shown2}.',
   'Buy {size} {coin} at the price of now, for about {pays} {quote} and never more than {most} {quote2}.':
     'Comprar {size} {coin} al precio de ahora, por unos {pays} {quote} y nunca más de {most} {quote2}.',
   'What can’t be had for {limit} {quote} or less isn’t bought.': 'Lo que no se consiga por {limit} {quote} o menos no se compra.',
@@ -248,9 +246,6 @@ export default {
   'Circle keeps {many} now.': 'Circle se queda ahora con {many}.',
   'Spending takes money in at another place now.': 'Spending recibe ahora el dinero en otro lugar.',
   'The network’s fee went up to about {roughly} {coin}.': 'La comisión de la red subió a unos {roughly} {coin}.',
-  '{name} doesn’t say what it costs right now': '{name} no dice cuánto cuesta ahora',
-  '{name} doesn’t say what it costs right now, so nothing can leave.': '{name} no dice cuánto cuesta ahora, así que no puede salir nada.',
-  '{name} never credits less than {many}, and it doesn’t come back.': '{name} nunca acredita menos de {many}, y no vuelve.',
   'Something sent in {coin} at {clock} has no answer yet.': 'Algo enviado en {coin} a las {clock} aún no tiene respuesta.',
   'We are asking the exchange.': 'Estamos preguntando al exchange.',
   'Until it answers, nothing else goes out in {coin}.': 'Hasta que responda, no sale nada más en {coin}.',
@@ -792,12 +787,34 @@ export default {
     'El exchange puede cerrar {coin} en cualquier momento, y puedes perder unos {cash} de tus {have}, porque no tiene stop loss.',
   '{coin} price crosses your line on the {step} close': 'El precio de {coin} cruza tu línea al cierre de {step}',
   'Stop loss not checked': 'Stop loss sin comprobar',
-  'No trade ended that day': 'Ninguna operación terminó ese día',
-  'No trade ended in full in these weeks': 'Ninguna operación terminó del todo en estas semanas',
+  'No closed trades that day': 'Sin operaciones cerradas ese día',
+  'No trade closed in full in these weeks': 'Ninguna operación se cerró por completo en estas semanas',
   'A trailing stop does the same': 'Un trailing stop hace lo mismo',
   'The exchange’s margin rules aren’t loaded yet': 'Las reglas de margen del exchange aún no están cargadas',
   'Other trades and bills can’t be checked right now: the exchange’s margin rules aren’t loaded yet.':
     'Otras operaciones y facturas no se pueden comprobar ahora: las reglas de margen del exchange aún no están cargadas.',
+  'Other trades and bills can’t be checked right now: portfolio margin accounts can’t be checked here yet.':
+    'Otras operaciones y facturas no se pueden comprobar ahora: aquí aún no se pueden comprobar las cuentas con margen de cartera.',
+  'Other trades and bills can’t be checked right now: trigger orders only take margin once their trigger price is reached.':
+    'Otras operaciones y facturas no se pueden comprobar ahora: las órdenes condicionales solo usan margen cuando se alcanza su precio de activación.',
+  'Other trades and bills can’t be checked right now: the margin mode for this market hasn’t loaded yet.':
+    'Otras operaciones y facturas no se pueden comprobar ahora: el modo de margen de este mercado aún no está cargado.',
+  'Other trades and bills can’t be checked right now: your open orders haven’t loaded yet.':
+    'Otras operaciones y facturas no se pueden comprobar ahora: tus órdenes abiertas aún no están cargadas.',
+  'Other trades and bills can’t be checked right now: funding rates aren’t loaded yet.':
+    'Otras operaciones y facturas no se pueden comprobar ahora: las tasas de funding aún no están cargadas.',
+  'Other trades and bills can’t be checked right now: your safe money and bills aren’t loaded yet.':
+    'Otras operaciones y facturas no se pueden comprobar ahora: tu dinero a salvo y tus facturas aún no están cargados.',
+  'Other trades and bills can’t be checked right now: your available cash isn’t fully loaded yet.':
+    'Otras operaciones y facturas no se pueden comprobar ahora: tu dinero disponible aún no está cargado del todo.',
+  'Other trades and bills can’t be checked right now: the order book isn’t loaded yet.':
+    'Otras operaciones y facturas no se pueden comprobar ahora: el libro de órdenes aún no está cargado.',
+  'Other trades and bills can’t be checked right now: live prices aren’t fully loaded yet.':
+    'Otras operaciones y facturas no se pueden comprobar ahora: los precios en vivo aún no están cargados del todo.',
+  'Other trades and bills can’t be checked right now: one of your saved bills can’t be read.':
+    'Otras operaciones y facturas no se pueden comprobar ahora: no se puede leer una de tus facturas guardadas.',
+  'Other trades and bills can’t be checked right now: some account figures aren’t loaded yet.':
+    'Otras operaciones y facturas no se pueden comprobar ahora: algunas cifras de la cuenta aún no están cargadas.',
   'Your shorts lost {cash}, your longs made {cash2}.': 'Tus shorts perdieron {cash}, tus longs ganaron {cash2}.',
   'Your longs lost {cash}, your shorts made {cash2}.': 'Tus longs perdieron {cash}, tus shorts ganaron {cash2}.',
   '1 trade began before that list or paid a fee that isn’t in dollars, so it isn’t counted':
@@ -860,7 +877,6 @@ export default {
   '{n} trade excluded': '{n} operación excluida',
   '{n} trades excluded': '{n} operaciones excluidas',
   'When today’s loss reaches {cash}, new trades wait.': 'Cuando la pérdida de hoy llegue a {cash}, las operaciones nuevas esperan.',
-  'Every agent stops now.': 'Todos los agentes se detienen ahora.',
   'There may be more': 'Puede haber más',
   'Your fills can’t be read right now.': 'Tus ejecuciones no se pueden leer ahora.',
   'You are down {cash}': 'Vas perdiendo {cash}',
@@ -871,6 +887,7 @@ export default {
   'The service could not be reached.': 'No se pudo contactar con el servicio.',
   'The service could not be reached. Try again.': 'No se pudo contactar con el servicio. Inténtalo de nuevo.',
   'Stop loss not set yet. Trying again…': 'Stop loss aún sin poner. Intentándolo de nuevo…',
+  'Stop loss not moved yet. Trying again…': 'Stop loss aún sin mover. Intentándolo de nuevo…',
   'Reading the price and the rules': 'Leyendo el precio y las reglas',
   'Allow it first.': 'Permítelo primero.',
   'Worth less than {amount}': 'Vale menos de {amount}',
@@ -878,6 +895,7 @@ export default {
   'You never sent to this address before.': 'Nunca enviaste a esta dirección.',
   'Remove stop loss and take profit': 'Quitar stop loss y take profit',
   'Change stop loss and take profit': 'Cambiar stop loss y take profit',
+  'Move stop loss and take profit': 'Mover stop loss y take profit',
   'Close everything except {coin}': 'Cerrar todo excepto {coin}',
   'Close everything except {coin}, {coin2} and {coin3}': 'Cerrar todo excepto {coin}, {coin2} y {coin3}',
   'Close everything except {coin} and {coin2}': 'Cerrar todo excepto {coin} y {coin2}',
@@ -964,7 +982,7 @@ export default {
   'If something of your wallet is still on its way, wait for that first':
     'Si algo de tu billetera aún está en camino, espera primero a eso',
   'This page sent nothing more.': 'Esta página no envió nada más.',
-  'You turned it down in your wallet. This page ordered nothing more.': 'Lo rechazaste en tu billetera. Esta página no ordenó nada más.',
+  'Rejected in your wallet. This page ordered nothing more.': 'Lo rechazaste en tu billetera. Esta página no ordenó nada más.',
   'Another one went in instead. Nothing of this one left. Do it again if you still want it.':
     'Entró otro en su lugar. De este no salió nada. Hazlo de nuevo si aún lo quieres.',
   'It can’t trade any more. Whether it traded before you stopped it is still being looked up.':
@@ -999,10 +1017,10 @@ export default {
   'I can’t say that right now.': 'Ahora no puedo decir eso.',
   'The price isn’t higher now.': 'El precio no es más alto ahora.',
   'The price isn’t lower now.': 'El precio no es más bajo ahora.',
-  'The price is now less than a cent higher for that size.': 'El precio es ahora menos de un centavo más alto para ese tamaño.',
-  'The price is now less than a cent lower for that size.': 'El precio es ahora menos de un centavo más bajo para ese tamaño.',
-  'The price is now {usd} higher for your {size}.': 'El precio es ahora {usd} más alto para tus {size}.',
-  'The price is now {usd} lower for your {size}.': 'El precio es ahora {usd} más bajo para tus {size}.',
+  'The price is higher now, by less than a cent for that size.': 'El precio es más alto ahora, por menos de un centavo para ese tamaño.',
+  'The price is lower now, by less than a cent for that size.': 'El precio es más bajo ahora, por menos de un centavo para ese tamaño.',
+  'The price is now {price}: {size} costs {usd} more.': 'El precio es ahora {price}: {size} cuestan {usd} más.',
+  'The price is now {price}: {size} is worth {usd} less.': 'El precio es ahora {price}: {size} valen {usd} menos.',
   'That isn’t compared with the price now.': 'Eso no se compara con el precio de ahora.',
   'A stop loss sold part of a trade in the last {n} hours.': 'Un stop loss vendió parte de una operación en las últimas {n} horas.',
   'A stop loss bought back part of a short trade in the last {n} hours.':
@@ -1274,7 +1292,7 @@ export default {
   'After costs this would have made {a} on {b}.': 'Después de costos, esto habría ganado {a} con {b}.',
   'You tested another idea on the days that were set aside for this one.':
     'Probaste otra idea en los días que estaban apartados para esta.',
-  'No answer yet. It may be on its way': 'Aún sin respuesta. Puede que esté en camino',
+  'No response yet. It may be on its way': 'Aún sin respuesta. Puede que esté en camino',
   'You allow one payment of {cash} to {name}': 'Permites un pago de {cash} a {name}',
   'You allow one payment of {cash}': 'Permites un pago de {cash}',
   'Nobody can be found as {name}.': 'No se encuentra a nadie como {name}.',
@@ -1391,7 +1409,7 @@ export default {
   '{cash} made.': '{cash} ganados.',
   'The fee is {cash}': 'La comisión es de {cash}',
   'Savings is off.': 'Los ahorros están apagados.',
-  'No answer yet. Press again': 'Aún sin respuesta. Pulsa de nuevo',
+  'No response yet. Press again': 'Aún sin respuesta. Pulsa de nuevo',
   'Couldn’t check just now.': 'No se pudo comprobar ahora.',
   'One code takes up to {cash}.': 'Un código admite hasta {cash}.',
   'The shop can’t be read right now.': 'La tienda no se puede leer ahora.',
@@ -1721,7 +1739,7 @@ export default {
   'Another {cash} came later.': 'Otros {cash} llegaron después.',
   'Whether it is in Spending yet': 'Si ya está en Spending',
   'Cover your {coin} {side} first.': 'Cubre antes tu {side} de {coin}.',
-  'It is kept here and goes in by itself, once.': 'Se guarda aquí y entra solo, una vez.',
+  'It is saved here and recorded automatically, once.': 'Se guarda aquí y entra solo, una vez.',
   'This test is waiting for the Lab on the device where you started it.':
     'Esta prueba espera al Laboratorio en el dispositivo donde la empezaste.',
   'Connection started on your computer': 'Conexión iniciada en tu computadora',

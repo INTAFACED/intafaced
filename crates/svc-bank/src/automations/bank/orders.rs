@@ -2,6 +2,7 @@
 //! journal survives a crash between a money move and saving its receipt.
 use super::{Bank, DAY, Deps, Json, Refusal, field, invalid, may_pay, pg, unavailable, with};
 mod bill;
+mod straight;
 mod wallet;
 use crate::automations::dated::{self, Decision};
 use crate::{
@@ -40,7 +41,7 @@ fn select() -> String {
         bank.monthly_due(p.monthly_start,p.monthly_zone,o.occurrence::integer+1),{TURN},
         CASE WHEN t.shop THEN t.name END,s.code,s.elsewhere_ms IS NOT NULL,s.late_ms,
         CASE WHEN s.back_ms IS NULL THEN (SELECT COALESCE(sum(f.cents),0)::int8 FROM bank.shop_refunds f WHERE f.paid=o.id AND NOT f.new_guest AND f.back_ms IS NOT NULL) ELSE p.debit END,COALESCE(s.ours,0),o.expired_ms IS NOT NULL,
-        g.cents,g.cost>0,g.back_ms,g.arrived_ms,g.refused_ms IS NOT NULL,o.wallet,COALESCE(s.offer,o.offer)
+        g.cents,g.cost>0,g.back_ms,g.arrived_ms,g.refused_ms IS NOT NULL,o.wallet,COALESCE(s.offer,o.offer),s.doubt_ms,COALESCE(s.straight,false),s.back_by_ms
      FROM bank.bank_orders o LEFT JOIN bank.dated_bills b ON b.id=o.bill JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id LEFT JOIN bank.shop_payments s ON s.plan=p.id LEFT JOIN bank.new_guests g ON g.plan=p.id")
 }
 pub(super) const CENT: i128 = 10_000_000_000_000_000;
@@ -49,15 +50,26 @@ pub(super) const RETRY_MS: i64 = 15_000;
 const SHOP_MS: i64 = 120_000;
 /// The same customer waits for the answer, so it is asked for sooner.
 const SHOP_RETRY_MS: i64 = 5_000;
-/// From then on they may pay another way, at our risk.
-const DOUBT_MS: i64 = 20_000;
+/// From then on they may pay another way, at our risk. Only for a payment from before each partner said its own.
+pub(super) const DOUBT_MS: i64 = 20_000;
 /// Having been told so, they can still say that they did, also when the answer comes meanwhile.
 const TELLS_MS: i64 = 1_800_000;
 /// Also protect older requests that supplied a timestamp even for Pay now.
 pub(super) fn immediate(due: i64, at: i64) -> bool {
     due <= at.saturating_add(1_000)
 }
-const ACTIVE: &str = "stage NOT IN ('cancelled','returned','stopped')";
+/// What still has to go out, or is on its way.
+const GOING: &str = "stage NOT IN ('arrived','cancelled','returned','stopped')";
+/// So many a round takes on, and so many that have arrived are asked about however much is going: one of them may have come back.
+const ROUND: i64 = 48;
+const ARRIVED_AT_LEAST: i64 = 8;
+const HOUR_MS: i64 = 3_600_000;
+/// How long after the partner said that a payment is still there it is asked again: the older, the less often, from an hour to a day.
+/// So one that came back is noticed within an hour on the first day, and always within a day.
+fn rests_for(arrived: Option<i64>, now: i64) -> i64 {
+    // Nobody said when it arrived: nothing tells how old it is, nor when it can't come back any more.
+    arrived.map_or(DAY, |at| (now.saturating_sub(at) / 24).clamp(HOUR_MS, DAY))
+}
 #[derive(PartialEq, Eq)]
 struct Order {
     id: String,
@@ -102,6 +114,12 @@ struct Order {
     /// Paid from their own wallet: Spending has no part in it, and its dollars wait in our contract. `wallet.rs` has all of its steps.
     wallet: bool,
     offer: Option<String>,
+    /// How long its partner may take before this one is in doubt.
+    doubt: i64,
+    /// Its dollars go straight to the partner, and no contract of ours keeps them. `straight.rs` has its steps.
+    straight: bool,
+    /// Until when the partner says that they are back.
+    back_by: Option<i64>,
 }
 /// What a shop gives them for their first bill there.
 #[derive(PartialEq, Eq)]
@@ -187,6 +205,9 @@ impl Order {
             }),
             wallet: r.get(41),
             offer: r.get(42),
+            doubt: r.get::<_, Option<i64>>(43).unwrap_or(DOUBT_MS),
+            straight: r.get(44),
+            back_by: r.get(45),
         }
     }
     fn too_late(&self, now: i64) -> bool {
@@ -195,13 +216,13 @@ impl Order {
     fn open(&self) -> bool {
         !matches!(
             self.stage.as_str(),
-            "arrived" | "cancelled" | "returned" | "stopped"
+            "arrived" | "cancelled" | "returned" | "stopped" | "returning" | "kept"
         )
     }
     fn in_doubt(&self, now: i64) -> bool {
         let told = match self.late {
             Some(late) => self.back == 0 && now < late.saturating_add(TELLS_MS),
-            None => self.open() && now >= self.due.saturating_add(DOUBT_MS),
+            None => self.open() && now >= self.due.saturating_add(self.doubt),
         };
         self.code.is_some() && told
     }
@@ -279,6 +300,14 @@ impl Order {
             if self.wallet {
                 fields.push(("fromWallet".to_owned(), Json::Bool(true)));
             }
+            if self.straight {
+                fields.push(("straight".to_owned(), Json::Bool(true)));
+            }
+            if self.stage == "returning"
+                && let Some(by) = self.back_by
+            {
+                fields.push(("backByMs".to_owned(), Json::str(by.to_string())));
+            }
             if self.ours > 0 {
                 fields.push(("ours".to_owned(), Json::str(self.ours.to_string())));
             }
@@ -337,7 +366,8 @@ impl Order {
     fn save(&mut self, d: &Deps<'_>, stage: &str) -> Result<(), Refusal> {
         let retry = match stage {
             "reserved" => self.due.max(d.now().0.saturating_add(RETRY_MS)),
-            "arrived" => d.now().0.saturating_add(3600000),
+            // Until the partner has answered. `finish` knows more.
+            "arrived" => d.now().0.saturating_add(HOUR_MS),
             _ if self.code.is_some() => d.now().0.saturating_add(SHOP_RETRY_MS),
             _ => d.now().0.saturating_add(RETRY_MS),
         };
@@ -814,7 +844,7 @@ impl Order {
     fn is_this(&self, answer: &Json, state: &str) -> Result<bool, Refusal> {
         Ok(matches!(
             state,
-            "accepted" | "on_way" | "arrived" | "returned" | "stopped"
+            "accepted" | "on_way" | "arrived" | "returned" | "stopped" | "returning" | "kept"
         ) && field(answer, "ref")? == self.id
             && field(answer, "token")? == self.token
             && field(answer, "currency")? == self.currency
@@ -898,12 +928,17 @@ impl Order {
         }
         // Only a confirmed reply can end the ninety days of follow-up.
         // A gap in polling, even a long one, is not an answer from the bank.
-        if next == "arrived"
-            && self
+        if next == "arrived" {
+            let now = d.now().0;
+            let is_over = self
                 .arrived
-                .is_some_and(|at| d.now().0 >= at.saturating_add(90 * DAY))
-        {
-            return self.save_at(d, next, i64::MAX);
+                .is_some_and(|at| now >= at.saturating_add(90 * DAY));
+            let again = if is_over {
+                i64::MAX
+            } else {
+                now.saturating_add(rests_for(self.arrived, now))
+            };
+            return self.save_at(d, next, again);
         }
         self.save(d, next)
     }
@@ -1155,10 +1190,12 @@ pub(super) fn elsewhere(bank: &Bank, d: &Deps<'_>, user: &str, id: &str) -> Resu
             c.execute(
                 "UPDATE bank.shop_payments s SET elsewhere_ms=$3 FROM bank.bank_orders o
                  WHERE s.plan=$1::text::uuid AND s.user_id=$2 AND o.plan=s.plan AND s.elsewhere_ms IS NULL
-                 AND (o.stage NOT IN ('arrived','cancelled','returned','stopped') AND o.due_ms+$4::int8<=$3
-                   OR o.stage='arrived' AND s.late_ms+$5::int8>$3)
+                 -- Their dollars are with the partner then, and nobody here can promise them back.
+                 AND NOT s.straight
+                 AND (o.stage NOT IN ('arrived','cancelled','returned','stopped') AND o.due_ms+s.doubt_ms<=$3
+                   OR o.stage='arrived' AND s.late_ms+$4::int8>$3)
                  AND NOT EXISTS(SELECT 1 FROM bank.shop_refunds f WHERE f.paid=o.id AND f.refused_ms IS NULL)",
-                &[&plan, &user, &now, &DOUBT_MS, &TELLS_MS],
+                &[&plan, &user, &now, &TELLS_MS],
             )
             .map_err(|e| pg(&e))?;
             c.execute(
@@ -1276,13 +1313,23 @@ pub(crate) fn run(bank: Option<&Bank>, d: &Deps<'_>) -> Result<(), Refusal> {
     let recovered = recover_cancelled(d);
     let now = d.now().0;
     let rows = with(d.store(), |c| {
-        c.query(&format!("SELECT p.id::text,p.user_id,o.occurrence::int8 FROM bank.bank_orders o JOIN bank.bank_plans p ON o.plan=p.id WHERE NOT o.wallet AND {ACTIVE} AND o.retry_ms<=$1
+        // First somebody who stands at a till, then whatever has waited longest, whoever is paid.
+        let mut rows = c.query(&format!("SELECT p.id::text,p.user_id,o.occurrence::int8 FROM bank.bank_orders o JOIN bank.bank_plans p ON o.plan=p.id WHERE NOT o.wallet AND {GOING} AND o.retry_ms<=$1
         AND (p.monthly_zone IS NULL OR o.stage <> 'waiting' OR NOT EXISTS (
             SELECT 1 FROM bank.bank_orders prior WHERE prior.plan=o.plan AND prior.occurrence=o.occurrence-1
             AND prior.stage='waiting' AND prior.due_ms>$1::bigint-86400000))
         AND ($2 OR (o.stage='cancelling' OR (o.stage IN ('waiting','reserved','submitting') AND o.due_ms<=$1))
             AND EXISTS (SELECT 1 FROM bank.dated_bills b WHERE b.id=o.id AND b.sent_at IS NULL))
-        ORDER BY (EXISTS (SELECT 1 FROM bank.shop_payments s WHERE s.plan=o.plan)) DESC,o.retry_ms,o.id LIMIT 48"),&[&now,&bank.is_some()]).map_err(|e|pg(&e))
+        ORDER BY (o.due_ms>$1-$3::int8 AND EXISTS (SELECT 1 FROM bank.shop_payments s WHERE s.plan=o.plan)) DESC,o.retry_ms,o.id LIMIT $4"),&[&now,&bank.is_some(),&TELLS_MS,&ROUND]).map_err(|e|pg(&e))?;
+        // What has arrived comes after all of it. Only the partner can say that it came back.
+        if bank.is_some() {
+            let room = ROUND
+                .saturating_sub(i64::try_from(rows.len()).unwrap_or(ROUND))
+                .max(ARRIVED_AT_LEAST);
+            rows.extend(c.query("SELECT p.id::text,p.user_id,o.occurrence::int8 FROM bank.bank_orders o JOIN bank.bank_plans p ON o.plan=p.id
+                WHERE NOT o.wallet AND o.stage='arrived' AND o.retry_ms<=$1 ORDER BY o.retry_ms,o.id LIMIT $2",&[&now,&room]).map_err(|e|pg(&e))?);
+        }
+        Ok(rows)
     })?;
     for row in rows {
         let plan: &str = row.get(0);

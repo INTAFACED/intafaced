@@ -51,12 +51,14 @@ const schema = baseEnvSchema.merge(httpEnvSchema).merge(
     PERSONAL_PAY_BLOCKS_ON_TOP: blankable(z.coerce.number().int().min(0).max(1_000).optional()),
     /** Who somebody is, and which wallet the app gave them. Both are asked in the name of whoever is signed in. */
     IDENTITY_URL: blankable(z.string().url().optional()),
+    /** Who knows whether payments are stopped for everybody: svc-ledger. NO DEFAULT personal_pay.stop_unset */
+    LEDGER_URL: blankable(z.string().url().optional()),
     PROTOCOL_URL: blankable(z.string().url().optional()),
     /** Where every part of the app that pays from the same wallet promises its payments: svc-money. NO DEFAULT personal_pay.money_unset: blank asks nobody. */
     PERSONAL_PAY_MONEY_URL: blankable(z.string().url().optional()),
     /** What of somebody's savings can pay a part of a payment, asked in their name: svc-savings. NO DEFAULT: blank, and the wallet pays all of it. */
     PERSONAL_PAY_SAVINGS_URL: blankable(z.string().url().optional()),
-    /** What our own services know us by: svc-identity, which says whether somebody froze their account, and svc-money. NO DEFAULT personal_pay.freeze_unset */
+    /** What our own services know us by: svc-identity, which says whether somebody froze their account, svc-protocol, which says whether a wallet they brought is still theirs, and svc-money. NO DEFAULT personal_pay.freeze_unset */
     INTERNAL_SERVICE_SECRET: blankable(z.string().min(32).optional()),
     INTERNAL_SERVICE_BODY_BIND: blankable(z.enum(['accept-both', 'require']).optional()),
     S2S_AUTH_MODE: blankable(z.string().optional()),
@@ -94,6 +96,8 @@ export function readSettings() {
     throw new Error('personal_pay.practice_refused: practice needs a network of ours on this machine');
   if (env.IDENTITY_URL === undefined || env.PROTOCOL_URL === undefined)
     throw new Error('personal_pay.people_unset: IDENTITY_URL and PROTOCOL_URL say who people are');
+  // Without it nobody could be paid, and nobody would know why.
+  if (env.LEDGER_URL === undefined) throw new Error('personal_pay.stop_unset: LEDGER_URL says who knows whether payments are stopped');
   const practises = env.PERSONAL_PAY_PRACTICE === 'on';
   const house = practises ? PRACTICE_HOUSE : env.PERSONAL_PAY_HOUSE === undefined ? null : hexOf(env.PERSONAL_PAY_HOUSE.toLowerCase());
   const { PERSONAL_PAY_MONEY_URL: url, INTERNAL_SERVICE_SECRET: word } = env;
@@ -113,6 +117,7 @@ export function readSettings() {
     network: { node, token: hexOf(token.toLowerCase()), house, chainId, name: network, explorer: env.PERSONAL_PAY_EXPLORER ?? null },
     relayerKey: env.PERSONAL_PAY_RELAYER_KEY_FILE === undefined ? null : keyFrom(env.PERSONAL_PAY_RELAYER_KEY_FILE),
     identityUrl: env.IDENTITY_URL,
+    ledgerUrl: env.LEDGER_URL,
     protocolUrl: env.PROTOCOL_URL,
   };
 }

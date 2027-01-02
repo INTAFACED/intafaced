@@ -158,7 +158,9 @@ export const aloneTitle = (trades: boolean, walk: Walk | null, safe: SafeNote = 
 /** What stays at the exchange. The trades without a stop are left out of it where the verdict beside it names them all, with what they could cost. */
 export const staysWords = (leaving: Leaving, walk: Walk | null | undefined): string =>
   walk?.bare && leaving.bare.every((id) => walk.bare!.includes(id))
-    ? leaving.words.replace(/ ?[^.]* (?:has|have) no stop loss you can count on\./, '')
+    ? leaving.words.replace(/ ?[^.]* (?:(?:has|have) no stop loss you can count on|waits? on our server and not at the exchange)\./g, '')
     : leaving.words;
 /** The one thing that speaks against leaving, beside what stays at the exchange. */
 export const aloneBut = (walk: Walk | null): string => (walk && walk.is !== 'go' ? ` ${walk.line}` : '');
+/** What is published while they are away. It speaks against nothing, so it stands last and opens no card. */
+export const aheadOf = (walk: Walk | null): string => (walk?.ahead ? ` ${walk.ahead}` : '');

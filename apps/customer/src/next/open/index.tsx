@@ -48,7 +48,7 @@ export async function openPage(): Promise<void> {
         {safe ? <Security /> : <Status />}
       </Frame>,
     );
-  if (lang() === 'es') await speakChosen();
+  if (lang() !== 'en') await speakChosen();
   draw();
   followChoice(draw);
 }

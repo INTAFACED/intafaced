@@ -166,6 +166,17 @@ test('send dollars to the checked address once and reconcile both wallets on the
   await expect(page.getByRole('region', { name: 'Spending', exact: true })).toHaveCount(0);
   const { y, height } = await card.boundingBox();
   expect(y + height).toBeLessThanOrEqual((await page.getByRole('region', { name: 'Month by month', exact: true }).boundingBox()).y);
+  // Catches: a tall sum above pushes the cards below it over Month by month (#22765). Somebody with a limit and six amounts has one.
+  const tall = await page.addStyleTag({ content: '.money .m-spend { min-height: 225px; }' });
+  const overMonths = async () => {
+    const [above, below] = [
+      await card.boundingBox(),
+      await page.getByRole('region', { name: 'Month by month', exact: true }).boundingBox(),
+    ];
+    return above.y + above.height - below.y;
+  };
+  await expect.poll(overMonths, wait).toBeLessThanOrEqual(0);
+  await tall.evaluate((style) => style.remove());
   await heading.click();
   await expect(receipt.getByRole('button', { name: address })).toBeInViewport({ ratio: 1 });
 

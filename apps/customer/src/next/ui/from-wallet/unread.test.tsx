@@ -118,7 +118,7 @@ it('never says none, and keeps "Sell", while their own wallet couldn’t be read
   const list = await page(UNREAD, <Yours a={eth} rows={40} />);
   expect(list.text()).toContain(NOT_KNOWN);
   await list.turn(HAS);
-  expect(list.text()).toContain('You have 5 ETH in your own wallet, and none in trading.');
+  expect(list.text()).toContain('You have 5 ETH in your own wallet and none in trading.');
   await list.turn(NONE);
   expect(list.text()).toContain('You have no Ethereum.');
   await end?.();
@@ -133,9 +133,7 @@ it('never says none, and keeps "Sell", while their own wallet couldn’t be read
 // Catches: the same said of a wallet that they haven't shown to be theirs, or that is read for the first time.
 it('says what is missing where the wallet isn’t proven or read yet', async () => {
   const list = await page({ ...UNREAD, wallet: 'unproven' }, <Yours a={eth} rows={40} />);
-  expect(list.text()).toContain(
-    'How much ETH your own wallet holds isn’t known until you show that it’s yours. Press Buy, then “From my wallet”.',
-  );
+  expect(list.text()).toContain('How much ETH your own wallet holds shows after you verify the wallet. Press Buy, then “From my wallet”.');
   await list.turn({ ...UNREAD, reading: true });
   expect(list.text()).toContain('Checking how much ETH your own wallet holds…');
   expect(list.text()).not.toContain('You have no');

@@ -1054,6 +1054,24 @@ it('says what stops a claim, as it is, where the main key isn’t', async () => 
     expect(own).not.toContain('stops it');
   }
 });
+// Catches: an heir's claim that the everyday wallet on this device could end, and the page sends them to look for the main key instead.
+it('ends the heir’s claim with the everyday wallet where the main key isn’t', async () => {
+  const heir = { who: friends[0]!, from: 0, silence: 60, opens: 99 },
+    waiting: Account['waiting'] = [{ id: '1', deed: { what: 'main key', to: '0xthief' }, from: 0, until: 99 }],
+    offer = is(partial<Offer>({ waits })),
+    say = (more: Partial<Account>, of = offer) =>
+      show({ accounts: some(account({ key: null, heir, next: null, waiting: [], everydayHere: true, ...more })), offer: of }, 'kept money'),
+    ends = () => [...document.querySelectorAll('.k-warn button')].filter((one) => one.textContent?.includes('End the heir’s claim')).length;
+  expect(await say({})).not.toContain('Your main key can stop it');
+  expect(ends()).toBe(1);
+  // What only the main key stops is still said.
+  expect(await say({ waiting })).toContain('Your main key can stop it');
+  expect(ends()).toBe(1);
+  await say({ everydayHere: false });
+  expect(ends()).toBe(0);
+  await say({}, is(partial<Offer>({ waits, onlySigns: true })));
+  expect(ends()).toBe(0);
+});
 // Catches: a freeze that signs out, so this browser forgets the key; then a warning that sends them to another device, and the button far below it (walk of
 // 31 Dec 2026). A stop is never held up by that.
 it('offers the key of this device in the warning itself, once', async () => {
@@ -1447,6 +1465,30 @@ describe('several accounts', () => {
     await act(async () => [...document.querySelectorAll('button')].find((one) => one.textContent === 'Stop it')!.click());
     expect(document.querySelector('.k-order .k-what')).not.toBeNull();
     expect(document.body.textContent.includes('This replaces it.')).toBe(instead === true);
+  });
+  // Catches: somebody who confirms an old request in their wallet beside the new one, and pays twice.
+  it.each([true, undefined])('says that an earlier request can still be open in the wallet they brought: %s', async (open) => {
+    const review = vi.fn(async (order: ProtectedOrder) =>
+        partial<ProtectedReviewed>({
+          order,
+          signs: 'everyday wallet',
+          fee: { asset: 'ETH', amount: '0.1' },
+          gift: null,
+          means: null,
+          waits: null,
+          ...(open ? { open } : {}),
+        }),
+      ),
+      deed = { what: 'pay' as const, asset: 'USDC', amount: '7', to: friends[0]! };
+    await show(
+      { accounts: all({ key: 'main', now: 5, waiting: [{ id: '0x1', deed, from: 9, until: 99 }] }), review },
+      'kept money',
+      vi.fn(),
+      hers,
+    );
+    await act(async () => [...document.querySelectorAll('button')].find((one) => one.textContent === 'Stop it')!.click());
+    expect(document.querySelector('.k-order .k-what')).not.toBeNull();
+    expect(document.body.textContent.includes('Reject it there first, or both can go through.')).toBe(open === true);
   });
   // Catches: "it counts after the wait" beside a limit that counts by now.
   it('says that something was asked for only while it waits', async () => {

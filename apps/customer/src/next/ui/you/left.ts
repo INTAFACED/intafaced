@@ -163,12 +163,20 @@ function leftSays(x: Pick<PayItem, 'state' | 'ends' | 'settles'>, frozen: boolea
 }
 
 /** What can still become of a payment that a partner of ours makes. One that was signed and hasn't left is dropped while the account is frozen. */
-function underWaySays({ state, until }: UnderWay, frozen: boolean): string {
+function underWaySays({ state, until, straight }: UnderWay, frozen: boolean): string {
+  if (straight)
+    return straight.dollars === 'kept'
+      ? 'Not paid. The shop’s money is with the partner in your name.'
+      : straight.dollars === 'there'
+        ? 'Sent straight to the partner that pays the shop. It hasn’t said yet whether the shop was paid.'
+        : straight.backBy === null
+          ? 'Not paid. The partner is sending it back to your wallet.'
+          : `Not paid. The partner is sending it back to your wallet, by ${billTime(straight.backBy)} at the latest.`;
   if (state === 'unclear') return 'We can’t tell right now whether it was sent or paid.';
   if (state === 'held')
     return until === null
       ? 'Sent from your wallet and being paid. If that fails, it returns to your wallet.'
-      : `It has left your wallet and is being paid. If that fails, it comes back to your wallet by itself, from ${billTime(until)}.`;
+      : `It has left your wallet and is being paid. If that fails, it returns to your wallet automatically, from ${billTime(until)}.`;
   return frozen ? 'You signed it. It may already be sent. If not, it needs your approval again.' : 'You signed it. It may already be sent.';
 }
 
@@ -273,7 +281,9 @@ export function leftOf(from: LeftFrom, frozen: boolean, today = Date.now()): Lef
         id: `paid ${x.id}`,
         face: 'alarm',
         name: `${short(x.amount)} to ${withOf(x)}${x.note ? ` · ${x.note}` : ''}`,
-        more: `Not paid: your account was frozen. ${frozen ? 'Once your account is open, pay it or leave it.' : 'Pay it now or leave it.'} Nothing happens by itself.`,
+        more: x.heldFor
+          ? 'Not paid: the wallet was disconnected. Leave it, or make a new payment. Nothing happens automatically.'
+          : `Not paid: your account was frozen. ${frozen ? 'Once your account is open, pay it or leave it.' : 'Pay it now or leave it.'} Nothing happens automatically.`,
         at: PAY,
       });
       continue;
@@ -336,7 +346,7 @@ export function leftOf(from: LeftFrom, frozen: boolean, today = Date.now()): Lef
       decide.push({
         ...it,
         face: 'alarm',
-        more: `Not paid on ${fullDay(b.due)}: your account was frozen. ${frozen ? 'Once your account is open, pay it or take the money back.' : 'Pay it now or take the money back.'} Nothing happens by itself.`,
+        more: `Not paid on ${fullDay(b.due)}: your account was frozen. ${frozen ? 'Once your account is open, pay it or take the money back.' : 'Pay it now or take the money back.'} Nothing happens automatically.`,
         ...(!frozen && b.missed && { missed: b.missed }),
       });
     else if (!frozen) return;
@@ -418,6 +428,8 @@ export function leftOf(from: LeftFrom, frozen: boolean, today = Date.now()): Lef
       name: `Your ${stopNoun('coin')} on ${coinOf(s.coin)} at ${exactly(s.price)}`,
       more: `Still active${frozen ? ', because you set it more than a day before the freeze' : ''}. At that price it sells up to ${exactly(s.size)} ${coinOf(s.coin)} into dollars in your own trading account, and nothing else. You can cancel it at any time.`,
       at: HOME,
+      // The review that ends it, as "cancel my stop loss" in the search opens it. Without it the line led to Home, and no press there ends it.
+      page: { k: 'sure', draft: { do: 'protect', market: s.market, stop: 'none', target: 'keep' } },
     });
   // One whose stop ended with the freeze stands above already.
   const ended = new Set(at?.stops.filter((x) => x.holds !== 'coin').map((x) => coinOf(x.coin))),
@@ -462,7 +474,7 @@ export function leftOf(from: LeftFrom, frozen: boolean, today = Date.now()): Lef
     const gives = o.gives.asset === 'USDC' ? `for ${sum(o.gives.amount)}` : exactly(o.gives.amount),
       what = `${o.side === 'buy' ? `buy ${o.coin} ${gives}` : `sell ${gives} ${o.coin}`}${o.price === null ? '' : ` at ${exactly(o.price)}`}`,
       out = o.state === 'waits' && !o.unsent,
-      until = `until ${fullDay(o.ends)}, ${clockTime(o.ends)}. What it trades for goes to your own wallet.`;
+      until = `until ${fullDay(o.ends)}, ${clockTime(o.ends)}. The proceeds go to your own wallet.`;
     decide.push({
       id: `wallet ${o.id}`,
       face: 'alarm',

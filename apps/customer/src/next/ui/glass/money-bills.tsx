@@ -5,8 +5,8 @@ import { useBillsInPayday } from '../rooms/payday/index.tsx';
  * with one calculation. When `one-line` is off, renders the unchanged Upcoming bills pane.
  */
 import { useState, type JSX } from 'react';
-import { cmp, isDec, round } from '../../base/dec.ts';
-import { money as fmtMoney } from '../../base/format.ts';
+import { cmp, isDec } from '../../base/dec.ts';
+import { cents as safeCents } from '../../base/safe-short.ts';
 import { isMoneyMove, oneLineOn } from '../../base/one-line.ts';
 import { still } from '../../base/still.ts';
 import { useLive } from '../../base/use-live.ts';
@@ -38,17 +38,15 @@ function dueLabel(left: number): string {
   return `in ${left}d`;
 }
 
-function shortUsd(amount: Dec): string {
-  const whole = round(amount, 0, 'floor') === round(amount, 0, 'ceil');
-  return `$${fmtMoney(amount, { places: whole ? 0 : 2 })}`;
-}
-
 function BillAmount({ amount }: { amount: string }): JSX.Element {
   return <span className="mb-amt">{useCovered(cash(amount))}</span>;
 }
 
-function SafeFigure({ amount }: { amount: Dec }): JSX.Element {
-  return <strong>{useCovered(shortUsd(amount))}</strong>;
+/** What moves: no cent more than goes. */
+const shortUsd = (amount: Dec): string => safeCents(amount, false, 'floor');
+/** `way`: what is missing or has to stay is rounded up, what is there or moves is rounded down, as Home and the answers say it. */
+function SafeFigure({ amount, way }: { amount: Dec; way: 'ceil' | 'floor' }): JSX.Element {
+  return <strong>{useCovered(safeCents(amount, false, way))}</strong>;
 }
 
 export function BillsPane(): JSX.Element | null {
@@ -369,7 +367,7 @@ export function BillsPane(): JSX.Element | null {
           <div className="ms-summary">
             <div className="ms-head">
               <span>Must stay safe</span>
-              <SafeFigure amount={safeStatus!.target!} />
+              <SafeFigure amount={safeStatus!.target!} way="ceil" />
             </div>
             {saveError ? (
               <p className="mb-err" role="status">
@@ -389,15 +387,15 @@ export function BillsPane(): JSX.Element | null {
                 <p className="ms-status warn" role="status">
                   {allShortfallInTrading && safeStatus.shortfall ? (
                     <>
-                      <SafeFigure amount={safeStatus.shortfall} /> of it is still in trading.
+                      <SafeFigure amount={safeStatus.shortfall} way="ceil" /> of it is still in trading.
                     </>
                   ) : (
                     <>
-                      <SafeFigure amount={safeStatus.outsideSafe!} /> {placeWord}
+                      <SafeFigure amount={safeStatus.outsideCents ?? safeStatus.outsideSafe!} way="floor" /> {placeWord}
                       {safeStatus.shortfall ? (
                         <>
                           {' '}
-                          — <SafeFigure amount={safeStatus.shortfall} /> short.
+                          — <SafeFigure amount={safeStatus.shortfall} way="ceil" /> short.
                         </>
                       ) : (
                         '.'
@@ -408,7 +406,7 @@ export function BillsPane(): JSX.Element | null {
                 {showTradingNote ? <p className="ms-note">Money in trading can be lost, so it never counts as safe.</p> : null}
                 {safeStatus.inTransitToSafe && cmp(safeStatus.inTransitToSafe, '0') > 0 ? (
                   <p className="ms-note">
-                    <SafeFigure amount={safeStatus.inTransitToSafe} /> is already on its way out.
+                    <SafeFigure amount={safeStatus.inTransitToSafe} way="floor" /> is already on its way out.
                   </p>
                 ) : null}
                 {safeStatus.moveOffer ? (

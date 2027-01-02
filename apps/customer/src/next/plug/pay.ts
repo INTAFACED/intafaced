@@ -57,6 +57,8 @@ export interface PayReviewed {
   readonly once?: string;
   /** Of one payment, exactly what leaves and what arrives. */
   readonly amount: Dec;
+  /** The name of the wallet they brought that pays it, and that asks for their yes itself. Left out: the one we made. */
+  readonly from?: string;
   readonly note: string | null;
   /** Null: nobody knows it, and the screen says so. */
   readonly fee: Dec | null;
@@ -157,6 +159,8 @@ export interface PayItem {
   slow?: 'offered' | 'asked';
   /** It didn't go because their account was frozen, whatever became of it since. */
   heldBack?: true;
+  /** With `heldBack`: it wasn't a freeze. The wallet that signed it was disconnected before it went, so this one never goes, and a new payment takes its place. */
+  heldFor?: 'wallet';
   /** Its amount is already kept in the wallet for it: what there is to pay with leaves it out, and paying this one needs nothing beside it. */
   setAside?: true;
   /** Why it was turned down after they had confirmed it. Nothing of it was sent, and it never goes by itself. */
@@ -199,6 +203,16 @@ export interface PayNow {
   today?: { left: Dec; limit?: Dec; more: { from: Time; amount: Dec } | null; later?: readonly { from: Time; amount: Dec }[] };
   /** They stopped payments from their wallet, so nothing goes before they let them go again. Left out: nobody has said so. */
   stopped?: true;
+  /** The name of the open wallet, where it is one they brought: `most` is what lies in it, and it signs what is paid by name. Left out: it is ours, or none is open. */
+  brought?: string;
+  /** Why that one pays nobody, said before they start. Left out: it can. */
+  cant?: string;
+  /** That one isn't connected to their account yet, so the first payment asks it for that first: one signature more. */
+  connects?: true;
+  /** With `brought`: what the wallet we made could pay, once it is the open one. Left out: nobody can say. */
+  ours?: Dec;
+  /** Payments are paused for everybody: not one of a shop, a bill or a pass goes before that is over, whatever pays it. Left out: nobody has said so. */
+  halted?: true;
   /**
    * What holds money back from everybody else, in the words the form uses: that limit, or that stop. No more than `left` goes to others. Between their own
    * places it moves all the same: that is counted by nothing and stopped by neither. Left out: nothing does.
@@ -259,4 +273,6 @@ export interface Pay {
   forget(): void;
   /** It was read, and nothing is left to do with it: it stays for this page, and another page load doesn't open it again. */
   shown(): void;
+  /** Money that came from another place of theirs is in the wallet: asks for `now` at once, and not at its next turn. */
+  reread(): void;
 }

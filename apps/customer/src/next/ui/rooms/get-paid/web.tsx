@@ -209,7 +209,9 @@ function Connect({ first }: { first: boolean }): JSX.Element {
           if (ready) void run(() => engine.web.connect({ opened, name: name.trim(), site })).then((done) => done && show(done));
         }}
       >
-        <p className="rk-note">Customers pay into your wallet at checkout, and the order turns to paid by itself. Prices in US dollars.</p>
+        <p className="rk-note">
+          Customers pay into your wallet at checkout, and the order is marked paid automatically. Prices in US dollars.
+        </p>
         <label className="rk-field">
           <input value={name} maxLength={60} aria-label="Shop name" placeholder="Shop name" onChange={(e) => setName(e.target.value)} />
         </label>

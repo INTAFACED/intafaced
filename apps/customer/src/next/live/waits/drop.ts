@@ -7,13 +7,13 @@ import type { ApiClient, ApiResult } from '../../../shared/api';
 import type { Refused } from '../../plug';
 import { KEPT, no } from './plan';
 
-const WENT = no('sent', 'This one was sent, or it may have been, so it can’t be taken back here. Look at your orders and your position.');
+const WENT = no('sent', 'This one was sent, or may have been, so it can’t be cancelled here. Check your orders and your position.');
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 export function failed(answer: Failed): Refused {
   const settled = settleFailure(answer);
   if (settled.kind === 'unknown')
-    return no('unanswered', 'No answer came, so it may be waiting. Look at what waits before you type it again.');
+    return no('unanswered', 'No response, so it may be waiting. Check your waiting orders before you enter it again.');
   switch (settled.refusal) {
     case 'signedOut':
       return no('sign_in', 'Sign in first. Nothing waits.');

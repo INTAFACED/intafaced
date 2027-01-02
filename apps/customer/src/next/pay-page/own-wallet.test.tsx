@@ -259,7 +259,7 @@ test('their wallet signs once and sends once, also after a no and a closed page,
   await open(`#to=${seller.address}`);
   await press('Foxy');
   await press('Pay $20');
-  await reads('Declined in your wallet. Nothing was sent.');
+  await reads('Rejected in your wallet. Nothing was sent.');
   await reads('Not sent yet');
   expect([...at.querySelectorAll<HTMLElement>('.gp-steps li')].map((x) => x.dataset.is)).toEqual(['done', 'now', 'later']);
   await close();

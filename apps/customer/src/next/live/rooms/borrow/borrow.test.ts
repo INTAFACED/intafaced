@@ -114,6 +114,7 @@ function world({ change = {}, box = new Map<string, string>() }: { change?: Para
       userId: always<string | null>('one'),
       address: always<string | null>(ME),
       mayLeave: always<string | null>('500'),
+      apart: () => ({ value: [], at: 0 }),
       read: (() => always({ data: null, failure: null, at: 0 })) as never,
       again: vi.fn(),
       moved: vi.fn(),

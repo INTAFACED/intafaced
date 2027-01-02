@@ -6,6 +6,7 @@ import { freeSaid, type FreeSaid } from '../../../get-paid/free-said.ts';
 import { sellSaid, type Reading } from '../../../get-paid/sell-said.ts';
 import { dayOf, PER, sum } from '../../../get-paid/words.ts';
 import { useLive } from '../../../base/use-live.ts';
+import { Leaves } from '../leaves.tsx';
 import type { Ahead, Arrived as Let, Morning, MyTrading, Offer } from '../../../plug/rooms/get-paid.ts';
 import { Sign } from '../../columns/kit.tsx';
 import { known } from '../../columns/trail.ts';
@@ -17,6 +18,7 @@ import { Buying, Mine } from './buying.tsx';
 import { CameRow, HereIs, No, useGo, useHere, type Here } from './kit.tsx';
 import { billFor, InvoicePage } from './invoice.tsx';
 import { Month } from './month.tsx';
+import { PaidIntoPage, PaidIntoRow } from './paid-into.tsx';
 import { TheySee } from './they-see.tsx';
 import { TradingPage } from './trading.tsx';
 import { WebPage } from './web.tsx';
@@ -32,7 +34,10 @@ export function Room({ at, ...here }: Here & Pick<ScreenProps, 'at'>): JSX.Eleme
     clearBack(at);
   }, [at]);
   return (
-    <HereIs.Provider value={here}>{who === null ? <Outside buys={at.startsWith('buy-')} /> : <Yours key={who} at={at} />}</HereIs.Provider>
+    <HereIs.Provider value={here}>
+      {who === null ? null : <Leaves key={who} sales={here.engine} />}
+      {who === null ? <Outside buys={at.startsWith('buy-')} /> : <Yours key={who} at={at} />}
+    </HereIs.Provider>
   );
 }
 function Yours({ at }: { at: string }): JSX.Element {
@@ -62,6 +67,7 @@ function Yours({ at }: { at: string }): JSX.Element {
       </div>
     );
   if (kind === 'trading' && morning.trading) return <TradingPage trading={morning.trading} />;
+  if (kind === 'into' && morning.paidInto) return <PaidIntoPage into={morning.paidInto} morning={morning} />;
   if (kind === 'web') return <WebPage />;
   if (kind === 'invoice') return <InvoicePage />;
   if (kind === 'discord') return <FromDiscord given={id} />;
@@ -127,7 +133,7 @@ function Home({ morning, late }: { morning: Morning; late: boolean }): JSX.Eleme
     // Nothing came and nobody waits: two panes, as tall as what is in them, instead of an empty third.
     still = came.length === 0 && !calls,
     // The newest that takes anybody. An invoice is one client's own, and a made-up one stands here only while there is no other.
-    open = offers.filter((o) => o.state === 'open' && o.kind !== 'invoice'),
+    open = offers.filter((o) => o.state === 'open' && o.kind !== 'invoice' && !o.moved),
     shown = open.find((o) => !isExample(o)) ?? open[0];
   return (
     <div className={`gr${sells ? (still ? ' calm' : ' full') : ' fresh'}`}>
@@ -161,10 +167,13 @@ function Home({ morning, late }: { morning: Morning; late: boolean }): JSX.Eleme
               {way.invoice}
               {way.web}
               {way.shop}
+              {way.into}
             </div>
           ) : null}
         </Box>
-        {sells ? null : [way.till, way.invoice, way.web, way.shop, way.example].map((one, i) => (one ? <Box key={i}>{one}</Box> : null))}
+        {sells
+          ? null
+          : [way.till, way.invoice, way.web, way.shop, way.into, way.example].map((one, i) => (one ? <Box key={i}>{one}</Box> : null))}
       </div>
       {sells && !still ? (
         <div className="gr-col">
@@ -172,7 +181,7 @@ function Home({ morning, late }: { morning: Morning; late: boolean }): JSX.Eleme
           <Box title="Recent payments" className="gr-list last">
             {came.length === 0 ? <p className="rk-note">None since yesterday. New ones appear here within seconds.</p> : null}
             {came.map((c) => (
-              <CameRow key={c.id} came={c} press={() => to(`paid-${c.code}.${c.id}`)} />
+              <CameRow key={c.id} came={c} offers={offers} press={() => to(`paid-${c.code}.${c.id}`)} />
             ))}
             {morning.more > 0 ? <p className="rk-note">{morning.more} more, included in the total.</p> : null}
           </Box>
@@ -247,9 +256,11 @@ function useWays({
   offers,
   practice,
   trading,
-}: Morning): Record<'till' | 'invoice' | 'web' | 'shop' | 'example' | 'trading', JSX.Element | null> {
+  paidInto,
+}: Morning): Record<'till' | 'invoice' | 'web' | 'shop' | 'example' | 'trading' | 'into', JSX.Element | null> {
   const { has, go, to } = useHere();
   return {
+    into: paidInto ? <PaidIntoRow into={paidInto} press={() => to('into')} /> : null,
     trading: trading ? (
       <button type="button" className="gr-row gr-way" onClick={() => to('trading')}>
         <i className="rk-dot" aria-hidden>
@@ -552,18 +563,18 @@ function Needs({ morning: { needs, short, came, offers } }: { morning: Morning }
     <Box title="Action needed" className="gr-list">
       {needs.map((n) => {
         const pay = came.find((c) => c.id === n.payment),
-          offer = offers.find((o) => o.group !== null && o.group.id === n.group),
+          offer = offers.find((o) => (n.offer === undefined ? o.group !== null && o.group.id === n.group : o.id === n.offer)),
           press = pay ? () => to(`paid-${pay.code}.${pay.id}`) : offer ? () => to(`link-${offer.id}`) : null;
         return (
           <button
-            key={`${n.what} ${n.payment ?? n.group ?? ''}`}
+            key={`${n.what} ${n.payment ?? n.group ?? n.offer ?? ''}`}
             type="button"
             className="gr-row"
             disabled={press === null}
             onClick={() => press?.()}
           >
             <i className="rk-dot" aria-hidden>
-              <Sign of={n.what === 'twice' || n.what === 'stray' || n.what === 'back' ? 'in' : 'people'} />
+              <Sign of={n.what === 'twice' || n.what === 'stray' || n.what === 'back' || n.what === 'by_hand' ? 'in' : 'people'} />
             </i>
             <span>
               <b className="wraps">{n.words}</b>
@@ -608,13 +619,15 @@ function OfferRow({ offer: o, came, press }: { offer: Offer; came: Morning['came
         <small>
           {o.state === 'ended'
             ? 'Ended'
-            : o.state === 'closed'
-              ? `Closed to new members · ${count}`
-              : o.group?.state === 'trouble'
-                ? 'The group’s bot isn’t working'
-                : bill
-                  ? billFor({ ...o, invoice: bill }, came)
-                  : count}
+            : o.moved && !o.paid
+              ? 'Pays your old wallet. Create a new link'
+              : o.state === 'closed'
+                ? `Closed to new members · ${count}`
+                : o.group?.state === 'trouble'
+                  ? 'The group’s bot isn’t working'
+                  : bill
+                    ? billFor({ ...o, invoice: bill }, came)
+                    : count}
         </small>
       </span>
       <span className="much">

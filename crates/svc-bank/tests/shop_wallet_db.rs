@@ -6,6 +6,8 @@ use crate::card_ops_kit::{
     Answer, CUSTOMER, HOLDER, Kit, OTHER, Opts, call, count, text, uuid, with_settings,
 };
 use crate::new_guests_db::{ALL_DAY, ask, days_later, offer};
+use crate::shop_alarms_db::{books, kinds, rings, settles};
+use crate::shop_days_db::{differences, looked};
 use crate::shop_payments_db::{code_of, identity, scan, tick};
 use crate::shop_price_db::Trades;
 use crate::support::partner_of;
@@ -346,6 +348,12 @@ fn is_paid(k: &Kit, sale: &str) -> bool {
     let one = all.iter().find(|one| text(one, "id") == sale).unwrap();
     one.get("arrivedMs").is_some_and(|at| *at != Json::Null)
 }
+/// Whether the till says that somebody is paying it right now.
+fn is_paying(k: &Kit, sale: &str) -> bool {
+    let all = sales(k, OTHER).1;
+    let one = all.iter().find(|one| text(one, "id") == sale).unwrap();
+    one.get("paying") == Some(&Json::Bool(true))
+}
 /// What the partner has left, as it says itself.
 fn rupiah(k: &Kit) -> String {
     tick(k);
@@ -458,12 +466,15 @@ fn a_partner_that_says_nothing_leaves_it_open_and_the_shop_unpaid() {
     joins(&k, OTHER, "Kopi Satu", "Ubud").ok();
     let one = bill(&k, "45000");
     let id = uuid();
+    assert!(!is_paying(&k, &one.sale));
     presses(&k, HOLDER, &id, &one).ok();
     wallet.is(&id, "held");
     bank.rehearse(&["silent", "600"]);
     let said = presses(&k, HOLDER, &id, &one).ok();
     assert_eq!(text(&said, "stage"), "submitting");
     assert_eq!(wallet.state(&id), "held");
+    // The till hears that somebody is at it, and never that it is paid.
+    assert!(is_paying(&k, &one.sale) && !is_paid(&k, &one.sale));
     // After twenty seconds they may pay another way.
     k.db.client()
         .execute("UPDATE bank.bank_orders SET due_ms=due_ms-21000", &[])
@@ -477,6 +488,7 @@ fn a_partner_that_says_nothing_leaves_it_open_and_the_shop_unpaid() {
     tick(&k);
     assert_eq!(text(&order(&k, &id), "stage"), "returned");
     assert_eq!((wallet.gone(&id), &*rupiah(&k)), (0, "50000000"));
+    assert!(!is_paying(&k, &one.sale) && !is_paid(&k, &one.sale));
     // The same bill can be paid again, under another number.
     let again = reads(&k, &one.code, &one.sale, "45000");
     let second = uuid();
@@ -652,6 +664,52 @@ fn whoever_paid_another_way_gets_this_one_back_once() {
     assert_eq!(wallet.gone(&id), 0);
     let waits = wallet.0.lock().unwrap();
     assert!(waits.all.get(&id).unwrap().back.len() <= 1);
+}
+
+/// Catches: a partner without its dollars that rings for ever, or one that is called settled and no longer stands in the day's differences.
+#[test]
+fn a_partner_that_lacks_its_dollars_rings_until_somebody_settled_it_with_them() {
+    let bank = PretendBank::start();
+    let Some((k, wallet)) = start(&bank) else {
+        return;
+    };
+    joins(&k, OTHER, "Kopi Satu", "Ubud").ok();
+    let one = bill(&k, "45000");
+    let id = uuid();
+    presses(&k, HOLDER, &id, &one).ok();
+    wallet.is(&id, "held");
+    // The partner has paid, and by the time we hear it the dollars have gone back.
+    bank.rehearse(&["lose", "submit", "1"]);
+    presses(&k, HOLDER, &id, &one).ok();
+    wallet.is(&id, "returned");
+    tick(&k);
+    assert_eq!(text(&order(&k, &id), "stage"), "returned");
+    assert_eq!(kinds(&k), ["partner_unpaid"]);
+    bank.rehearse(&["clock", "86400000"]);
+    let days = looked(&k);
+    let (named, before) = (differences(&k), books(&k));
+    assert!(!days.is_empty());
+    // The shop has its rupiah and the partner no dollars for them: the day says so, though the guest's dollars are called returned.
+    assert!(
+        named.iter().any(|one| one.contains("Rp 45,000")),
+        "{named:?}"
+    );
+
+    let number = rings(&k)
+        .into_iter()
+        .find(|one| one.1 == "partner_unpaid")
+        .unwrap()
+        .0;
+    settles(&k, &number);
+    for _ in 0..2 {
+        looked(&k);
+        assert!(!kinds(&k).contains(&"partner_unpaid".to_owned()));
+        assert_eq!(
+            (differences(&k), books(&k)),
+            (named.clone(), before.clone())
+        );
+    }
+    assert_eq!(wallet.gone(&id), 0);
 }
 
 /// A bill to an account abroad, with the number of its invoice. `n` is the amount, in the smallest unit there.
@@ -917,6 +975,8 @@ impl SecurityLock for Paused {
     }
 }
 fn with_account(mut k: Kit, is: &str) -> Kit {
+    // Nobody is paid while payments are stopped for everybody, whoever they are.
+    k.posting.freeze(is == "stopped for everybody");
     let now = svc_bank::door::system_now().0;
     let lock = MemoryIdentity::default();
     match is {
@@ -1024,7 +1084,34 @@ fn changes_after_the_signature(way: &str, partner: &str, is: &str) {
         "{case}: nothing is paid back beside it"
     );
 }
-const ACCOUNTS: [&str; 5] = ["open", "paused", "no answer", "frozen", "frozen and opened"];
+const ACCOUNTS: [&str; 6] = [
+    "open",
+    "paused",
+    "no answer",
+    "frozen",
+    "frozen and opened",
+    "stopped for everybody",
+];
+#[test]
+fn nobody_begins_a_payment_while_they_are_stopped_for_everybody() {
+    let bank = PretendBank::start();
+    let Some((k, wallet)) = start(&bank) else {
+        return;
+    };
+    joins(&k, OTHER, "Kopi Satu", "Ubud").ok();
+    let shop = bill(&k, "45000");
+    let rent = invoice(&k, "Test Cottage", "00000001", "10000");
+    k.posting.freeze(true);
+    for refused in [
+        presses(&k, HOLDER, &uuid(), &shop),
+        holds_to(&k, HOLDER, &uuid(), &rent),
+    ] {
+        assert_eq!(refused.code(), "bank.posting_frozen");
+    }
+    assert!(wallet.0.lock().unwrap().all.is_empty());
+    k.posting.freeze(false);
+    presses(&k, HOLDER, &uuid(), &shop).ok();
+}
 
 // Whoever may not pay any more isn't paid for, and while nobody can say it waits. The same for a shop and a bill.
 #[test]
@@ -1054,7 +1141,13 @@ fn a_bill_whose_request_got_lost_is_paid_once_or_not_at_all() {
 #[test]
 fn what_the_partner_has_paid_is_paid_whatever_the_account_does_then() {
     for way in ["shop", "bill"] {
-        for is in ["paused", "no answer", "frozen", "frozen and opened"] {
+        for is in [
+            "paused",
+            "no answer",
+            "frozen",
+            "frozen and opened",
+            "stopped for everybody",
+        ] {
             changes_after_the_signature(way, "has it, and we didn't hear", is);
         }
     }

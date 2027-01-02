@@ -17,12 +17,14 @@ import type { GetPaidPart } from '../../plug/rooms/get-paid';
 import type { GroupPart } from '../../plug/rooms/group';
 import type { PassesPart } from '../../plug/rooms/passes';
 import type { PayPart } from '../../plug/rooms/pay';
+import type { PayoutsPart } from '../../plug/rooms/payouts';
 import type { SavingsPart } from '../../plug/rooms/savings';
 import type { ShopPart } from '../../plug/rooms/shop';
 import type { TillPart } from '../../plug/rooms/till';
 import type { LimitsPart } from '../../plug/rooms/limits';
 import { later, type Later } from '../later';
-import type { next, pay } from '../moves/sending/pay';
+import type { Apart } from '../money/moved';
+import type { next, pay, paysItself } from '../moves/sending/pay';
 import type { read } from '../services';
 import type { Acting } from '../../../features/trade/plain';
 import { has, lazyLive, live, LOADING, map, perKey, reached, type Answer, type Get, type Store } from '../store';
@@ -33,12 +35,17 @@ export interface RoomDeps {
   readonly userId: Store<string | null>;
   /** The wallet that is open in this tab, in lower case. */
   readonly address: Store<string | null>;
+  /** Its name, where it is one they brought, and what connects that one to their account. */
+  readonly brought?: Store<string | null>;
+  readonly connect?: (address: string) => Promise<{ readonly ok: true } | { readonly ok: false; readonly detail: string | null }>;
   /** The services that run now, as the front door names them. */
   readonly running: Live<readonly NextDoor[]>;
   readonly sign: typeof sign;
   /** Whether that wallet can send, and not only sign. */
   readonly sends: Store<boolean>;
   readonly pay: typeof pay;
+  /** Whether it is the wallet that the app made, which sends without asking them again. */
+  readonly quiet?: typeof paysItself;
   /** The number that the wallet's next payment takes. Null: nobody can say. */
   readonly next: typeof next;
   /** Who answers for that network, after the wallet was asked to go there. */
@@ -54,12 +61,16 @@ export interface RoomDeps {
   readonly acting: () => Acting;
   /** Dollars that lie free in the trading account. Null: not known. */
   readonly mayLeave: Store<Dec | null>;
+  /** What moved beside their trading account, loans among it: the list behind Activity. */
+  readonly apart: (get: Get) => Answer<readonly Apart[]>;
   /** The most they want to owe so that a payment may offer a loan. Null: off. */
   readonly loanToPay: Live<Dec | null> & { set(next: Dec | null): boolean };
   /** The exchange lends on coins here, or this person still owes something. */
   readonly lends: Store<boolean>;
   /** Opens their wallet where it isn't. One made with their account asks nothing. */
   readonly opens: () => Promise<Refused | null>;
+  /** Lets them choose which of their wallets is open here. */
+  readonly choose: () => void;
   /** In basis points: our fee on a trade now and the most of it on any order, whether this wallet agreed to that (null: nobody could say), and the one signature that does. */
   readonly fee: {
     now(): { readonly bps: Dec; readonly most: Dec; readonly agreed: boolean } | null;
@@ -157,6 +168,18 @@ export const ROOMS: readonly RoomOf[] = [
     needs: ['get-paid'],
     engine: (deps) => import('./get-paid').then((m) => m.createGetPaid(deps)),
   }),
+  roomOf<PayoutsPart>({
+    name: 'payouts',
+    title: ROOM_NAMES.payouts,
+    called: ['payout desk', 'payouts', 'payout', 'payroll', 'pay my team', 'pay my people'],
+    also: 'salary wages staff team many people list bulk mass firm company approve csv',
+    tells: 'Pay a whole list of people at once, from your own wallet.',
+    sign: 'people',
+    under: 'pay',
+    needs: ['firm-payouts'],
+    engine: (deps) => import('./payouts').then((m) => m.createPayouts(deps)),
+    goes: (desk) => desk.waits,
+  }),
   roomOf<CardPart>({
     name: 'card',
     title: ROOM_NAMES.card,
@@ -166,6 +189,25 @@ export const ROOMS: readonly RoomOf[] = [
     sign: 'card',
     under: 'pay',
     needs: ['bank'],
+    parts: [
+      {
+        id: 'card-share',
+        title: 'Share a card',
+        called: [
+          'share a card with somebody',
+          'share a card with someone',
+          'shared card',
+          'shared cards',
+          'family card',
+          'team card',
+          'card for somebody else',
+          'card for someone else',
+          'card for two people',
+        ],
+        tells: 'Somebody else pays from your wallet, up to your limit for a day.',
+        part: 'card/share',
+      },
+    ],
     emptyFor: (deps) => lazyLive(() => import('./card/closed.ts').then((m) => m.cardsClosed(deps))),
     engine: (deps) => import('./card').then((m) => m.createCard(deps)),
   }),
@@ -217,14 +259,12 @@ export const ROOMS: readonly RoomOf[] = [
   roomOf<GroupPart>({
     name: 'group',
     title: ROOM_NAMES.group,
-    called: ['my group', 'trading group', 'leave my group'],
-    also: 'invitation leader join leave community',
-    tells: 'Who leads it, what a trade costs, and the way out.',
+    called: ['my group', 'trading group', 'leave my group', 'start a group', 'lead a group'],
+    also: 'invitation leader join leave community markets scans sessions lessons results',
+    tells: 'Its markets, scans, sessions and the leader’s results. Or start one of your own.',
     sign: 'person',
     under: 'trade',
     needs: [],
-    // Only a leader's link leads there, or the group they are in.
-    emptyFor: (deps) => lazyLive(() => import('./group').then((m) => m.groupOf(deps).none)),
     engine: (deps) => import('./group').then((m) => m.groupOf(deps)),
     goes: (group) => group.waits,
   }),

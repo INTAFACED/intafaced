@@ -4,11 +4,13 @@ import { WAYS, type WayId } from '@intafaced/money-contract/ways';
 import { noBetter, noLess } from '../../../base/cents.ts';
 import { add, cmp, isZero, sign, sub } from '../../../base/dec.ts';
 import { NOT_YET } from '../../../base/known.ts';
+import { HALTED } from '../../../base/stopped.ts';
 import { known, useLive } from '../../../base/use-live.ts';
 import type { Dec } from '../../../plug.ts';
 import type { PayNow } from '../../../plug/pay.ts';
 import { cash, usePlug } from '../../columns/kit.tsx';
 import { canUse } from '../family.tsx';
+import './pay-from.css';
 
 export type From = 'wallet' | 'spending';
 /** One payment out of two places: what is free in the wallet first, and the rest out of savings. */
@@ -52,13 +54,23 @@ export const savingsFirst = (now: PayNow | null | undefined, alone = false): boo
 /** That in words. What lies in savings and can't help here is named too. */
 export const shortSays = (now: PayNow, short: Dec, alone = false): string =>
   !now.saved || isZero(now.saved)
-    ? `Your wallet is ${cash(noLess(short))} short.`
+    ? `${now.brought ?? 'Your wallet'} is ${cash(noLess(short))} short.`
     : alone || !now.beside
       ? `Your wallet is ${cash(noLess(short))} short. ${canUse(now.saved)} more is in Savings.`
       : `Your wallet and savings are ${cash(noLess(short))} short.`;
+/** Their limit for 24 hours, where it lets less go than this: how much goes now, and when more does. Null: it isn't in the way. */
+export const limitNo = (now: PayNow | null | undefined, costs: Dec): string | null =>
+  now?.today && cmp(costs, now.today.left) > 0 ? (now.keeps?.words ?? `Your limit lets ${canUse(now.today.left)} go now.`) : null;
+/** Before what leaves it: which wallet that is. */
+export const fromSays = (of: { readonly brought?: string | null | undefined } | null | undefined): string =>
+  of?.brought ? `From ${of.brought}` : 'From your wallet';
 export interface OwnWallet {
   /** What can go from it now, without what earns in savings. Undefined: still being read. Null: nobody can say. */
   readonly has: Dec | null | undefined;
+  /** Its name, where it is one they brought. Null: it is the one we made. */
+  readonly brought: string | null;
+  /** Payments are paused for everybody, so Spending can't pay a shop or a bill either. */
+  readonly halted: boolean;
   /** Why this much can't go from it, in one sentence. Null: it can. */
   readonly no: (costs: Dec) => string | null;
   /** What is missing for it, where nothing else stands in its way. `most`: of one payment, if that isn't a shop's abroad. Null: nothing is, or more dollars wouldn't help. */
@@ -85,6 +97,8 @@ export function useOwnWallet(way: Extract<WayId, 'shop' | 'bill' | 'pass'> = 'sh
   const has = now ? freeOf(now) : undefined;
   return {
     has,
+    brought: now?.brought ?? null,
+    halted: !!now?.halted,
     parts,
     brings: (lacks) => bringFor(now, lacks, alone),
     savingsFirst: savingsFirst(now, alone),
@@ -92,24 +106,26 @@ export function useOwnWallet(way: Extract<WayId, 'shop' | 'bill' | 'pass'> = 'sh
     tooMuch: (costs) => cmp(costs, WAYS[way].most) > 0,
     at: read.is === 'known' ? read.at : null,
     lacks: (costs, most = WAYS[way].most) =>
-      now && !now.stopped && (most === null || cmp(costs, most) <= 0) && !(now.today && cmp(costs, now.today.left) > 0)
+      now && !now.halted && !now.stopped && !now.cant && (most === null || cmp(costs, most) <= 0) && limitNo(now, costs) === null
         ? short(costs)
         : null,
     no: (costs) => {
       if (!now) return 'Your wallet is still being read.';
+      if (now.halted) return HALTED;
       if (now.stopped) return 'You stopped payments from your wallet, so nothing goes out of it.';
-      if (has === null || has === undefined) return 'Your wallet can’t be read right now.';
+      if (now.cant) return now.cant;
+      if (has === null || has === undefined)
+        return now.brought ? `${now.brought} can’t be read right now.` : 'Your wallet can’t be read right now.';
       if (cmp(costs, WAYS[way].most) > 0)
         return way === 'bill'
           ? `One bill from your wallet can be ${cash(WAYS.bill.most)} at most.`
           : way === 'pass'
             ? `One pass can be ${cash(WAYS.pass.most)} at most.`
             : `One payment from your wallet to a shop can be ${cash(WAYS.shop.most)} at most.`;
-      const lacks = short(costs);
-      if (lacks) return shortSays(now, lacks, alone);
-      const left = now.today?.left;
-      if (left === undefined || cmp(costs, left) <= 0) return null;
-      return isZero(left) ? 'Your daily limit is used up.' : `Your daily limit lets ${canUse(left)} go now.`;
+      // Before what is missing: more dollars don't help against a limit.
+      const limit = limitNo(now, costs),
+        lacks = short(costs);
+      return limit ?? (lacks && shortSays(now, lacks, alone));
     },
   };
 }
@@ -118,15 +134,17 @@ export function PayFrom({
   set,
   off,
   has,
+  brought = null,
 }: {
   is: From;
   set(from: From): void;
   off: boolean;
   /** What is in the wallet, and what in Spending. */
   has: readonly [Dec | null | undefined, Dec | null | undefined];
+  brought?: string | null;
 }): JSX.Element {
   const ways = [
-    ['wallet', 'Your wallet', has[0]],
+    ['wallet', brought ?? 'Your wallet', has[0]],
     ['spending', 'Spending', has[1]],
   ] as const;
   return (

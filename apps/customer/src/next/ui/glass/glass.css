@@ -1312,9 +1312,9 @@ body {
   margin: 0 18px;
   padding: 8px 0 11px;
   border-top: 1px solid rgba(var(--t3), 0.13);
+  /* Each as wide as its words ask, so that they take few rows from the trades above. */
   & .sum {
-    flex: 1 1 0;
-    min-width: 0;
+    flex: 1 1 auto;
   }
   & .sum:nth-child(2) {
     text-align: right;
@@ -1324,9 +1324,7 @@ body {
     font-size: 11px;
     line-height: 15px;
     color: var(--w3);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    text-wrap: balance;
   }
   & .old {
     color: var(--w3);

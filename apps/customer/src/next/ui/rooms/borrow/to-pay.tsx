@@ -9,6 +9,7 @@ import { known, useLive } from '../../../base/use-live.ts';
 import type { Dec } from '../../../plug.ts';
 import type { BorrowPart } from '../../../plug/rooms/borrow.ts';
 import { cash, usePlug } from '../../columns/kit.tsx';
+import { Hold } from '../../glass/hold.tsx';
 import { Bad, useBorrow, type Borrow } from './parts.tsx';
 import { rateSays, stops, takes, takesSays, theirs, wouldSell } from './words.ts';
 import './borrow.css';
@@ -193,11 +194,11 @@ function Loan({
         {sign(rest) > 0 ? ` ${cash(now.least)} is the minimum, so ${cash(rest)} of it stays in Trading.` : ''}
       </p>
       <p className="bo-sells">{wouldSell(now, coin, amount)}</p>
-      <button
-        type="button"
-        className="press"
-        disabled={is.busy !== null || is.old !== null}
-        onClick={() =>
+      {/* `thumb`: it stands below a bill that is still being read, so it doesn't take the focus on a laptop either. */}
+      <Hold
+        thumb
+        off={is.busy !== null || is.old !== null}
+        go={() =>
           void is.press(
             'borrow',
             () => engine.borrow({ amount, coin: coin.coin, behind, changes: now.changes }),
@@ -205,8 +206,8 @@ function Loan({
           )
         }
       >
-        {is.busy === 'borrow' ? 'Borrowing…' : `Borrow ${cash(amount)}`}
-      </button>
+        {is.busy === 'borrow' ? 'Borrowing…' : `Hold to borrow ${cash(amount)}`}
+      </Hold>
       <Bad is={is} />
     </section>
   );

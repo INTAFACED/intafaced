@@ -51,6 +51,8 @@ const schema = baseEnvSchema.merge(httpEnvSchema).merge(
     GET_PAID_HOOK_ORIGINS: blankable(z.string().optional()),
     /** Who somebody is, and which wallet the app gave them. Both are asked in the name of whoever is signed in. */
     IDENTITY_URL: url,
+    /** Who knows whether payments are stopped for everybody: svc-ledger. NO DEFAULT get_paid.stop_unset */
+    LEDGER_URL: url,
     PROTOCOL_URL: url,
     /** Where every part of the app that pays from the same wallet promises its payments: svc-money. NO DEFAULT get_paid.money_unset */
     GET_PAID_MONEY_URL: url,
@@ -113,6 +115,8 @@ export function readSettings() {
   if (practice && !isHere(node)) throw new Error('get_paid.practice_refused: practice needs a network of ours on this machine');
   if (env.IDENTITY_URL === undefined || env.PROTOCOL_URL === undefined)
     throw new Error('get_paid.people_unset: IDENTITY_URL and PROTOCOL_URL say who people are');
+  // Without it nobody could be paid, and nobody would know why.
+  if (env.LEDGER_URL === undefined) throw new Error('get_paid.stop_unset: LEDGER_URL says who knows whether payments are stopped');
   // Without it nothing of anybody with an account could go out, and nobody would know why.
   if (env.INTERNAL_SERVICE_SECRET === undefined)
     throw new Error(
@@ -135,6 +139,7 @@ export function readSettings() {
     recordUrl: env.GET_PAID_RECORD_URL ?? null,
     moneyUrl: env.GET_PAID_MONEY_URL ?? null,
     identityUrl: env.IDENTITY_URL,
+    ledgerUrl: env.LEDGER_URL,
     protocolUrl: env.PROTOCOL_URL,
   };
 }

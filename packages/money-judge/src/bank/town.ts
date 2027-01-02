@@ -265,6 +265,10 @@ export class BankTown {
       RAIL_ISSUER_SECRET_FILE: secret,
       ...(wallets === null ? {} : { BANK_MONEY_URL: toMoney.url }),
       ...(wallets === null || wallets.pay === null ? {} : { BANK_WALLET_URL: toPay.url }),
+      BANK_SHOP_RATE_SOURCE: 'fixed:18522',
+      BANK_SHOP_RATE_OLD_SECONDS: '60',
+      BANK_SHOP_RATE_APART_BP: '50',
+      BANK_SHOP_RATE_JUMP_BP: '200',
       ...(!hasRail ? {} : { RAIL_BANK: 'stand-in', RAIL_BANK_URL: toRail.url, RAIL_BANK_SECRET_FILE: join(options.folder, 'rail.secret') }),
     };
     // As the beta sets them: `tooling/scripts/local-stack-services/bank.mjs`.

@@ -36,8 +36,8 @@ const LOG = 40;
 export function createReads(own: MakeOwn, api: () => ApiClient, userId: () => string | null) {
   const why = (what: string) => `${what} can’t be read right now.`;
   return {
-    factors: own('factors', (signal) => api().call(IDENTITY_FACTOR_STATUS, undefined, { signal }), SLOW_MS, why('How you get in')),
-    methods: own('methods', (signal) => api().call(IDENTITY_SIGNIN_METHODS, {}, { signal }), SLOW_MS, why('How you get in')),
+    factors: own('factors', (signal) => api().call(IDENTITY_FACTOR_STATUS, undefined, { signal }), SLOW_MS, why('Sign-in methods')),
+    methods: own('methods', (signal) => api().call(IDENTITY_SIGNIN_METHODS, {}, { signal }), SLOW_MS, why('Sign-in methods')),
     passkeys: own('passkeys', (signal) => api().call(IDENTITY_LIST_PASSKEYS, { limit: 200 }, { signal }), SLOW_MS, why('Your passkeys')),
     totp: own('totp', (signal) => api().call(IDENTITY_TOTP_MANAGE_STATUS, undefined, { signal }), SLOW_MS, why('Your authenticator')),
     idle: own('idle', (signal) => api().call(IDENTITY_SESSION_SETTINGS, {}, { signal }), SLOW_MS, why('When you are signed out')),

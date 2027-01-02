@@ -60,7 +60,7 @@ test('J-portfolio-01 #3 and #5 only the confirmed price changes what can leave, 
   await secondDesk(money, privateKey);
   const headline = money.getByRole('heading', { name: /^(Everything you have|What could be read|In your trading account)$/ });
   const total = dollars(toUnits(START));
-  const line = money.getByText('Behind orders', { exact: true });
+  const line = money.getByText('Held by orders', { exact: true });
   const listed = money.getByRole('button', { name: /BTC buy/ });
   const inspect = async (order) => {
     // J-wallet-01 #7. One pool backs both kinds of trading, even with a reservation on it.
@@ -102,7 +102,11 @@ test('J-portfolio-01 #3 and #5 only the confirmed price changes what can leave, 
       await expect(protectedSale).toHaveCount(1, wait);
       await expect(protectedSale).toContainText(dollars(toUnits(fee.locked)));
       await expect(protectedSale).toContainText(size);
-      await expect(money.getByRole('button', { name: /^Can leave now/ })).toContainText(dollars(wholeCents(toUnits(account.withdrawable))));
+      // This exchange never says whether there is a loan, so nobody can tell what the trades can spare. Then the amount is called what it is.
+      await expect(money.getByRole('button', { name: /^Exchange limit/ })).toContainText(
+        dollars(wholeCents(toUnits(account.withdrawable))),
+        wait,
+      );
     } else {
       await expect(line).toHaveCount(0);
       await expect(listed).toHaveCount(0);

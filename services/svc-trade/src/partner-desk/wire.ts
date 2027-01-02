@@ -1,9 +1,10 @@
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
-import type { BuilderFeeShare } from '@intafaced/venue-contracts';
+import type { BuilderFeeShare, UserVenue } from '@intafaced/venue-contracts';
 import type { Sql } from 'postgres';
 import type { JobHost } from '../futures/job-host.js';
 import type { UserVenueDoor } from '../venue/user-venue-door.js';
 import { SqlLeaderPartOrders, finishLeaderParts } from './desk-orders.js';
+import { tellDeskOfForgotten, type ForgottenOrder } from './forgotten-orders.js';
 import { Groups } from './groups.js';
 import { DeskUnavailable, LeaderParts, SqlLastKnownTerms, createPartnerDeskClient, sharesOf } from './desk-terms.js';
 
@@ -45,6 +46,12 @@ export function wirePartnerDesk(deps: {
         }
       return sharesOf(await lastKnown.read(owner.toLowerCase()));
     },
+    /** After a comeback: orders of ours that the desk's service has forgotten as we have. */
+    tellForgotten: (venue: UserVenue, forgotten: readonly ForgottenOrder[]) =>
+      tellDeskOfForgotten(
+        { desk, venue, alert: (alert, detail) => write('error', "a leader's part needs a person", { alert, ...detail }) },
+        forgotten,
+      ),
     groups: (door: UserVenueDoor) => new Groups({ desk, leaderParts, door }),
     schedule(host: JobHost, doors: readonly UserVenueDoor[]): void {
       host.every('venue.leader_parts', EVERY_MS, async () => {

@@ -137,6 +137,7 @@ export class Wallets {
         env: {
           ...shared,
           PROTOCOL_URL: identity,
+          LEDGER_URL: identity,
           PERSONAL_PAY_RPC_URL: await asked.listen(),
           PERSONAL_PAY_TOKEN: usdc.address,
           PERSONAL_PAY_RELAYER_KEY_FILE: relayer,
@@ -170,15 +171,14 @@ export class Wallets {
   hasMore(who: Somebody): bigint {
     return this.cents(this.network.usdc.units(lowerHex(hexOf(who.wallet))) - PLENTY);
   }
-  /** What lies in our contract for payments: all that waits for a partner, and our part of what was paid. */
-  get inContract(): bigint {
-    return this.cents(this.network.usdc.units(this.network.once.address));
-  }
-  /** All that came into and left the other wallets of this network since the beginning: those of the partners who were paid. */
-  withPartners(people: readonly Somebody[]): bigint {
-    const ours = new Set<Address>([...people.map((who) => lowerHex(hexOf(who.wallet))), this.network.once.address, PARTNER]);
+  /**
+   * All that is in no wallet of these people: what lies in our contract, waiting for a partner or as our part, and what the partners were paid. When some of a
+   * payment goes back, the contract shares it between the partner and us in millionths, so only both together are whole cents.
+   */
+  elsewhere(people: readonly Somebody[]): bigint {
+    const theirs = new Set<Address>([...people.map((who) => lowerHex(hexOf(who.wallet))), PARTNER]);
     const { balances } = this.network.world.stateOf(this.network.usdc);
-    return this.cents([...balances].reduce((sum, [who, units]) => (ours.has(who) ? sum : sum + units), 0n));
+    return this.cents([...balances].reduce((sum, [who, units]) => (theirs.has(who) ? sum : sum + units), 0n));
   }
   private cents(units: bigint): bigint {
     if (units % CENT !== 0n) this.strange.push(`${units} millionths aren’t whole cents`);
@@ -252,6 +252,10 @@ export class Wallets {
     const code = String(at(parsed(said.text), 'code') ?? said.status);
     if (said.status === 200) return { took: true, code };
     return { took: said.status < 500 && code.startsWith('money.') && code !== 'money.unseen' ? false : null, code };
+  }
+  /** Whether its own time is over, by the clock of the network, or since a night that only the books went through. */
+  isOver({ terms, asked }: Paid, night = 0): boolean {
+    return night > asked || Date.parse(terms.diesAt) <= Math.max(Date.now(), this.network.world.seconds * 1000);
   }
   /** Whether whoever counts has it in its book, whatever it answered before. `null`: nobody says. */
   async counts(who: Somebody, { room, key }: Paid): Promise<boolean | null> {

@@ -90,7 +90,15 @@ export type TradingSessionApi = ReturnType<typeof createTradingSessionApi>;
 
 type ViemAccounts = typeof import('viem/accounts');
 let accountsPromise: Promise<ViemAccounts> | null = null;
-const accounts = (): Promise<ViemAccounts> => (accountsPromise ??= import('viem/accounts'));
+/** One that didn't come is asked for again: remembered, it would refuse every order until somebody reloads. */
+const accounts = (): Promise<ViemAccounts> =>
+  (accountsPromise ??= import('viem/accounts').catch((why: unknown) => {
+    accountsPromise = null;
+    throw why;
+  }));
+
+/** What signs with the key of this browser, for whoever wants it here before the press. */
+export const signerHere = (): Promise<unknown> => accounts();
 
 const MAX_SIGNER_ACCOUNTS = 4;
 const signerAccounts = new Map<`0x${string}`, PrivateKeyAccount>();

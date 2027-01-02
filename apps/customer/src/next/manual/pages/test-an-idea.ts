@@ -23,7 +23,7 @@ export default {
   ],
   about: ['Test an idea', 'Ideas that trade by themselves'],
   opens:
-    'Write a trading idea in your own words and see what it would have made on real past prices, after every cost. If it holds up, you can let it trade by itself.',
+    'Write a trading idea in your own words and see what it would have made on real past prices, after every cost. If it holds up, you can automate it.',
   parts: [
     {
       title: 'Test it',
@@ -46,7 +46,7 @@ export default {
           facts: [
             ['Fewer than 30 trades', 'can’t tell skill from luck. 100 are better.'],
             ['**Just holding?**', 'compares it with buying the coin and doing nothing.'],
-            ['**With slightly other numbers**', 'shows whether it works only with exactly your figures. Then it was mostly luck.'],
+            ['**With slightly different numbers**', 'shows whether it works only with exactly your figures. Then it was mostly luck.'],
             [
               '**Final check, once**',
               'plays it over the last stretch of days, which was kept back. It works only once: after that you have seen them.',
@@ -57,13 +57,13 @@ export default {
       ],
     },
     {
-      title: 'Let it trade by itself',
+      title: 'Automate it',
       has: [
         {
           steps: [
-            'Under the result, press **Let it trade by itself**.',
+            'Under the result, press **Automate this idea**.',
             'Say four amounts: what it gets, what one trade is worth, and the loss at which it stops, in a day and in all. Nothing is filled in for you.',
-            'Read what your limits would have done to its own test.',
+            'Read what your limits would have done in its backtest.',
             'Press **Let it trade**. Your wallet signs, and nothing trades before the last signature.',
           ],
         },
@@ -85,7 +85,7 @@ export default {
             ['A daily limit ends it for good,', 'not only for that day.'],
             ['A limit can be passed.', 'If the price jumps over a stop it can lose more, but never more than the money it got.'],
             ['It looks only when a candle closes,', 'every hour for example. Between two looks only its stop works.'],
-            ['It may trade for 90 days at most.', 'You can let it go on two weeks before that.'],
+            ['It may trade for 90 days at most.', 'You can renew it in the last two weeks.'],
           ],
         },
       ],

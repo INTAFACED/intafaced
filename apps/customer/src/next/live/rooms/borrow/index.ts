@@ -9,9 +9,10 @@ import type { Refused } from '../../../plug';
 import type { BorrowNow, BorrowPart } from '../../../plug/rooms/borrow';
 import { cell } from '../../cell';
 import { said } from '../../orders/words';
-import { live, LOADING, type Answer } from '../../store';
+import { live, LOADING, map, type Answer } from '../../store';
 import type { RoomDeps } from '../index';
 import { isAsked, openOf, type Asked, type Open } from './asked';
+import { lastSold } from './sold';
 
 type Loan = { readonly value: VenueLoan };
 
@@ -26,7 +27,10 @@ const CHANGED = no('next.loan_changed', `Your loan changed after you opened this
 const DIFFERS = no('next.not_what_was_asked', 'The request doesn’t match what you reviewed. Nothing was signed.');
 
 export function createBorrow(
-  deps: Pick<RoomDeps, 'api' | 'userId' | 'address' | 'read' | 'again' | 'alone' | 'moved' | 'acting' | 'mayLeave' | 'loanToPay'> & {
+  deps: Pick<
+    RoomDeps,
+    'api' | 'userId' | 'address' | 'read' | 'again' | 'alone' | 'moved' | 'acting' | 'mayLeave' | 'loanToPay' | 'apart'
+  > & {
     readonly box?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
     readonly wait?: (ms: number) => Promise<void>;
   },
@@ -184,6 +188,10 @@ export function createBorrow(
           ...(one.failure ? { late: true } : {}),
         };
       },
+    ),
+    sold: live(
+      () => whose(),
+      (get) => map(deps.apart(get), (moves) => lastSold(moves, Date.now())),
     ),
     open: {
       read: () => {

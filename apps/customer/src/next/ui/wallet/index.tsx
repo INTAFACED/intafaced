@@ -44,7 +44,7 @@ function Left({ of }: { of: NonNullable<Wallets['made']>['left'] }): JSX.Element
         ? `It can confirm ${more === 1 ? 'one more thing' : `${more} more things`} this month. After that it only ${still}. ${then}`
         : ends > 0
           ? `It has confirmed all it can this month. It still ${still}. ${then}`
-          : `It can confirm nothing more this month. What you set still ends by itself on its end date, and your main key still stops protected money. ${then}`}
+          : `It can confirm nothing more this month. Permissions you set still expire on their end date, and your main key still stops protected money. ${then}`}
     </p>
   );
 }

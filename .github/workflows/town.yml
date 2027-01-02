@@ -157,7 +157,7 @@ jobs:
           cd packages/money-judge
           code=0
           node dist/play.js --part get-paid,people-pay,wallet-promises --from "$NUMBER" --days 1 --at-once 1 --month "$days" --people "$people" \
-            --steps 25 --out "$RUNNER_TEMP/town" \
+            --steps 25 --live --out "$RUNNER_TEMP/town" \
             > >(tee "$RUNNER_TEMP/all.txt" | grep --line-buffered -E '^seed [0-9]+, day [0-9]+ \(|^[0-9]+ days, ') 2> "$RUNNER_TEMP/err.txt" || code=$?
           exit "$code"
       # What was wrong is readable only on the Linux box, or for whoever started it: their public key lies beside TOWN.

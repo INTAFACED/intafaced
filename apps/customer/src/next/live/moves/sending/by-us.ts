@@ -86,7 +86,7 @@ export function byUs({ api, sign, wait = pause }: ByUsDeps) {
     // Nothing is signed yet, so whatever is missing here, nothing left.
     if (!made.ok)
       return isLost(made)
-        ? no('next.pay_away', 'The service that sends it can’t be reached right now. Nothing was sent. Try again in a moment.')
+        ? no('next.pay_away', 'The service that sends it isn’t responding. Nothing was sent. Try again in a moment.')
         : { is: 'no', ...refusalOf(made) };
     const { payment, toSign } = made.data;
     const [first] = toSign;
@@ -98,9 +98,9 @@ export function byUs({ api, sign, wait = pause }: ByUsDeps) {
       { kind: 'typedData', typedData: walletTypedData(typedData as Parameters<typeof walletTypedData>[0]) },
       one.chainId,
     );
-    if (signed.status === 'rejected') return no('next.wallet_rejected', 'You turned it down in your wallet. Nothing left.');
+    if (signed.status === 'rejected') return no('next.wallet_rejected', 'Rejected in your wallet. Nothing was sent.');
     if (signed.status !== 'signed')
-      return no('next.wallet_failed', signed.status === 'failed' ? signed.message : 'Your wallet didn’t sign it. Nothing left.');
+      return no('next.wallet_failed', signed.status === 'failed' ? signed.message : 'Your wallet didn’t sign it. Nothing was sent.');
     const signatures = [{ id: first.id, signature: signed.signature }];
     const { answer, isAgain } = await sure(() => ask(paymentSchema, `/v1/payments/${id}/sign`, { signatures }));
     if (answer.ok) return standing(answer.data);
@@ -152,7 +152,7 @@ export const handsIn =
         const more = ends ? { endedAt: now() } : isSend ? { passed: { at: now(), tx } } : {};
         kept.change(one.id, { is: 'left', tx, why: null, ...more }, is);
       } else if (fate?.is === 'over')
-        end(kept, one.id, fate.words ?? 'It never left. The money is in your wallet.', { ended: 'never' }, is);
+        end(kept, one.id, fate.words ?? 'It was never sent. The money is in your wallet.', { ended: 'never' }, is);
       // Also one whose block was taken back: it is on its way again.
       else if (fate?.is === 'goes' && (is !== 'left' || (isSend && one.passed !== null)))
         kept.change(one.id, { is: 'left', why: null, ...(isSend ? { passed: null } : {}) }, is);

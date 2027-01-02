@@ -374,7 +374,9 @@ describe('what orders ask for is never more than the exchange holds', () => {
     const exit = { ...rests('4', '4000'), remaining: '919.03', price: '136', locked: '0', reduceOnly: true };
     const all = (heldMore: string | null, orders = [exit]): Held => {
       const now = held('97448', '57288', orders, '13121.91034');
-      const summary = { ...now.summary!, heldAt: [{ symbol: BTC, heldMore, side: 'buy' as const }] };
+      // What a new order on the other side may use says nothing of it, and comes first here.
+      const beside = { symbol: BTC, heldMore: '-26768.44', side: 'sell' as const };
+      const summary = { ...now.summary!, heldAt: [beside, { symbol: BTC, heldMore, side: 'buy' as const }] };
       return { ...now, summary, positions: [trade as VenuePosition] };
     };
     // 54,400 for all it was sent with, less the position twice, less 1,387.735 that only a new order needs

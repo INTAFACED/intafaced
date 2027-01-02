@@ -181,14 +181,14 @@ function Heir({ of: { account }, phone, go }: { of: Helped; phone: boolean; go(a
   if (heir.opens === null)
     return account.now < heir.from ? (
       <>
-        <p className="y-say">You can claim the account from {at(heir.from)}, if their main key isn’t used before then.</p>
+        <p className="y-say">You can claim the account from {at(heir.from)}, if they don’t use it before then.</p>
         {offer.notYet ? <NotYet why={offer.notYet} /> : null}
       </>
     ) : (
       <>
         <p className="y-say">
-          Their main key hasn’t been used for {long(heir.silence)}. Try to reach them first. We tell them about your claim, but with their
-          app closed only if their notifications are on.
+          They haven’t used it for {long(heir.silence)}. Try to reach them first. We tell them about your claim, but with their app closed
+          only if their notifications are on.
         </p>
         {offer.notYet ? (
           <NotYet why={offer.notYet} />

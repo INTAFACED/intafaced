@@ -1,31 +1,4 @@
 .summit {
-  & .cond {
-    --cond-h: 26px;
-    --cond-r: var(--r);
-    padding: 8px;
-    gap: 6px;
-    color: var(--text);
-    font-size: var(--body);
-  }
-  & .cond input,
-  & .cond select {
-    background: var(--inset);
-    box-shadow: var(--hair);
-  }
-  & .cond .cond-either button {
-    font-size: var(--sm);
-  }
-  & .cond .cond-go {
-    padding: 4px 0;
-    margin-bottom: -8px;
-    background: var(--panel);
-  }
-  & .askAlert .cond-go {
-    background: none;
-  }
-  & .askAlert {
-    width: 286px;
-  }
   & .alertsBox {
     display: flex;
     flex-direction: column;

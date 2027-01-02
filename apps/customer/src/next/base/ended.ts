@@ -33,7 +33,6 @@ export function noneEnded({
 }): string {
   if (untold) return 'The exchange no longer lists every trade in full';
   if (ideas && !parts) return BY_IDEAS;
-  const none = ideas ? 'No trade of your own' : 'No trade';
-  const full = parts ? ' in full' : '';
-  return when === 'yet' ? `${none} has ended${full} yet` : `${none} ended${full} ${when}`;
+  if (!parts) return `No closed trades ${when}`;
+  return `${ideas ? 'No trade of your own' : 'No trade'} closed in full ${when}`;
 }

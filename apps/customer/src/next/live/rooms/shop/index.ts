@@ -1,5 +1,7 @@
 import {
   BANK_PAY_TILL,
+  BANK_PAY_TILL_ASK,
+  BANK_PAY_TILL_ASK_NO,
   BANK_PAY_TILL_BOOK,
   BANK_PAY_TILL_CASH,
   BANK_PAY_TILL_CLOSE,
@@ -18,6 +20,7 @@ import {
   BANK_PAY_TILL_VOID,
 } from '@intafaced/contracts/bank-pay-procedures';
 import type { CashKept, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
+import { lang } from '../../../speech/lang.ts';
 import { keeper } from '../../kept.ts';
 import type { CheckoutDeps } from '../checkout-deps.ts';
 
@@ -121,7 +124,7 @@ export function createShop({ api, userId }: Pick<CheckoutDeps, 'api' | 'userId'>
         throw new Error(said.why);
       }
       if (said === 'unknown' && !safe)
-        throw new Error('No answer yet, and this browser can’t keep the sale. Press again: it stays one sale.');
+        throw new Error('No response yet, and this browser can’t keep the sale. Press again: it stays one sale.');
     },
     async settle(id, how) {
       change(id, (one) => (how === 'again' ? { ...one, why: undefined } : null));
@@ -139,8 +142,18 @@ export function createShop({ api, userId }: Pick<CheckoutDeps, 'api' | 'userId'>
       if (back.ok) return back.data.state;
       if (back.code === 'bank.shop_refund_refused') throw new Error(back.message || 'This can’t be given back. Nothing has moved.');
       throw new Error(
-        isFrozen(back.code) ? 'Your account is frozen, so nothing goes back.' : 'No answer yet. Press again: it goes back only once.',
+        isFrozen(back.code) ? 'Your account is frozen, so nothing goes back.' : 'No response yet. Press again: it goes back only once.',
       );
+    },
+    async askBack(ask) {
+      const said = await asMe(() => api().call(BANK_PAY_TILL_ASK, { ...ask, ...which }));
+      if (said.ok) return;
+      if (said.code === 'bank.shop_refund_refused') throw new Error(said.message || 'The owner wasn’t asked. Nothing has moved.');
+      throw new Error('Not asked yet. Press again: the owner is asked once.');
+    },
+    async sayNo(id) {
+      const said = await asMe(() => api().call(BANK_PAY_TILL_ASK_NO, { id, ...which }));
+      if (!said.ok) throw new Error('Your no isn’t saved yet. Press again.');
     },
     async guests() {
       // Only a shop in rupiah gives something for new guests.
@@ -165,10 +178,13 @@ export function createShop({ api, userId }: Pick<CheckoutDeps, 'api' | 'userId'>
       if (done.ok) return done.data;
       if (done.code === 'bank.till_cash_moved') throw new Error('Cash went in or out while you counted. Count again.');
       if (done.code === 'bank.till_drawer') throw new Error('Count the cash in the drawer first.');
+      if (done.code === 'bank.till_refund_open') throw new Error('A refund isn’t finished yet, so this day stays open.');
       throw new Error(done.code === 'bank.till_day_open' && done.message ? done.message : 'Not closed yet. Press again: it stays one day.');
     },
     async file(of, shop) {
       const { bookFile, monthOf, named } = await import('./file'),
+        // Its columns are read by whoever reads the till.
+        says = !till && lang() === 'id' ? (await import('../../../speech/indonesian.ts')).INDONESIAN.heard : undefined,
         month = 'month' in of ? monthOf(of.month) : null,
         lines = await asMe(() =>
           api().call(BANK_PAY_TILL_BOOK, {
@@ -181,7 +197,7 @@ export function createShop({ api, userId }: Pick<CheckoutDeps, 'api' | 'userId'>
       return {
         name: named(shop, 'day' in of ? `day-${of.day}` : month!.name),
         type: 'text/csv;charset=utf-8',
-        text: bookFile(lines.data, undefined, till),
+        text: bookFile(lines.data, undefined, till, says && ((english) => says(english))),
       };
     },
     async hire(cashier) {

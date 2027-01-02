@@ -139,8 +139,10 @@ export function lay(flow: HTMLElement): Lines | null {
       says: says(first),
     });
   };
-  across('wallet', 'trading', sy(W.t + 29), 50, 30);
-  across('trading', 'wallet', sy(Math.min(W.t + 75, W.b - 34)), 24, 20);
+  // A wallet that is hardly more than its heading has the two close together: the upper one moves up, so that each keeps a line of words.
+  const second = Math.min(W.t + 75, W.b - 34);
+  across('wallet', 'trading', sy(Math.min(W.t + 29, second - 14)), 50, 30);
+  across('trading', 'wallet', sy(second), 24, 20);
   const past = sy(Math.min((P.t + P.b) / 2, P.t + 58)),
     toPeople = past > T.b - 10 ? { x: sx(T.r + 10) + 4, w: wl - 2 * LANE - sx(T.r + 10) - 8 } : lanes;
   across('trading', 'somebody', past, 10, 10);
@@ -172,7 +174,12 @@ export function lay(flow: HTMLElement): Lines | null {
     at = (part: number): number => sy(S.t + h * part),
     // what trading sends to somebody has its words across the gap as well, so these stand below that line and above the next
     // In a low window that card is no more than its heading: this is where their words begin right below what stands on its line
-    down = Math.max((W.b + S.t) / 2, (past + S.t) / 2, past + (toPeople.w < WORDS ? 40 : 21));
+    down = Math.max((W.b + S.t) / 2, (past + S.t) / 2, past + (toPeople.w < WORDS ? 40 : 21)),
+    // And where that card is only its heading, two lines of them don't fit above what trading sends to it. The way there then says its figures
+    // by the wallet, where it begins, and only the way back says them here. A single pixel in common is air between the letters
+    low = at(0.56) - down < 34,
+    there = low ? { ...toPeople, y: (W.b + past) / 2 - 15 } : { ...lanes, y: down - 6 },
+    back = { ...lanes, y: low ? (past + at(0.56)) / 2 + 10.5 : down + 22 };
   put(
     'wallet',
     'spending',
@@ -182,7 +189,7 @@ export function lay(flow: HTMLElement): Lines | null {
       [a, at(0.12)],
       [sl, at(0.12)],
     ],
-    { ...base, over: { ...lanes, y: down - 6 }, under: { ...lanes, y: down - 6 }, tight: true, says: says(first) },
+    { ...base, over: there, under: there, tight: true, says: says(first) },
   );
   put(
     'spending',
@@ -193,7 +200,7 @@ export function lay(flow: HTMLElement): Lines | null {
       [b, sy(W.b - 22)],
       [wl, sy(W.b - 22)],
     ],
-    { ...base, over: { ...lanes, y: down + 22 }, under: { ...lanes, y: down + 22 }, says: says(first) },
+    { ...base, over: back, under: back, says: says(first) },
   );
   put(
     'trading',

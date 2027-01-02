@@ -1,0 +1,86 @@
+/* The past wears a line all round, so that nobody takes it for now. */
+.pastDesk {
+  display: contents;
+  & .summit::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    border: 1px solid var(--risk);
+    pointer-events: none;
+  }
+}
+.summit {
+  & .topbar:has(.pastBar) {
+    display: flex;
+    gap: 10px;
+  }
+  & .topbar:has(.pastBar) > nav {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin-left: 38px;
+  }
+  & .topbar:has(.pastBar) > :is(.search, .status) {
+    display: none;
+  }
+  & .pastBar {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+    white-space: nowrap;
+  }
+  & .pastBar button {
+    flex: none;
+    gap: 7px;
+    height: 26px;
+    color: var(--fg);
+  }
+  & .pastBar > button {
+    padding: 0 11px 0 9px;
+    box-shadow: var(--hair);
+  }
+  & .pastBar .when {
+    display: flex;
+    gap: 8px;
+  }
+  & .pastBar .when i {
+    color: var(--risk);
+    font-style: normal;
+  }
+  & .pastBar .result {
+    display: flex;
+    gap: 6px;
+  }
+  & .pastBar .result i {
+    color: var(--soft);
+    font-style: normal;
+  }
+  & .pastBar .when b {
+    font-weight: 580;
+    font-variant-numeric: tabular-nums;
+  }
+  & .pastBar .moves {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+  & .pastBar select {
+    height: 24px;
+    padding: 0 4px;
+    color: var(--soft);
+    background: var(--inset);
+    border: 0;
+    border-radius: var(--corner);
+    box-shadow: var(--hair);
+    font: inherit;
+    margin-left: 4px;
+  }
+  & .pastBar .grow {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}

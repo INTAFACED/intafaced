@@ -303,7 +303,7 @@ describe('what was paid from Spending', () => {
     };
     expect(page({ stage: 'returned', gone: '0' })).toEqual([
       'Corner Café gave it back',
-      'All of it is back in Spending',
+      'All of it is back',
       '$4.50 back from Corner Café',
     ]);
     expect(page({ stage: 'released', gone: '0' })).toEqual([

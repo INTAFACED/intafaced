@@ -146,7 +146,7 @@ export async function readyToTrade(page) {
     .locator('.orderAction button.cta[type="button"]')
     .filter({ hasNotText: /^(Waiting for your wallet|Allowing .+…|Agreeing to the fee…)$/ });
   const ready = ticket(page).locator('button[type="submit"]:enabled');
-  // A first order asks for Loss. After a reload the remembered coin unit also starts blank.
+  // A first order asks how much to buy, in Dollars. After a reload the remembered coin unit also starts blank.
   // Choose dollars for this unsent draft, as on the original $1,000 account with $100 suggested.
   // Never replace an amount already entered by a walk, or count an empty ticket as ready.
   const empty = ticket(page)
@@ -477,11 +477,11 @@ export async function anotherPrice(page, from, to) {
 export const cancel = (page, price) => act(page, order(page, price).getByRole('button', { name: /^Cancel / }), { list: 'Open orders' });
 
 const reviewOf = (page) => page.locator('dialog.review');
-/** The one button that sends. For a stop or a target it says what it does: "Set BTC stop to 45,200", "Let BTC stop follow by 5%", "Remove BTC target". */
+/** The one button that sends. For a stop or a target it says what it does: "Set BTC stop to 45,200", "Move BTC stop to 45,200", "Let BTC stop follow by 5%", "Remove BTC target". */
 const yes = (page) =>
   reviewOf(page)
     .locator('.confirmFoot')
-    .getByRole('button', { name: /^(Confirm|Set|Let|Remove) / });
+    .getByRole('button', { name: /^(Confirm|Set|Move|Change|Let|Remove) / });
 /**
  * Gives the permission for stops where the ticket asks for it instead of Review. A walk that watches what a review sends calls it first, because the wallet's
  * yes is sent too: that one signature, and no order with it.
@@ -539,8 +539,26 @@ export async function acceptWider(page) {
   await reviewOf(page).getByRole('checkbox', { name: 'Accept wider stop' }).check();
 }
 /** Sends what was reviewed, with an impatient second press. */
-export const send = ({ page }) => yes(page).dblclick();
-/** What the page says became of it: `accepted`, `refused` or `unanswered`. */
+export const send = async ({ page }) => {
+  asked.set(page, await page.evaluate(() => Date.now()));
+  await yes(page).dblclick();
+};
+/** When the last order of a page was sent: a line that stood before says nothing about it. */
+const asked = new WeakMap();
+/** The desk says what became of an order in a line at its foot. A press on the newest one opens its receipt in full. */
+export async function openReceipt(page) {
+  const lines = page.locator('.sentOne:is([data-sent="accepted"], [data-sent="refused"], [data-sent="unanswered"])');
+  const all = await lines.evaluateAll((every) => every.map((one) => Number(one.dataset.at)));
+  const newest = Math.max(...all);
+  if (!(newest >= (asked.get(page) ?? 0))) return;
+  // What went well leaves by itself. A receipt that opened meanwhile lies over it.
+  await lines
+    .nth(all.indexOf(newest))
+    .locator('.sentWords')
+    .click({ timeout: 2_000 })
+    .catch(() => {});
+}
+/** What the page says became of it: `accepted`, `refused` or `unanswered`. Its receipt is open then. */
 export async function answer({ page }) {
   const said = { Receipt: 'accepted', Declined: 'refused', Unconfirmed: 'unanswered' };
   let got = null;
@@ -548,6 +566,7 @@ export async function answer({ page }) {
   const look = async () => {
     const [seen] = await reviewOf(page).evaluateAll((all) => all.map((one) => ({ name: one.ariaLabel, words: one.innerText })));
     got = seen && said[seen.name] ? { result: said[seen.name], words: seen.words } : null;
+    if (!seen) await openReceipt(page);
     return got?.result ?? null;
   };
   await expect.poll(look, { timeout: 45_000, message: 'the page says what became of it' }).not.toBeNull();

@@ -368,6 +368,7 @@ describe('wireUserVenue wires walletConnection from PROTOCOL_URL and fails close
     const wiring = wireUserVenue({
       app,
       sql,
+      sender: null,
       bus: { publish: async () => ({}) as never },
       stepUp: { require: async () => undefined } as never,
       perks: { perksOf: async () => ({ tier: 'regular', feeDiscountBps: 0 }) } as never,

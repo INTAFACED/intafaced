@@ -66,6 +66,28 @@ describe('one balance behind all lists: what a new order may use is the figure t
     expect(found).toMatchObject({ cross: '798587.19', isolated: '798587.19', on: { xyz: '795428.38' } });
   });
 
+  // Catches: $4,805.25 under "Set aside" where the exchange holds $14,906.07, because the list with the order named zero everywhere (2 January 2027).
+  it('an order in a list that is worth nothing: the balance holds money for it all the same', async () => {
+    const xyz = { worth: '10347.544667', leaves: '5542.285221', open: [['4805.259446', '71000']] } as const;
+    const of = (resting: Record<string, Resting>, hold = '15007.081071', lists = {}) =>
+      unified({ xyz, ...lists }, '21806.25758312', hold, resting);
+    expect(await of({ [MAIN_LIST]: FUTURES })).toEqual({
+      waits: '10100.81349009900990099',
+      cross: '6900.18',
+      isolated: '6900.18',
+      on: { xyz: '6799.17' },
+      asked: [MAIN_LIST],
+    });
+    // In another list, which is asked only once the main one explains nothing.
+    const other = await of({ flx: FUTURES }, undefined, { flx: {} });
+    expect(other).toMatchObject({ waits: '10100.81349009900990099', cross: '6799.17', on: { flx: '6900.18', xyz: '6799.17' } });
+    // A buy of a coin lies in `hold` too, and then nothing tells the two apart.
+    expect(await of({ [MAIN_LIST]: { ...FUTURES, coins: true } })).toMatchObject({ cross: null });
+    expect(await of({ [MAIN_LIST]: { futures: false, any: true, coins: true } })).toMatchObject({ waits: '0', cross: '6799.17' });
+    // Nothing is asked where the lists explain all of it.
+    expect((await of({}, '4805.259446')).asked).toEqual([]);
+  });
+
   // Catches: $9,030.00 offered on a stock, or with margin of its own, where the exchange takes $5,329.92.
   it('the tenth that a position keeps back: only a cross order in the main list may use it', async () => {
     const main = { worth: '1500', open: [['1233.36', '49334.4']] } as const;
@@ -244,8 +266,26 @@ describe('own orders that rest against an open position: a new order in that mar
     const orders = rows([['B', '136', '919.03', { ...only, origSz: '4000' }]]);
     const found = apart(short, orders);
     expect([found[0]![2], left('57555.942254', found)]).toEqual(['buy', '56168.20']);
+    // A new sell may use all that it holds.
+    expect(found.slice(1).map(([, more, side]) => [shown(more!), side])).toEqual([['-26768.44', 'sell']]);
     // Under a short only what the list holds tells how much, and another market's order can be a part of that.
     expect(apart(short, [...orders, ...elsewhere])).toEqual([[COIN, null, 'buy']]);
+  });
+
+  // Catches: $650,482.17 shown for a new buy where the exchange takes $673,852.53, because its exits hold more than the buy that waits (2 January 2027).
+  it('a new order beside the position may use what the exits hold above the orders there', () => {
+    const only = { reduceOnly: true } as const;
+    const long = state(['13592.13', '51563.104368', '21978.779705', 'isolated', 3]);
+    const orders = rows([
+      ['B', '3.61', '13850.42'],
+      ['A', '3.92', '8512.41', { ...only, origSz: '26668.58' }],
+      ['A', '4.3393', '5079.72', { ...only, origSz: '29525.92' }],
+    ]);
+    const found = apart(long, [...orders, ...elsewhere]);
+    expect(found.map(([, , side]) => side)).toEqual(['sell', 'buy']);
+    // Nine cents apart from the exchange, which cuts the average price of those exits to the market's last digit: it takes 652,131.46 and 673,852.53.
+    expect(left('650482.166024', found)).toBe('652131.55');
+    expect(left('650482.166024', found.slice(1))).toBe('673852.62');
   });
 
   it('nothing is apart without such orders, or where the ones beside the position hold more', () => {

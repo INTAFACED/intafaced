@@ -7,8 +7,10 @@ import {
 } from '@intafaced/contracts/procedure';
 import { takeAhead } from './ahead';
 import { rememberStepUpBegin, signStepUpComplete } from './step-up-device';
-import { canWaitForPolls, gatherer, readParsedBody } from './together';
+import { canWaitForPolls, gatherer, readParsedBody, waitsLike } from './together';
+import { isAside, isLineSilent, joinLine, overLine } from './silent-line';
 import { trpcBatcher } from './trpc-batch';
+import { noteTyped } from './typed-names';
 import {
   deviceAuthorisationSchema,
   errorEnvelopeSchema,
@@ -138,7 +140,7 @@ export function createApiClient(
     onUnauthorized?: (requestToken: string | undefined) => unknown;
   } = {},
 ) {
-  const fetcher = options.fetch ?? globalThis.fetch.bind(globalThis);
+  const fetcher = overLine(options.fetch ?? globalThis.fetch.bind(globalThis));
   const credentials = options.credentials ?? 'same-origin';
   const together = gatherer((url, token, signal) => {
     const timeout = AbortSignal.timeout(options.timeoutMs ?? 15_000);
@@ -177,6 +179,8 @@ export function createApiClient(
     successor?: string,
   ): Promise<ApiResult<T>> {
     if (requestOptions.signal?.aborted) return authoredRefusal('aborted', { key: 'beforeDispatch' });
+    const isLineRead = method === 'GET' && isAside(requestOptions.signal);
+    if (isLineRead && isLineSilent()) return authoredRefusal('unreachable', { key: 'serviceUnreachable' });
     if (method !== 'GET' && options.canWrite && !options.canWrite()) return authoredRefusal('aborted', { key: 'accountChanged' });
     const headers: Record<string, string> = input === undefined ? {} : { 'content-type': 'application/json' };
     const overridden = requestOptions.bearer !== undefined;
@@ -198,9 +202,12 @@ export function createApiClient(
       () => controller.abort(new Error('Request timed out')),
       requestOptions.timeoutMs ?? options.timeoutMs ?? 15_000,
     );
+    const line = isLineRead ? joinLine(() => controller.abort(new Error('The line is silent'))) : undefined;
+    // The signal that the shared question hears: it has to end with this read, or the question would stay behind in the silence.
+    const sharedSignal = isLineRead ? waitsLike(controller.signal, requestOptions.signal) : requestOptions.signal;
     try {
       const gathered = () =>
-        (!requestOptions.keepalive && !requestOptions.idempotencyKey ? together(url, token, requestOptions.signal) : undefined) ??
+        (!requestOptions.keepalive && !requestOptions.idempotencyKey ? together(url, token, sharedSignal) : undefined) ??
         (!raw && !requestOptions.keepalive && !requestOptions.idempotencyKey
           ? batcher(url, token, credentials, controller.signal, canWaitForPolls(requestOptions.signal))
           : undefined);
@@ -339,6 +346,8 @@ export function createApiClient(
           { key: method === 'GET' ? 'unverifiedRead' : 'unverifiedWrite' },
           response.status,
         );
+      if (method !== 'GET') noteTyped(url, input);
+      noteTyped(url, data.data);
       return { ok: true, data: data.data };
     } catch {
       if (method === 'GET' && requestOptions.signal?.aborted) return authoredRefusal('aborted', { key: 'stopped' });
@@ -347,6 +356,7 @@ export function createApiClient(
       });
     } finally {
       clearTimeout(timeout);
+      line?.left();
       requestOptions.signal?.removeEventListener('abort', cancel);
     }
   }

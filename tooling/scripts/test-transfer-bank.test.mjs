@@ -14,7 +14,7 @@ import {
   syncTransfers,
   stopNames,
 } from './local-test-stack.mjs';
-import { STACK_PORTS as PORTS, slotPorts } from './local-test-facts.mjs';
+import { STACK_PORTS as PORTS, slotPorts, WALK_ORIGIN } from './local-test-facts.mjs';
 
 const name = 'test-transfer-bank';
 const local = {
@@ -39,7 +39,9 @@ test('the stack supplies its own test transfer bank independently of cards and w
     assert.equal(ports[name], ports.bank + 18);
     assert.equal(new Set(Object.values(ports)).size, Object.keys(ports).length);
   }
-  for (const origin of ['https://example.org', PUBLIC_ORIGIN + '.example.org'])
+  assert.equal(transferBankEnv(bank, WALK_ORIGIN, null).RAIL_BANK_URL, url);
+  const near = [WALK_ORIGIN + '.example.org', WALK_ORIGIN + '/', WALK_ORIGIN.replace('https', 'http'), 'https://local-test.invalid', ''];
+  for (const origin of ['https://example.org', PUBLIC_ORIGIN + '.example.org', ...near])
     assert.equal(transferBankEnv(bank, origin, null).RAIL_BANK, undefined);
   for (const [key, value] of Object.entries({
     APP_ENV: 'production',

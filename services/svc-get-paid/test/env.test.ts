@@ -11,6 +11,7 @@ const ALL = {
   GET_PAID_PRACTICE: 'on',
   IDENTITY_URL: 'http://127.0.0.1:2',
   PROTOCOL_URL: 'http://127.0.0.1:3',
+  LEDGER_URL: 'http://127.0.0.1:5',
   INTERNAL_SERVICE_SECRET: 'x'.repeat(32),
   GET_PAID_MONEY_URL: 'http://127.0.0.1:4',
 };

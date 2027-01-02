@@ -57,6 +57,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, UNUSED, testChain, CUSTOMER_O
           : 'TEST-1',
       PROTOCOL_REPRESENTATION_TEXT: PUBLIC_ORIGIN ? NOT_THERE : `TEST representation, not counsel's wording: ${NOT_THERE}`,
       PROTOCOL_WALLET_OWNER_READ_SECRET: secrets.moneyRooms,
+      PROTOCOL_WALLET_STANDS_READ_SECRET: secrets.moneyRooms,
       ...counted(secrets, chain),
       PROTOCOL_WALLET_SESSION_SECRET: `TEST-${createHash('sha256').update(`protocol wallet session\0${secrets.internal}`).digest('hex')}`,
       PROTOCOL_WALLET_SESSION_TTL_SECONDS: '3600',
@@ -76,6 +77,8 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, UNUSED, testChain, CUSTOMER_O
         : { PROTOCOL_WALLET_SANCTIONS: 'TEST:0xe6d1aB28c0f3477FdBdAC2df19743CEae59e8A83' }),
       // Whether somebody's account is paused, asked right before a wallet of ours signs and before anything goes to protected money.
       IDENTITY_URL: urlOf('identity'),
+      // Whether payments are stopped for everybody, asked before a protected account pays somebody.
+      LEDGER_URL: urlOf('ledger'),
       // Whether a permission is the one that closes trades in a freeze. Trade says no to each until its own switch is on.
       TRADE_URL: urlOf('trade'),
       ...(process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'off'

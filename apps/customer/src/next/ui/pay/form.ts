@@ -1,5 +1,6 @@
 /** Paying somebody, asking for money and sharing a bill are one form: an amount, who, and what for. What it holds and what it comes to. */
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { clockTime, dayIn } from '../../../shared/time.ts';
 import { noBetter } from '../../base/cents.ts';
 import { cmp, isDec, neg } from '../../base/dec.ts';
 import { useFrozen } from '../../base/frozen.ts';
@@ -192,7 +193,7 @@ export function usePayForm(asked: PayAsked, leads: Leads) {
             stays({
               is: 'nobody',
               of: [],
-              words: 'Nobody can be found by that handle. They switch it on in their account, or you send them a link.',
+              words: 'No one found with that handle. They switch it on in their account, or you send them a link.',
             });
         });
     }
@@ -400,6 +401,8 @@ export function usePayForm(asked: PayAsked, leads: Leads) {
     note,
     write,
     every,
+    /** A repeat goes from the wallet we made. One that is chosen already stays in sight, so that it can be put back. */
+    oftens: !now?.brought || every !== null,
     times,
     setTimes,
     repeat(next: Every | null) {
@@ -479,18 +482,32 @@ export type PayForm = ReturnType<typeof usePayForm>;
 /** So long a link can be collected, and so long an ask can be paid. */
 export const LINK_DAYS = 7;
 /** What the engine finds in the way, in the language of the form: from the same figures, because it says it in English only. */
-function inTheWay({ field, words }: PayProblem, now: PayNow | null, amount: Dec | null, { lang, say, money }: Speech): string {
+function inTheWay({ field, words }: PayProblem, now: PayNow | null, amount: Dec | null, speech: Speech): string {
+  const { lang, say, money, heard } = speech;
   if (lang === 'en') return words;
+  if (now?.cant) return heard(now.cant);
   if (field !== 'amount') return say('Payments can’t go out right now.');
+  if (now?.brought && now.most) return say('{amount} in {wallet}', { amount: money(sum(noBetter(now.most))), wallet: now.brought });
   if (now?.most === '0') return say('There are no dollars in your wallet.');
   if (now?.most && amount && cmp(amount, now.most) > 0)
     return say(now.saved ? 'You can pay with {amount} now, your savings included.' : 'Your wallet has {amount}.', {
       amount: money(sum(noBetter(now.most))),
     });
-  const left = now?.today?.left ?? '0';
-  return left === '0'
-    ? say('Your limit lets nothing more go now.')
-    : say('Your limit lets {amount} go now.', { amount: money(sum(noBetter(left))) });
+  return now ? limitWords(now, speech) : say('Your limit lets nothing more go now.');
+}
+/** What their limit for 24 hours lets go now, and when more can. The engine says it in English, and here the same figures say it. */
+export function limitWords({ today, keeps }: PayNow, { lang, say, money, date }: Speech): string {
+  if (lang === 'en' && keeps) return keeps.words;
+  const { left = '0', more = null } = today ?? {},
+    next = more && dayIn(more.from) !== dayIn(Date.now()) ? `${date(dayOf(more.from), more.from)}, ` : '';
+  return [
+    left === '0'
+      ? say('Your limit lets nothing more go now.')
+      : say('Your limit lets {amount} go now.', { amount: money(sum(noBetter(left))) }),
+    more ? say('More from {when}: {amount}.', { when: next + clockTime(more.from), amount: money(sum(noBetter(more.amount))) }) : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 }
 /** "1.250" is 1250 in half of the world and 1.25 in the other. */
 function partly(x: Dec): string {

@@ -545,6 +545,15 @@ describe('a change to the account', () => {
   });
 });
 
+// Catches: somebody who freezes and learns only afterwards that a copied trade is still open.
+it.each([{ do: 'freeze', why: 'a break' }, { do: 'freeze', why: 'my own reasons' }, { do: 'someone got in' }] as const)(
+  'says before a freeze that copies and ideas stop, and what they hold stays open: %o',
+  (order) => {
+    const { takes } = orders(facts()).before(order);
+    expect(takes).toContain('Copies and ideas that trade for you stop for good. What they hold stays open, with the stop loss it has.');
+  },
+);
+
 describe('what happened while somebody was away', () => {
   const fill = (params: Record<string, unknown>) =>
     messageOf(
@@ -559,6 +568,20 @@ describe('what happened while somebody was away', () => {
         params,
       }),
     );
+  // Catches: "Tell us how it went" under which nothing can be told.
+  it('opens the letter that it asks about', () => {
+    const asks = partial<Notification>({
+      id: 'n',
+      kind: 'support.rate_request',
+      title: 'How did we do?',
+      body: 'Your support request was resolved. Tell us how it went.',
+      severity: 'info',
+      readAt: null,
+      createdAt: '2026-12-24T10:00:00Z',
+      params: { ticketId: 'the-letter' },
+    });
+    expect(messageOf(asks)).toMatchObject({ about: 'support', letter: 'the-letter' });
+  });
   // Catches: a stop told as an ordinary order, or an amount that isn't the one that was filled.
   it('tells a fill with its own figures, and a stop as a stop', () => {
     expect(fill({ symbol: 'BTC-PERP', side: 'buy', qty: '0.00125', price: '96250.5' })).toMatchObject({
@@ -772,6 +795,46 @@ describe('a warning about protected money', () => {
     expect(told({ from: words, fromAt: new Date(2026, 11, 24, 9, 5).toISOString() })).toContain('from 24 Dec, 09:05.');
     // One that was written before it carried the moment.
     expect(told({ from: words })).toContain(words);
+  });
+});
+
+describe('a notice about money', () => {
+  const told = (kind: string) =>
+    messageOf(
+      partial<Notification>({
+        id: 'n',
+        kind,
+        title: '$50.00 waits for your yes',
+        body: 'Somebody wants to pay.',
+        severity: 'action',
+        readAt: null,
+        createdAt: '2027-01-02T10:00:00Z',
+        params: { amount: '50.00' },
+      }),
+    );
+  // Catches: one that stands under "Money" for nobody, and a question about a card that leads nowhere.
+  it('opens the sale that a cashier asks about, in the right shop', () => {
+    const of = (dollars: string) =>
+      messageOf({
+        ...partial<Notification>({
+          id: 'n',
+          kind: 'bank.shop.refund_asked',
+          title: 'A cashier asks for a refund',
+          body: '',
+          createdAt: '2027-01-02T10:00:00Z',
+        }),
+        readAt: null,
+        severity: 'action',
+        params: { saleId: 'a-sale', dollars },
+      });
+    expect([of('no').place, of('yes').place, of('no').about, of('no').weight]).toEqual(['shop/a-sale', 'till/a-sale', 'money', 'act']);
+  });
+  it('stands under Money, one about its guard under Account, and a question about a card leads to the card', () => {
+    expect(['money.card_asks', 'money.got', 'money.guard.higher_limit'].map((kind) => [told(kind).about, told(kind).place])).toEqual([
+      ['money', 'card'],
+      ['money', undefined],
+      ['security', undefined],
+    ]);
   });
 });
 

@@ -51,6 +51,8 @@ export function billGoes(b: BillLike, now = Date.now(), frozen = false): BillGoe
     case 'arrived':
     case 'stopped':
     case 'returned':
+    case 'returning':
+    case 'kept':
       return { is: 'over' };
     case 'accepted':
     case 'on_way':
@@ -102,7 +104,7 @@ export function billSays(b: BillLike, now = Date.now(), frozen = false): string 
     case 'ending':
       return goes.held
         ? 'It won’t be paid. The money stays set aside until your account is open again.'
-        : 'Cancelled. The bank is checking that the money is back in Spending.';
+        : 'Cancelled. The bank is checking that the money is back.';
     case 'asks':
       return 'Not paid: your account was frozen. You decide what happens with it.';
     case 'paused':

@@ -63,6 +63,8 @@ export interface Money {
   readonly halted?: boolean;
   /** They stopped payments themselves, and none of it can go. */
   readonly stopped?: boolean;
+  /** What of all they can spend may go at this moment, and what keeps the rest. Left out: all of it may, or nobody can tell. */
+  readonly goes?: { readonly now: Dec; readonly by: 'limit' | 'stopped' };
 }
 const yes = (halted: boolean | undefined): string => (halted ? 'once your account is unfrozen and you confirm' : 'once you confirm');
 /** What lies free in Spending. Null: it can't be read, or nobody says it here. Undefined: they have no Spending. */
@@ -70,6 +72,9 @@ export function inSpending(spending: Known<SpendNow | null>): Dec | null | undef
   if (spending.is !== 'known' || spending.value === null) return null;
   return spending.value.parts.find((p) => p.pocket === 'spending')?.amount;
 }
+/** Their dollars lie in their own wallet and nothing of theirs is in Spending, so no bill can be set aside there. An older reading still says it. */
+export const walletAlone = (plan: PaydayPlan, spending: Known<SpendNow | null>): boolean =>
+  plan.dollarsIn === 'wallet' && 'value' in spending && !!spending.value && !spending.value.parts.some((p) => p.pocket === 'spending');
 /** All that they can pay with. A part that can't be read leaves the whole unknown, for it could pay for the bill that seems to lack. */
 const canSpend = (spending: Known<SpendNow | null>): Dec | null =>
   spending.is !== 'known' || spending.value === null || spending.value.parts.some((p) => p.amount === null) ? null : spending.value.now;
@@ -94,6 +99,9 @@ export function moneyOf(
     enRoute: spending.is === 'known' ? (spending.value?.stillComing ?? '0') : '0',
     halted,
     stopped: spending.is === 'known' && !!spending.value?.stopped && isZero(spending.value.today ?? spending.value.now),
+    ...(to === 'wallet' && spending.is === 'known' && spending.value?.today !== undefined
+      ? { goes: { now: spending.value.today, by: spending.value.stopped ? 'stopped' : 'limit' } as const }
+      : {}),
   };
 }
 export function comesIn(plan: PaydayPlan, { fromPayday: arriving, halted }: Partial<Money> = {}, going?: UnderWay): Told {
@@ -140,7 +148,10 @@ export function promised(bills: readonly DueBill[] | undefined, reminders = 0): 
  * Free Spending is without what is set aside already. What still waits to be set aside comes off it here, so nobody spends it twice.
  * Where that isn't enough, this week's payday counts too, as much of it as arrives. The words say that it still needs a yes.
  */
-export function leftOver({ to, inHand, fromPayday, enRoute, halted, stopped, beside }: Money, bills: readonly DueBill[] | undefined): Told {
+export function leftOver(
+  { to, inHand, fromPayday, enRoute, halted, stopped, beside, goes }: Money,
+  bills: readonly DueBill[] | undefined,
+): Told {
   const all = to === 'wallet',
     there = all ? '' : 'in Spending, ';
   if (beside)
@@ -157,12 +168,20 @@ export function leftOver({ to, inHand, fromPayday, enRoute, halted, stopped, bes
     };
   if (inHand === undefined && !bills?.some((b) => b.stage === 'waiting'))
     return { sum: null, words: 'Nothing yet', under: ['Your Spending is still empty'] };
-  const free = inHand ?? '0';
+  const free = inHand ?? '0',
+    // What Money says can go now, where that is less than what is left: the same dollars may never read as more to spend here than there.
+    within = (left: Dec, says: string): Told['under'] =>
+      all && goes && cmp(goes.now, left) < 0
+        ? [`${says}. ${goes.by === 'limit' ? 'Now, within your 24-hour limit: ' : 'Now, with payments stopped: '}`, { of: goes.now }]
+        : [says];
   if (!bills)
     return {
       sum: free,
       words: '',
-      under: [all && stopped ? STOPPED : all ? 'to spend, without knowing your bills' : 'Free in Spending, without knowing your bills'],
+      under:
+        all && stopped
+          ? [STOPPED]
+          : within(free, all ? 'to spend, without knowing your bills' : 'Free in Spending, without knowing your bills'),
     };
   const waits = bills.filter((b) => b.stage === 'waiting'),
     asked = bills.filter((b) => b.stage === 'checking'),
@@ -202,7 +221,8 @@ export function leftOver({ to, inHand, fromPayday, enRoute, halted, stopped, bes
   return {
     sum: after,
     words: '',
-    under: [
+    under: within(
+      after,
       !isZero(need)
         ? all
           ? `to spend, after ${named(waits)}`
@@ -212,6 +232,6 @@ export function leftOver({ to, inHand, fromPayday, enRoute, halted, stopped, bes
           : all
             ? 'to spend'
             : 'free in Spending',
-    ],
+    ),
   };
 }

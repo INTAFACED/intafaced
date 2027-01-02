@@ -259,7 +259,7 @@ it('says that the wallet turned it down when the no was to connecting it for tra
   sign.mockResolvedValueOnce({ status: 'rejected' } as never);
   expect(await inTime(access.allow('trading'))).toEqual({
     refused: 'next.wallet_rejected',
-    words: 'You turned it down in your wallet.',
+    words: 'Rejected in your wallet.',
   });
   expect(sign).toHaveBeenCalledTimes(1);
   expect(asked.filter((path) => path.includes('submit'))).toEqual([]);

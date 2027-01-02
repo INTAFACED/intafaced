@@ -15,6 +15,7 @@ import { div as divScaled, feeOn, text, type Look, type Price, type Rules } from
 import type { Dec, Draft, MarketId, OverTime, Time } from '../../plug';
 import type { Walk } from '../../plug/waits';
 import { bareTradesLine } from '../../base/bare-trades';
+import { knowingOurs, type Cover } from '../../base/cover';
 import { firedWay } from '../../base/fired';
 import { stopNoun } from '../../base/stop-words';
 import { firedOf } from '../orders/guards';
@@ -45,6 +46,8 @@ export interface Own {
   readonly at: Time | null;
   readonly positions: readonly VenuePosition[];
   readonly orders: readonly VenueOrder[];
+  /** What protects each open trade, with what our server holds. The judge sees the exchange's orders alone, and its sentences are told with this. */
+  readonly covers: ReadonlyMap<MarketId, Cover>;
   /** When an order was placed, by the id it has here. One that is missing has no date. */
   readonly placedAt: ReadonlyMap<string, Time>;
   readonly markets: readonly MarketRules[];
@@ -107,7 +110,8 @@ const STOP_TAKES = SCALE / 10n;
 const of = (value: string): Scaled => dec(value) ?? ZERO;
 
 /** The exchange's own name of a market, which the judge knows them by: "BTC", "xyz:NVDA", and a coin bought outright as "PURR/USDC". */
-const nameOf = ({ kind, baseAsset, quoteAsset }: MarketRules): string => (kind === 'perpetual' ? baseAsset : `${baseAsset}/${quoteAsset}`);
+export const nameOf = ({ kind, baseAsset, quoteAsset }: MarketRules): string =>
+  kind === 'perpetual' ? baseAsset : `${baseAsset}/${quoteAsset}`;
 const listOf = (coin: string): string => (coin.includes(':') ? coin.slice(0, coin.indexOf(':')) : '');
 
 /** Null: a part of its rules isn't known, and then no sum about it holds. */
@@ -190,7 +194,7 @@ const unbacked = (own: Own, coins: ReadonlyMap<MarketId, string>): VenuePosition
       );
 
 /** The account as the judge reads any other. */
-function accountOf(own: Own, coins: ReadonlyMap<MarketId, string>): PublicAccount {
+export function accountOf(own: Own, coins: ReadonlyMap<MarketId, string>): PublicAccount {
   const coin = (market: MarketId): string => coins.get(market) ?? market;
   // Those of an entry that hasn't filled go with it, and protect nothing yet.
   const orders = own.orders.filter((one) => one.waitsForEntry !== true);
@@ -272,8 +276,14 @@ function sightOf(own: Own, account: PublicAccount): Sight {
   return { until: own.now + DAY_MS, account, look, pricedAt: () => own.pricedAt, book, known: new Set(ours) };
 }
 /** The night's judge on it. Nothing stands in for a stop. */
-const judged = (own: Own, account: PublicAccount, worstDay?: Readonly<Record<MarketId, WorstDay>> | null): Judged =>
-  judge(factsOf(sightOf(own, account)), { worstDay: worstDay ?? null });
+export const judged = (own: Own, account: PublicAccount, worstDay?: Readonly<Record<MarketId, WorstDay>> | null): Judged =>
+  judge(factsOf(sightOf(own, account)), {
+    worstDay: worstDay ?? null,
+    bare: (trades) => {
+      const markets = new Map(own.markets.map((one) => [nameOf(one), one.symbol]));
+      return bareTradesLine(trades.map((one) => ({ ...one, cover: own.covers.get(markets.get(one.market) ?? one.market) })))?.words ?? null;
+    },
+  });
 
 /** The same look for whoever asks what may leave trading, and the market of each coin the exchange names. */
 export function lookAt(own: Own): { readonly sight: Sight; readonly marketOf: (coin: string) => MarketId } {
@@ -547,7 +557,9 @@ export function walkOf(own: Own, worstDay?: Readonly<Record<MarketId, WorstDay>>
     const noStop = answer.why
       .filter(({ what }) => what === 'no stop')
       .map(({ market }) => own.positions.find((one) => coins.get(one.symbol) === market));
-    const line = bareTradesLine(noStop.flatMap((one) => (one ? [{ ...bareOf(one), maxLoss: '0' }] : [])));
+    const line = bareTradesLine(
+      noStop.flatMap((one) => (one ? [{ ...bareOf(one), maxLoss: '0', cover: own.covers.get(one.symbol) }] : [])),
+    );
     if (line) return { ...say('not yet', line.words), bare: noStop.flatMap((one) => (one ? [one.symbol] : [])) };
     return say('cant tell', `I couldn’t read the money behind your ${coinOf(unread.symbol)} position.`);
   }
@@ -641,7 +653,13 @@ export function walkOf(own: Own, worstDay?: Readonly<Record<MarketId, WorstDay>>
     const more = why.length - 1;
     const rest = more === 0 ? '' : more === 1 ? ' One more thing is missing.' : ` ${more} more things are missing.`;
     // Trades without a stop are all named in one sentence, the judge's own.
-    const out = say('not yet', first.what === 'no stop' ? answer.line : `${first.words}${extraLine}${rest}`, fix);
+    const out = say(
+      'not yet',
+      first.what === 'no stop'
+        ? answer.line
+        : `${knowingOurs(first.words, own.covers.get(markets.get(first.market ?? '') ?? ''))}${extraLine}${rest}`,
+      fix,
+    );
     const named = Object.fromEntries(
       why.flatMap(({ what, market }) => {
         const id = market === null ? undefined : markets.get(market);

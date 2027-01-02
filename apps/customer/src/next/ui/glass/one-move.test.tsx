@@ -230,15 +230,15 @@ test.each([
   ['the Mac', () => <MoveCard id="send:1" />],
   ['the phone', () => <MoveIs id="send:1" />],
 ])('on %s a payment that waits is offered more for with the very figure on the button, and a no is said', async (_, page) => {
-  const reply = vi.fn<Money['reply']>(async () => ({ refused: 'x', words: 'The payment still waits with the fee it had.' })),
+  const reply = vi.fn<Money['reply']>(async () => ({ refused: 'x', words: 'The payment is still pending at its old fee.' })),
     waits = move('send:1', HERE, { state: 'moving', endedAt: null, raise: { asset: 'ETH', most: '0.000975' } });
   draw(plugOf({ is: 'known', value: [waits], at: 1 }, [], [], reply), page());
   const press = [...box.querySelectorAll('button')].find((x) => x.textContent?.includes('Raise the fee to at most 0.000975 ETH'))!;
   await act(async () => press.click());
   expect(reply.mock.calls).toEqual([['send:1', { raise: '0.000975' }]]);
-  expect(box.textContent).toContain('The payment still waits with the fee it had.');
+  expect(box.textContent).toContain('The payment is still pending at its old fee.');
   draw(plugOf({ is: 'known', value: [{ ...waits, raise: undefined! }], at: 1 }, [], [], reply), page());
-  expect(box.textContent).toContain('The payment still waits with the fee it had.');
+  expect(box.textContent).toContain('The payment is still pending at its old fee.');
   draw(plugOf({ is: 'known', value: [{ ...waits, state: 'arrived', endedAt: 2 }], at: 1 }, [], [], reply), page());
   expect(box.textContent).not.toContain('Raise the fee');
 });

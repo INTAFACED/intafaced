@@ -43,7 +43,7 @@ export default {
     'Línea discontinua · mark &nbsp; &nbsp; Movimiento en tu contra · escala logarítmica',
   '{a} Stop loss': '{a} Stop loss',
   'Nights with a stop loss, take profit or liquidation': 'Noches con un stop loss, take profit o liquidación',
-  'We are finding out whether your money left {place}. Don’t bring it a second time.':
+  'Not confirmed yet whether your money left {place}. Don’t move it again.':
     'Estamos averiguando si tu dinero salió de {place}. No lo traigas una segunda vez.',
   'Your money is on its way from {place}. You can pay as soon as it is in your wallet.':
     'Tu dinero viene en camino desde {place}. Puedes pagar en cuanto esté en tu billetera.',
@@ -56,43 +56,42 @@ export default {
   'After the first': 'Después del primero',
   'After it': 'Después',
   '{cash} in your wallet, {earning} earning': '{cash} en tu billetera, {earning} ganando',
-  'You allow {length} payments of {sum} to {who}, one after the other, and nothing else. You can stop what hasn’t gone yet at any time.':
+  'You allow {length} payments of {sum} to {who}, one after the other, and nothing else. You can stop the remaining ones at any time.':
     'Permites {length} pagos de {sum} a {who}, uno tras otro, y nada más. Puedes detener en cualquier momento lo que aún no haya salido.',
   'You put {amount} aside for whoever opens the link first. Send it only to who should have it. Until it is collected you can take it back.':
     'Apartas {amount} para quien abra primero el enlace. Envíalo solo a quien deba tenerlo. Hasta que se cobre, puedes recuperarlo.',
-  'There isn’t enough in your wallet for all of them yet. One that finds too little doesn’t go.':
+  'Your balance doesn’t cover all of them yet. A payment without enough balance is skipped.':
     'Todavía no hay suficiente en tu billetera para todos. El que encuentre poco no sale.',
-  'Being sent, no second press needed': 'Enviándose, no hace falta pulsar otra vez',
+  'Sending. Don’t press again': 'Enviándose, no hace falta pulsar otra vez',
   'Being sent': 'Enviándose',
   'Raise the fee': 'Subir la comisión',
   'You collected it: {day}. It is in your wallet.': 'Lo cobraste: {day}. Está en tu billetera.',
-  'Nobody can say right now whether it can still be collected.': 'Ahora nadie puede decir si todavía se puede cobrar.',
+  'We can’t check right now whether it can still be collected.': 'Ahora nadie puede decir si todavía se puede cobrar.',
   'Take {amount}': 'Cobrar {amount}',
   'Reading the link.': 'Leyendo el enlace.',
   'somebody else now': 'ahora es otra persona',
   'was @{was}': 'era @{was}',
   'This can’t be read right now. Everything else works.': 'Esto no se puede leer ahora. Todo lo demás funciona.',
-  'You confirm that it’s you': 'Confirmas que eres tú',
   'Your wallet signs it': 'Tu billetera lo firma',
   'It arrives in your wallet': 'Llega a tu billetera',
   'The network confirms it': 'La red lo confirma',
   'It leaves {place}': 'Sale de {place}',
   'Bring {amount} over from {place}. {arrives} arrives in your wallet.': 'Traer {amount} desde {place}. {arrives} llegan a tu billetera.',
-  'You brought over the same amount a short while ago. Bring it once more?': 'Trajiste la misma cantidad hace poco. ¿Traerla una vez más?',
-  'This can’t be brought over right now. Nothing left. Try again in a moment.':
+  'You moved the same amount a short while ago. Move it again?': 'Trajiste la misma cantidad hace poco. ¿Traerla una vez más?',
+  'This can’t be moved right now. Nothing was sent. Try again in a moment.':
     'Esto no se puede traer ahora. No salió nada. Inténtalo de nuevo en un momento.',
   'On the network': 'En la red',
   'It is still in {place}.': 'Todavía está en {place}.',
-  'How much arrives isn’t known yet.': 'Aún no se sabe cuánto llega.',
-  'Nothing has left yet.': 'Todavía no salió nada.',
-  'No answer yet. Don’t bring it over a second time.': 'Aún sin respuesta. No lo traigas una segunda vez.',
-  'It takes longer than usual. Don’t bring it over a second time.': 'Tarda más de lo normal. No lo traigas una segunda vez.',
+  'Amount received not known yet.': 'Aún no se sabe cuánto llega.',
+  'Nothing sent yet.': 'Todavía no salió nada.',
+  'No response yet. Don’t move it again.': 'Aún sin respuesta. No lo traigas una segunda vez.',
+  'Taking longer than usual. Don’t move it again.': 'Tarda más de lo normal. No lo traigas una segunda vez.',
   'It is being sent.': 'Se está enviando.',
   'Should arrive: {time}': 'Debería llegar: {time}',
   '{name} can’t be looked up right now.': '{name}: ahora no se puede buscar.',
   'Who do you mean?': '¿A quién te refieres?',
   'That can’t be a handle. Type theirs, or leave it out.': 'Eso no puede ser un nombre de usuario. Escribe el suyo, o déjalo vacío.',
-  'Nobody can be found by that handle. They switch it on in their account, or you send them a link.':
+  'No one found with that handle. They switch it on in their account, or you send them a link.':
     'Nadie aparece con ese nombre de usuario. Se activa en su cuenta, o puedes enviarle un enlace.',
   'A wallet address can’t be paid here. Use their name.': 'Aquí no se puede pagar a una dirección de billetera. Usa su nombre.',
   'A handle has letters, digits and _ only.': 'Un nombre de usuario solo lleva letras, cifras y _.',
@@ -122,7 +121,7 @@ export default {
   'I know that {name} is somebody else now than the one I knew.': 'Sé que {name} es ahora otra persona, no la que yo conocía.',
   'Not due yet': 'Aún no toca',
   'Being stopped': 'Deteniéndose',
-  'Didn’t go through, nothing was taken': 'No se completó, no se cobró nada',
+  'Failed. Nothing was charged': 'No se completó, no se cobró nada',
   'Not paid: your account was frozen': 'Sin pagar: tu cuenta estaba congelada',
   'Said no': 'Dijo que no',
   'Not collected yet': 'Aún sin cobrar',
@@ -134,85 +133,84 @@ export default {
   'Stopped, {gone} of {all} went out: {paid}': 'Detenido, salieron {gone} de {all}: {paid}',
   'It is what you pay them {often}.': 'Es lo que le pagas {often}.',
   'It was part of what you paid them {often}.': 'Era parte de lo que le pagabas {often}.',
-  '{amount} to {name} is on its way already.': '{amount} para {name} ya están en camino.',
+  '{amount} to {name} is already on its way.': '{amount} para {name} ya están en camino.',
   '{amount} reached {name} just now.': '{amount} le llegaron a {name} ahora mismo.',
-  '{amount} to {name} didn’t get through. You can try that one again.':
-    '{amount} para {name} no se completaron. Puedes intentar ese pago otra vez.',
+  '{amount} to {name} failed. You can retry it.': '{amount} para {name} no se completaron. Puedes intentar ese pago otra vez.',
   'You pay {name} {amount} {often} already, next on {day}.': 'Ya le pagas a {name} {amount} {often}, el próximo el {day}.',
   'You pay {name} {amount} {often} already.': 'Ya le pagas a {name} {amount} {often}.',
   'This one goes on top of that.': 'Este va aparte.',
   'Usually settled within a minute.': 'Suele liquidarse en un minuto.',
   'Usually settled within {n} minutes.': 'Suele liquidarse en {n} minutos.',
   '{gone} of {all} went out, {paid} in all.': 'Salieron {gone} de {all}, {paid} en total.',
-  'None of it went out, so nothing was taken.': 'No salió ninguno, así que no se cobró nada.',
-  'It may still go out, until {day}.': 'Todavía puede salir, hasta el {day}.',
-  'If you confirmed it, it may still go out, until {day}.': 'Si lo confirmaste, todavía puede salir, hasta el {day}.',
-  'If you confirmed it, it may still go out.': 'Si lo confirmaste, todavía puede salir.',
-  'There isn’t enough in the wallet it comes from. It goes by itself once there is, or not at all.':
+  'Nothing went out and nothing was charged.': 'No salió ninguno, así que no se cobró nada.',
+  'It can still go out until {day}.': 'Todavía puede salir, hasta el {day}.',
+  'If you confirmed it, it can still go out until {day}.': 'Si lo confirmaste, todavía puede salir, hasta el {day}.',
+  'If you confirmed it, it can still go out.': 'Si lo confirmaste, todavía puede salir.',
+  'Balance too low in the wallet that pays. It goes out automatically once there is enough, or not at all.':
     'No hay suficiente en la billetera de la que sale. Sale solo en cuanto haya, o no sale.',
   'Nothing was sent, and nobody can collect it. Make a new link if you still want one.':
     'No se envió nada, y nadie puede cobrarlo. Crea un enlace nuevo si todavía quieres uno.',
-  'Nothing was sent, and it never goes by itself. Once your account is open you can pay it now, until {day}, or leave it.':
+  'Nothing was sent, and it won’t go out on its own. Once your account is unfrozen, you can pay it, until {day}, or leave it.':
     'No se envió nada, y nunca sale solo. Cuando tu cuenta esté abierta puedes pagarlo ahora, hasta el {day}, o dejarlo.',
-  'Nothing was sent, and it never goes by itself. Once your account is open you can pay it now, or leave it.':
+  'Nothing was sent, and it won’t go out on its own. Once your account is unfrozen, you can pay it, or leave it.':
     'No se envió nada, y nunca sale solo. Cuando tu cuenta esté abierta puedes pagarlo ahora, o dejarlo.',
   'If you leave it, the {amount} is yours to spend again.': 'Si lo dejas, vuelves a tener los {amount} para gastar.',
-  'Nothing was sent, and it can’t go any more.': 'No se envió nada, y ya no puede salir.',
-  'Nobody can collect it while your account is frozen. If nobody has it by {day}, it comes back to you.':
+  'Nothing was sent, and it can no longer go out.': 'No se envió nada, y ya no puede salir.',
+  'Nobody can collect it while your account is frozen. If it isn’t collected by {day}, it comes back to you.':
     'Nadie puede cobrarlo mientras tu cuenta esté congelada. Si nadie lo cobra antes del {day}, vuelve a ti.',
   'Nobody can collect it while your account is frozen.': 'Nadie puede cobrarlo mientras tu cuenta esté congelada.',
-  'Paused: you froze your account. What comes due while it is frozen isn’t paid later by itself.':
+  'Paused: you froze your account. Payments due while it is frozen aren’t made up later.':
     'En pausa: congelaste tu cuenta. Lo que venza mientras está congelada no se paga solo después.',
   'It went out before you froze your account and can’t be called back. It can still arrive.':
     'Salió antes de que congelaras tu cuenta y no se puede recuperar. Todavía puede llegar.',
-  'We are still checking whether it can go. Nothing leaves before that.':
-    'Aún estamos comprobando si puede salir. Antes de eso no sale nada.',
-  'Payments go out a little later than usual right now. It goes by itself, and only once.':
+  'Still being checked. Nothing is sent before that.': 'Aún estamos comprobando si puede salir. Antes de eso no sale nada.',
+  'Payments are delayed right now. It goes out automatically, and only once.':
     'Ahora los pagos salen un poco más tarde de lo normal. Sale solo, y una sola vez.',
   'The page closed before you signed it, so nothing was sent. You can still pay it now, or leave it.':
     'La página se cerró antes de que lo firmaras, así que no se envió nada. Todavía puedes pagarlo ahora, o dejarlo.',
   'The page closed before you signed it, so nothing was sent. Start a new one if you still want it.':
     'La página se cerró antes de que lo firmaras, así que no se envió nada. Empieza uno nuevo si todavía lo quieres.',
-  'The network fee rose after it was sent, so it waits. Raise the fee and the same payment goes in its place: only one can arrive. We pay the fee.':
+  'The network fee rose after it was sent, so it is pending. Raise the fee to replace it with the same payment: only one can arrive. We pay the fee.':
     'La comisión de la red subió después de enviarlo, así que espera. Sube la comisión y el mismo pago sale en su lugar: solo uno puede llegar. La comisión la pagamos nosotros.',
-  'The network fee rose, and we are raising ours. It is the same payment in the same place: only one can arrive.':
+  'The network fee rose, so we are replacing it with a higher fee. It is the same payment: only one can arrive.':
     'La comisión de la red subió, y estamos subiendo la nuestra. Es el mismo pago en el mismo lugar: solo uno puede llegar.',
-  'Usually under a minute. It isn’t there yet.': 'Suele tardar menos de un minuto. Todavía no llegó.',
-  'It is there. For a few more minutes the network could still undo it.':
-    'Ya llegó. Durante unos minutos más, la red todavía podría deshacerlo.',
-  'Nobody can say yet whether it arrived. Don’t pay it a second time: this page asks again by itself, and says so as soon as it is known.':
+  'Usually under a minute. Not arrived yet.': 'Suele tardar menos de un minuto. Todavía no llegó.',
+  'Arrived. The network can still reverse it for a few minutes.': 'Ya llegó. Durante unos minutos más, la red todavía podría deshacerlo.',
+  'Not confirmed yet whether it arrived. Don’t pay again. This page keeps checking and updates once it is known.':
     'Nadie puede decir aún si llegó. No lo pagues una segunda vez: esta página vuelve a preguntar sola, y lo dice en cuanto se sepa.',
   'The connection broke.': 'Se cortó la conexión.',
   'It never got through.': 'No llegó a completarse.',
-  'If you try it again, it is the very same one, so it can never go twice.':
+  'Retrying sends the same payment, so it can’t go out twice.':
     'Si lo intentas otra vez, es exactamente el mismo, así que nunca puede salir dos veces.',
   'It was opened in another tab, on another device, or here before you signed out.':
     'Se abrió en otra pestaña, en otro dispositivo, o aquí antes de que cerraras sesión.',
-  'Finish this one instead of a new one: it can never go twice.': 'Termina este en vez de crear uno nuevo: nunca puede salir dos veces.',
-  'Or leave it, and it never goes.': 'O déjalo, y no sale nunca.',
-  'Leave it, and it never goes.': 'Déjalo, y no sale nunca.',
-  'It didn’t go, and nothing was sent.': 'No salió, y no se envió nada.',
-  'It doesn’t go by itself. You can try it again, or pay something else.': 'No sale solo. Puedes intentarlo otra vez, o pagar otra cosa.',
+  'Finish this one instead of starting a new one: it can’t go out twice.':
+    'Termina este en vez de crear uno nuevo: nunca puede salir dos veces.',
+  'Or leave it, and it never goes out.': 'O déjalo, y no sale nunca.',
+  'Leave it, and it never goes out.': 'Déjalo, y no sale nunca.',
+  'It failed. Nothing was sent.': 'No salió, y no se envió nada.',
+  'It isn’t retried automatically. You can retry it, or pay something else.':
+    'No sale solo. Puedes intentarlo otra vez, o pagar otra cosa.',
   'Once the network confirms it, the {amount} is yours to spend again.':
     'Cuando la red lo confirme, vuelves a tener los {amount} para gastar.',
-  'Until the network confirms the stop, it can still be paid.': 'Hasta que la red confirme la detención, todavía se puede pagar.',
+  'Until the network confirms the stop, it can still go out.': 'Hasta que la red confirme la detención, todavía se puede pagar.',
   'They can pay until {fullDay}.': 'Pueden pagar hasta el {fullDay}.',
-  'It is yours once the network has it. Until then it could still go back.':
+  'It is yours once the network confirms it. Until then it can still go back.':
     'Es tuyo cuando la red lo tenga. Hasta entonces todavía podría volver.',
   '{who} paid you': '{who} te pagó',
   '{who} asked you': '{who} te pidió',
   'Shared bill': 'Cuenta compartida',
   'Everybody paid': 'Todos pagaron',
   '{paid} of {length} paid': '{paid} de {length} pagaron',
-  'Of {open} nobody can say yet whether it went out.': 'De {open}, nadie puede decir aún si salieron.',
+  'Of {open} it isn’t confirmed yet whether it went out.': 'De {open}, nadie puede decir aún si salieron.',
   Identical: 'Idéntico',
   'Setting a stop loss on {c} at {px}': 'Poner un stop loss en {c} a {px}',
   'Moving the {c} stop loss to entry': 'Mover el stop loss de {c} a la entrada',
   'Removing the {c} stop loss': 'Quitar el stop loss de {c}',
   'Setting a take profit on {c} at {px}': 'Poner un take profit en {c} a {px}',
   'Removing the {c} take profit': 'Quitar el take profit de {c}',
-  'Stop loss and take profit edits apply to market closes only in ten-minute replay. Use Edit exits separately.':
-    'Los cambios de stop loss y take profit valen solo para cierres a mercado en la repetición de diez minutos. Usa Editar salidas por separado.',
+  'Stop loss and take profit edits apply to market closes only in a replay. Use Edit exits separately.':
+    'Los cambios de stop loss y take profit valen solo para cierres a mercado en la repetición. Usa Editar salidas por separado.',
   'Give back': 'Devolver',
   'This wasn’t given back. Nothing has moved.': 'Esto no se devolvió. No se movió nada.',
   'Giving back…': 'Devolviendo…',
@@ -222,7 +220,7 @@ export default {
   'Day {n}, closed': 'Día {n}, cerrado',
   'Since you last closed': 'Desde tu último cierre',
   Cash: 'Efectivo',
-  'We can’t see right now what came to your wallet, so nobody can check this. Keep the book open to retry automatically.':
+  'Your wallet’s incoming payments can’t be read right now, so this can’t be checked. Keep the book open to retry automatically.':
     'Ahora no podemos ver lo que llegó a tu billetera, así que nadie puede comprobarlo. Deja el libro abierto para reintentar automáticamente.',
   'Not closed yet. Press again: it stays one day.': 'Aún sin cerrar. Pulsa otra vez: sigue siendo un solo día.',
   'Can’t read your book right now. Keep this page open.': 'Ahora no se puede leer tu libro. Deja esta página abierta.',
@@ -235,7 +233,7 @@ export default {
   'This isn’t in the book.': 'Esto no está en el libro.',
   'Write it down again': 'Anotarlo otra vez',
   'Leave it out': 'Dejarlo fuera',
-  'No answer from the shop’s book yet. It is kept here and goes in by itself, once.':
+  'No answer from the shop’s book yet. It is saved here and recorded automatically, once.':
     'El libro de la tienda aún no responde. Se guarda aquí y entra solo, una vez.',
   'Right to the rupiah': 'Exacto hasta la rupia',
   'Right to the cent': 'Exacto hasta el centavo',
@@ -653,17 +651,17 @@ export default {
     'Nuestra app no saca nada de él entonces. La billetera que creamos para ti tampoco entrega nada. Pero si trajiste tu billetera diaria, o sacaste su clave, quien tenga esa clave puede retirar hasta {sum} hoy sin nosotros. Detenlo también en la red.',
   'Our app takes nothing out of it then. But whoever has the passkey or the key of your everyday wallet can take up to {sum} today without us. Stop it on the network too.':
     'Nuestra app no saca nada de él entonces. Pero quien tenga la llave de acceso o la clave de tu billetera diaria puede retirar hasta {sum} hoy sin nosotros. Detenlo también en la red.',
-  'Usually settled within a minute. Until the network confirms the stop, it can still be paid.':
+  'Usually settled within a minute. Until the network confirms the stop, it can still go out.':
     'Suele liquidarse en un minuto. Hasta que la red confirme la detención, todavía se puede pagar.',
-  'Usually settled within {n} minutes. Until the network confirms the stop, it can still be paid.':
+  'Usually settled within {n} minutes. Until the network confirms the stop, it can still go out.':
     'Suele liquidarse en {n} minutos. Hasta que la red confirme la detención, todavía se puede pagar.',
-  '{gone} of {all} went out, {paid} in all. Until the network confirms the stop, what hasn’t gone out can still be paid.':
+  '{gone} of {all} went out, {paid} in all. Until the network confirms the stop, the remaining payments can still go out.':
     'Salieron {gone} de {all}, {paid} en total. Hasta que la red confirme la detención, lo que aún no salió todavía se puede pagar.',
-  '{gone} of {all} went out, {paid} in all. Usually settled within a minute. Until the network confirms the stop, what hasn’t gone out can still be paid.':
+  '{gone} of {all} went out, {paid} in all. Usually settled within a minute. Until the network confirms the stop, the remaining payments can still go out.':
     'Salieron {gone} de {all}, {paid} en total. Suele liquidarse en un minuto. Hasta que la red confirme la detención, lo que aún no salió todavía se puede pagar.',
-  '{gone} of {all} went out, {paid} in all. Usually settled within {n} minutes. Until the network confirms the stop, what hasn’t gone out can still be paid.':
+  '{gone} of {all} went out, {paid} in all. Usually settled within {n} minutes. Until the network confirms the stop, the remaining payments can still go out.':
     'Salieron {gone} de {all}, {paid} en total. Suele liquidarse en {n} minutos. Hasta que la red confirme la detención, lo que aún no salió todavía se puede pagar.',
-  '{gone} of {all} went out, {paid} in all. Of {open} nobody can say yet whether it went out.':
+  '{gone} of {all} went out, {paid} in all. Of {open} it isn’t confirmed yet whether it went out.':
     'Salieron {gone} de {all}, {paid} en total. De {open}, nadie puede decir aún si salieron.',
   'The file intafaced-{id}.mjs is in Downloads and needs Node 22 or later. {a}':
     'El archivo intafaced-{id}.mjs está en Descargas y necesita Node 22 o posterior. {a}',

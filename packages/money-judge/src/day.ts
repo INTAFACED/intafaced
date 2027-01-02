@@ -454,14 +454,17 @@ const handed = (providers: readonly Provider[]): string =>
 
 /** So long, and so often looked at from beginning to end, before something that doesn't move is called stuck: on a full machine one look can take many seconds. */
 const [QUIET_MS, QUIET_LOOKS, MOST_MS] = [15_000, 10, 180_000];
+/** And so long altogether: where always something more is planned, that never ends by itself. */
+const LAST_MS = 1_800_000;
 /** Time goes on until nothing is under way any more. It may take the service as long as it says it does, and not for ever. */
 async function settles(book: Book, { parts, rounds }: { parts: readonly Part[]; rounds: () => Promise<boolean> }): Promise<void> {
   const { world } = book;
   let left: string[] = [];
-  let [since, looks] = [performance.now(), 0];
+  const began = performance.now();
+  let [since, looks] = [began, 0];
   const isStuck = (): boolean => {
     const ms = performance.now() - since;
-    return ms > MOST_MS || (ms > QUIET_MS && looks >= QUIET_LOOKS);
+    return performance.now() - began > LAST_MS || ms > MOST_MS || (ms > QUIET_MS && looks >= QUIET_LOOKS);
   };
   while (!isStuck()) {
     await world.blocks(16);

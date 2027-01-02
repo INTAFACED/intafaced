@@ -110,7 +110,6 @@ export default {
   'Counted in dollars. Count in {to}': 'Contado en dólares. Contar en {to}',
   'Counted in {unit}. Count in dollars': 'Contado en {unit}. Contar en dólares',
   'Counted in {unit}. Count in {to}': 'Contado en {unit}. Contar en {to}',
-  'At a price': 'A un precio',
   'It waits until the price is there. Nothing is traded before that.': 'Espera hasta que el precio llegue. Antes no se opera nada.',
   'The market is already at this price, so it trades at once.': 'El mercado ya está en este precio, así que se ejecuta al instante.',
   'Your open trades aren’t up to date. Check again in a moment.':
@@ -422,7 +421,7 @@ export default {
   'Needs your wallet signature.': 'Necesita la firma de tu billetera.',
   'Bill reminders': 'Recordatorios de facturas',
   '+ Add reminder': '+ Añadir recordatorio',
-  'Review bills and reminders in Pay yourself.': 'Revisa facturas y recordatorios en Pay yourself.',
+  'Review bills and reminders in Pay yourself.': 'Revisa facturas y recordatorios en Págate a ti.',
   'Can be paid by name now': 'Ya se puede pagar por nombre',
   'It can’t be read right now': 'Ahora no se puede leer',
   '{cash} to pay by name': '{cash} para pagar por nombre',
@@ -486,6 +485,8 @@ export default {
   'Checking price and account again': 'Comprobando otra vez el precio y la cuenta',
   'On its way, no second press needed': 'En camino, no hace falta pulsar otra vez',
   'Not set yet. Review order': 'Todavía sin poner. Revisa la orden',
+  'Not moved yet. Review order': 'Todavía sin mover. Revisa la orden',
+  'Not changed yet. Review order': 'Todavía sin cambiar. Revisa la orden',
   'It sells': 'Se vende',
   'Order value': 'Valor de la orden',
   'Worst price': 'Peor precio',
@@ -503,13 +504,13 @@ export default {
   'Liq. price': 'Precio de liq.',
   'once it fills': 'cuando se ejecute',
   'Send to this address': 'Enviar a esta dirección',
-  'No answer yet. It may have gone out, so it isn’t sent again. Look under Activity.':
+  'No response yet. It may have gone out, so it isn’t sent again. Check Activity.':
     'Sin respuesta todavía. Puede haber salido, así que no se envía de nuevo. Mira en Actividad.',
   'Look once, then hold to send': 'Mira una vez y luego mantén pulsado para enviar',
   'Takes about': 'Tarda unos',
   '{base} liquidation moves to': 'La liquidación de {base} pasa a',
   'It goes as': 'Sale como',
-  'Agree to the line above first.': 'Acepta primero la línea de arriba.',
+  'Accept the line above first.': 'Acepta primero la línea de arriba.',
   'Move {exact} from trading first': 'Mueve primero {exact} desde trading',
   'Hold to send {amountIs}': 'Mantén pulsado para enviar {amountIs}',
   'Hold to withdraw {amountIs}': 'Mantén pulsado para retirar {amountIs}',
@@ -517,7 +518,7 @@ export default {
   'Hold to bring all of it': 'Mantén pulsado para traerlo todo',
   'Hold to bring {amount}': 'Mantén pulsado para traer {amount}',
   'What happens then': 'Qué pasa después',
-  'No answer yet. It may be sold, so it isn’t sent again. Look under Activity.':
+  'No response yet. It may be sold, so it isn’t sent again. Check Activity.':
     'Sin respuesta todavía. Puede estar vendido, así que no se envía de nuevo. Mira en Actividad.',
   'Look once, then hold to sell': 'Mira una vez y luego mantén pulsado para vender',
   'Reading the price…': 'Leyendo el precio…',
@@ -573,4 +574,6 @@ export default {
   'A recorded trade': 'Una operación grabada',
   '{whenOf} · Recorded prices': '{whenOf} · Precios grabados',
   'The chart is on its way…': 'El gráfico está en camino…',
+  'How much to buy': 'Cuánto comprar',
+  'How much to short': 'Cuánto abrir en short',
 };

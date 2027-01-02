@@ -8,6 +8,7 @@ import {
   hashTypedData,
   http,
   keccak256,
+  parseAbiItem,
   parseEther,
   zeroAddress,
   type Address,
@@ -47,7 +48,7 @@ const parts = JSON.parse(readFileSync(new URL('../../contracts/keeper/safe-1.4.1
 >;
 
 /** Short waits. The rules between them are the contract's own. */
-const WAITS = { slow: 60n, recovery: 90n, appeal: 70n, overrule: 150n, silence: 120n, notice: 100n };
+const WAITS = { slow: 60n, agreed: 20n, recovery: 90n, appeal: 70n, overrule: 150n, silence: 120n, notice: 100n };
 /** What a guardian's wallet shows and signs. */
 const RECOVER = {
   Recover: [
@@ -115,7 +116,7 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
       since: (chainId, account) => store.since(chainId, account),
       vouches: memoryVouches(),
       mayHandIn: (who) => (counted.push(who), true),
-      whileFrozen: whileFrozen({ freeze: { frozen: async () => frozen }, peopleOf: async () => [] }),
+      whileFrozen: whileFrozen({ freeze: { frozen: async () => frozen }, stop: { stopped: async () => false }, peopleOf: async () => [] }),
       paysNobody: async () => false,
       whichWallet: whichWallet({ made: async () => [daily.address, ...more], all: async () => [daily.address, ...more] }),
       sends,
@@ -200,7 +201,7 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
 
   // Catches: the contract, the keys a wallet really has and the text a guardian signs not fitting together on a chain, which the Foundry tests can't see.
   it('is found at its address, with the waits it was given', async () => {
-    const waits = { slow: 60, recovery: 90, appeal: 70, overrule: 150, silence: 120, notice: 100 };
+    const waits = { slow: 60, agreed: 20, recovery: 90, appeal: 70, overrule: 150, silence: 120, notice: 100 };
     const look = (at: Address) => keeperPlaces({ keepers: new Map([[chain.id, at]]), nodeOf: () => rpcUrl, dollarsOn: () => new Set() })();
     expect(await look(keeper)).toEqual([{ state: 'ready', chainId: chain.id, keeper, waits, dollars: [], lets: ['heir'] }]);
     expect(await look(coin)).toEqual([{ state: 'other_code', chainId: chain.id }]);
@@ -509,7 +510,19 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     expect(await handedIn(owner, call('setDaily', [safe, key.address]))).toBe('not yours');
     expect(await handedIn(fresh, call('setDaily', [safe, key.address]))).toBe('done');
     // What the everyday key has left is counted out of the contract's own memory, and what it tells one address is never more.
-    const held0 = (await look()).tokens.find((one) => one.token === coin);
+    const seen = await look();
+    const held0 = seen.tokens.find((one) => one.token === coin);
+    // Catches: a payment that lies there and isn't told, or told with another block. The app would count it twice until the exchange says that it arrived.
+    expect(seen.came).toMatchObject({ tokens: [coin] });
+    const [given] = await clients.publicClient.getLogs({
+      address: coin,
+      event: parseAbiItem('event Transfer(address indexed from, address indexed to, uint256 value)'),
+      args: { from: zeroAddress, to: safe },
+      fromBlock: BigInt(story.block!) + 1n,
+    });
+    expect(seen.came!.all.at(-1)).toMatchObject({ token: coin, from: zeroAddress, amount: '1000' });
+    expect(seen.came!.all.at(-1)).toMatchObject({ tx: given!.transactionHash, block: Number(given!.blockNumber) });
+    expect(seen.came!.since).toBeLessThanOrEqual(seen.came!.all[0]!.at);
     expect(held0).toMatchObject({ symbol: 'USDT', decimals: 6, holds: '1000', perDay: '100', perPayee: '60', caps: [] });
     await later(27n * 3_600n);
     expect(await handedIn(key, call('pay', [safe, coin, shop, 61n]))).toBe('over limit 60');

@@ -190,8 +190,8 @@ export async function insertSplit(
     sinceMs: number;
   },
 ): Promise<void> {
-  await tx`INSERT INTO partner_desk.desk_splits (desk_id, version, builder, fee_tenths_bp, since_ms)
-           VALUES (${deskId}, ${split.version}, ${split.builder}, ${split.feeTenthsBp}, ${sinceMs})`;
+  await tx`INSERT INTO partner_desk.desk_splits (desk_id, version, builder, fee_tenths_bp, since_ms, made_no)
+           VALUES (${deskId}, ${split.version}, ${split.builder}, ${split.feeTenthsBp}, ${sinceMs}, nextval('partner_desk.look_no'))`;
   for (const [position, r] of split.recipients.entries())
     await tx`INSERT INTO partner_desk.desk_split_recipients (desk_id, version, position, address, share)
              VALUES (${deskId}, ${split.version}, ${position}, ${r.address}, ${r.share})`;

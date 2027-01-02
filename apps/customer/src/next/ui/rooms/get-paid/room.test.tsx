@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -17,6 +19,7 @@ import type {
   Payment,
   PracticeChat,
   Purchase,
+  Sale,
 } from '../../../plug/rooms/get-paid.ts';
 import { monthOf } from './month.tsx';
 import { Room } from './room.tsx';
@@ -51,6 +54,7 @@ function draw(
   members: readonly Member[] = [],
   opens: Page = page,
   spends: boolean | null = true,
+  sale: Partial<Sale> = {},
 ) {
   const host = document.createElement('div'),
     root = createRoot(host),
@@ -96,6 +100,7 @@ function draw(
       receipt: vi.fn(),
       urlOf: ({ code }) => `https://here.test/pay/${code}`,
       page: () => live(opens),
+      sale: () => live(partial<Sale>(sale)),
       doing: live(null),
       buy,
       place,
@@ -429,6 +434,36 @@ it('says that a refund stays in the wallet until the payment is confirmed, and t
   expect(keepSays({ ...signed, final: true })).toBe('The refund is about to leave. Keep $20 in your wallet until then.');
   expect([keepSays({ ...signed, backComing: '0' }), keepSays({ ...signed, wallet: null })]).toEqual([null, null]);
 });
+// Catches: “about to leave, keep it there” and a second refund offered, for one that the seller's own wallet has sent already (#22927).
+it('says that a refund their own wallet has sent is on its way, and asks for nothing more', () => {
+  const came = partial<Came>({ id: 'c1', code: CODE, from: 'Sam', for: 'One hour', amount: '20', left: '17.5', back: '0', wallet: '0x42' });
+  const sold = {
+    ...came,
+    ownBack: true as const,
+    backComing: '2.5',
+    final: true,
+    stray: false,
+    at: '2026-12-31T05:00:00.000Z',
+    toSend: null,
+  };
+  const { host, close } = draw(`paid-${CODE}.c1`, 'sam', {}, [], page, true, { came: [sold], offer: partial<Offer>({ invoice: null }) });
+  expect(host.textContent).toContain('Refund on its way$2.50');
+  expect(host.textContent).not.toMatch(/Keep \$|sent yet|all or part/);
+  expect(host.querySelector('.hold')).toBeNull();
+  close();
+});
+// Catches: the one sentence that says when money can go back, written past the edge of its box.
+it.each([
+  ['a wallet payment that isn’t final yet', { wallet: '0x42', ownBack: true as const }, 'Refund all or part of it.'],
+  ['a payment by card', { wallet: null }, 'Paid by card, so the refund goes to the card.'],
+])('keeps the words about a refund inside the box: %s', (_, how, words) => {
+  const came = partial<Came>({ id: 'c1', code: CODE, from: 'Sam', for: 'One hour', amount: '120', left: '120', back: '0', ...how });
+  const sold = { ...came, backComing: '0', final: false, stray: false, at: '2026-12-31T05:00:00.000Z', toSend: null };
+  const { host, close } = draw(`paid-${CODE}.c1`, 'sam', {}, [], page, true, { came: [sold], offer: partial<Offer>({ invoice: null }) });
+  const said = [...host.querySelectorAll('p')].find((p) => p.textContent?.startsWith(words));
+  expect(said?.parentElement?.className).toBe('gr-in');
+  close();
+});
 // Catches: a made-up link offered to be sent out while there is a real one, or a link that takes nobody any more.
 it('shows the newest link that takes somebody, ready to be scanned and copied, and never one client’s invoice', () => {
   const one = (code: string, title: string, state: Offer['state']) =>
@@ -620,4 +655,13 @@ it('who shows nothing yet reads that all of it is shown before the wallet is ask
   await act(async () => host.querySelector<HTMLButtonElement>('.press:not(.quiet)')?.click());
   expect(showTrading).toHaveBeenCalledTimes(1);
   close();
+});
+
+// Catches: on a phone in Spanish, "Guardar el mes pasado" past the edge of its box and of the screen (#22916). Two fixed halves are as wide as
+// their longest words, and push the whole box out.
+it('two buttons side by side go under each other where their words need more than half', () => {
+  const css = readFileSync(path.join(import.meta.dirname, 'room.css'), 'utf8'),
+    does = css.split('\n.gr-does {')[1]!.split('\n}')[0]!.replace(/\s+/g, '');
+  expect(does).toContain('display:flex;flex-wrap:wrap;');
+  expect(does).not.toContain('min-width:0');
 });

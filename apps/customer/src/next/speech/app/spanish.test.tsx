@@ -4,6 +4,8 @@ import { act, useState, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { cover, openVeil } from '../../base/veil.ts';
+import { impactLine } from '../../base/draft-impact-words.ts';
+import { REFUSED, SENTENCES } from '../sentences.ts';
 import { childrenSaid, propsSaid, saidBy } from './says.ts';
 
 vi.mock('react/jsx-dev-runtime', async (real) => {
@@ -19,9 +21,12 @@ vi.mock('react/jsx-dev-runtime', async (real) => {
 });
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const files = import.meta.glob<{ default: Readonly<Record<string, string>> }>(['./spanish/*.ts', '!./spanish/{index,all,said,ahead}.ts'], {
-  eager: true,
-});
+const files = import.meta.glob<{ default: Readonly<Record<string, string>> }>(
+  ['./spanish/*.ts', '!./spanish/{index,all,said,ahead,typed}.ts'],
+  {
+    eager: true,
+  },
+);
 const { ALL } = await import('./spanish/all.ts');
 const said = saidBy(ALL);
 const rows = Object.entries(files).flatMap(([file, { default: list }]) => Object.entries(list).map(([en, es]) => ({ file, en, es })));
@@ -53,9 +58,10 @@ it('no text that moves money says the opposite, and none is called like a coin',
       [/\bliquidat/i, /\bliquid/i],
     ],
     time =
-      /\b(too|how|so|as|no|any|a|that|this|not|very) (long|short)\b|\blong(er)? (ago|as|enough)\b|\bshorter\b|\bthem short\b|\bshort pages\b|\bended short\b|\bcut short\b|\bshort of\b|\bshort word\b|^You’re\s+short for the bills\b|^Money outside trading is\s+short for your bills\b|\bis still short \(|\bbill falls short\b|\b(bills are|money is)\s+short$|\bshort (for ,|in free )|\bbeen\s+short\b|\bis \$\s*short\b|^\s*short$|^— |\b(is|are)\s+short( together|[.,]| —)/i,
+      /\b(too|how|so|as|no|any|a|that|this|not|very) (long|short)\b|\blong(er)? (ago|as|enough)\b|\bshorter\b|\bthem short\b|\bshort pages\b|\bended short\b|\bcut short\b|\bshort of\b|\bshort word\b|^You’re\s+short for the bills\b|^Money outside trading is\s+short for your bills\b|\bis still short \(|\bbill falls short\b|\bmore bills fall short$|^ short for  bills,|\blong text\b|\b(bills are|money is)\s+short$|\bshort (for ,|in free )|\bbeen\s+short\b|\bis \$\s*short\b|^\s*short$|^— |\b(is|are)\s+short( together|[.,]| —)/i,
     /** In an order book a bid buys and an ask sells. Everywhere else somebody asks for something. */
-    book = /^(?:[▲▼] |\{n\} )?(Bid|Ask)s?( \{(?!name|length)|, average|$)|\bbids?\b.*\basks?\b|^(Move the|No) \{coin\} (bid|ask)s? /i,
+    book =
+      /^(?:[▲▼] |\{n\} )?(Bid|Ask)s?( \{(?!name|length)|, average|$)|\bbids?\b.*\basks?\b|^((Hold to |Confirm )?Move the|Move|Move \{n\}|No) \{coin\} (coin )?(bid|ask)s? |\b(bid|ask)s stay where they are$/i,
     wrong = rows.filter(({ en: whole, es: said }) => {
       if (book.test(whole))
         return ([/\bbids?\b/i, /\basks?\b/i] as const).some(
@@ -71,12 +77,25 @@ it('no text that moves money says the opposite, and none is called like a coin',
         moves.some(([here, there]) => here.test(en) && !there.test(es)) ||
         (!time.test(en) &&
           ['long', 'short'].some(
-            (side) => new RegExp(`\\b${side}(s|ing)?\\b`, 'i').test(en) !== new RegExp(`\\b${side}s?\\b`, 'i').test(es),
+            (side) => new RegExp(`\\b${side}(s|ing|ed)?\\b`, 'i').test(en) !== new RegExp(`\\b${side}s?\\b`, 'i').test(es),
           ))
       );
     });
   expect(wrong.map(({ en, es }) => `${en} → ${es}`)).toEqual([]);
   expect(rows.filter(({ en }) => /^[A-Z0-9]{2,10}$/.test(en) && !/^(TP|SL|TWAP|OK|PNL|ROE|OI|AM|PM)$/.test(en))).toEqual([]);
+});
+
+// Catches: "Sale" (it leaves) on a page of the shop, read as the English "Sale" and said once more as "Venta".
+it('what the dollar shop says in Spanish is never translated a second time', () => {
+  const shop = [
+      ...Object.values(SENTENCES).flatMap((place) => Object.values<string>(place)),
+      ...Object.values(REFUSED).map(([, es]) => es),
+    ],
+    twice = shop
+      .flatMap((es) => ['US$\u00a0471,00', '@ana', 'Corner', '5 ene'].map((by) => es.replace(/\{\w+\}/g, by)))
+      .filter((es) => said(es) !== es);
+  expect(twice).toEqual([]);
+  expect(shop.length).toBeGreaterThan(900);
 });
 
 const some = saidBy({
@@ -175,13 +194,51 @@ it('what is filled in never reaches into the sentence or the label beside it', (
 });
 it('what follows a colon may be several sentences, and the permission before the first trade is one of them', () => {
   const asked =
-    'Two things to allow, only this once. First, this browser may trade for you, and never withdraw. Then our fee: INTAFACED takes 0.025% of each order, 0.015% if it is post only and 0.1% when you sell a coin, on top of the exchange’s own fee. Buying a coin has none. We can’t take more unless you agree again.';
+    'Two things to allow, only this once. First, this browser may send your orders. It can never withdraw. Then our fee: INTAFACED takes 0.025% of each order, 0.015% if it is post only and 0.1% when you sell a coin, on top of the exchange’s own fee. Buying a coin has none. We can’t take more unless you agree again.';
   for (const text of [asked, `${asked} Your wallet asks you about each.`]) {
     const it = said(text);
     expect(it).toMatch(/^Dos cosas que permitir/);
     expect(it).toContain('0.025%');
     expect(it).not.toMatch(/\b(?:the|takes|each|wallet|unless)\b/);
   }
+});
+// Catches: a Spanish review with one English sentence, "Other trades and bills can’t be checked right now: your safe money and bills aren’t loaded yet."
+it('says why the other trades and bills can’t be checked, whatever wasn’t read', () => {
+  const notice = (...unknownReasons: string[]): string =>
+    impactLine(
+      {
+        status: 'unknown',
+        unknownReasons,
+        withdrawableBefore: null,
+        withdrawableAfter: null,
+        tradesInDanger: [],
+        billsInDanger: [],
+        smallestCut: { is: 'unknown', maxSafeSize: null, minCutBase: null, minCutQuote: null, belowMinOrder: false },
+      },
+      { base: 'BTC', hasContext: true },
+    )!.sentence;
+  expect(notice('Cash reserve is unreadable.')).toBe(
+    'Other trades and bills can’t be checked right now: your safe money and bills aren’t loaded yet.',
+  );
+  expect(said(notice())).toBe('Ahora no se pueden comprobar las otras operaciones ni las facturas.');
+  // One for each answer of `plainUnknownReason`, in the engine's own words where it has them.
+  const why = {
+    'Portfolio margin is not supported.': 'aquí aún no se pueden comprobar las cuentas con margen de cartera',
+    'Conditional entry has no trigger price.': 'las órdenes condicionales solo usan margen cuando se alcanza su precio de activación',
+    'Margin mode is unread for this market.': 'el modo de margen de este mercado aún no está cargado',
+    'Open orders could not be read.': 'tus órdenes abiertas aún no están cargadas',
+    'Required cash or funding figures are unknown for one or more bills.': 'las tasas de funding aún no están cargadas',
+    'Cash reserve is unreadable.': 'tu dinero a salvo y tus facturas aún no están cargados',
+    'Trading withdrawable cash is unreadable.': 'tu dinero disponible aún no está cargado del todo',
+    'Order book side is empty.': 'el libro de órdenes aún no está cargado',
+    'Maintenance margin tiers unknown for BTC-PERP.': 'las reglas de margen del exchange aún no están cargadas',
+    'Mark price unknown for BTC-PERP.': 'los precios en vivo aún no están cargados del todo',
+    'Bill "Rent" has an unreadable due date.': 'no se puede leer una de tus facturas guardadas',
+    'Position size for BTC-PERP is unreadable.': 'algunas cifras de la cuenta aún no están cargadas',
+  };
+  expect(Object.keys(why).map((raw) => said(notice(raw)))).toEqual(
+    Object.values(why).map((es) => `Otras operaciones y facturas no se pueden comprobar ahora: ${es}.`),
+  );
 });
 it('a part of everything keeps the space before the next word', () => {
   expect(['Close half of everything', 'Close 30% of all positions', 'Closed 0.1 BTC at 48,000.'].map(said)).toEqual([
@@ -254,13 +311,13 @@ it('says what a limit holds back, until when and why, whatever day that is', () 
     why = ' A signed payment counts until its signature runs out, and 24 hours more.';
   expect(
     [
-      'Your limit is $1,000.00 in 24 hours, so $879.45 has to wait.',
+      'At most $1,000.00 can leave in 24 hours, so $879.45 has to wait.',
       'Your limit for 24 hours holds back $879.45 until 14:05.',
       'Your limit for 24 hours holds back $879.45 until tomorrow 14:05.',
       `Your limit for 24 hours holds back $879.45. $120.55 of it can go from 4 Jan, 00:27.${why}`,
     ].map((words) => said(`$1,879.45 is there in all. ${words}`)),
   ).toEqual([
-    `${all}Tu límite es de $1,000.00 en 24 horas, así que $879.45 tienen que esperar.`,
+    `${all}Pueden salir como máximo $1,000.00 en 24 horas, así que $879.45 tienen que esperar.`,
     `${all}Tu límite de 24 horas retiene $879.45 hasta las 14:05.`,
     `${all}Tu límite de 24 horas retiene $879.45 hasta mañana a las 14:05.`,
     `${all}Tu límite de 24 horas retiene $879.45. De ahí pueden salir $120.55 desde el 4 ene, 00:27. Un pago firmado cuenta hasta que vence su firma, y 24 horas más.`,
@@ -285,6 +342,74 @@ it('leaves what it has said already, so that nothing is said twice', () => {
   two('Now');
   expect(two.late('Once')).toBe('Once');
   expect(said('Sign in')).toBe('Iniciar sesión');
+});
+
+// Catches: the shop "Late Opening" as "Tarde Abriendo", in every longer line that names it, such as "Late Opening, until 4 Jan" (#22907).
+it('a name that somebody typed stays as it was typed, by itself and in a sentence', async () => {
+  const names = await import('../../../shared/typed-names.ts'),
+    own = saidBy(ALL);
+  names.onTyped(own.keep);
+  const row = { kind: 'card', name: 'Late Opening', reference: 'Opening', stage: 'paid' };
+  names.noteTyped('/api/bank/trpc/spending.list', { rows: [row], more: false });
+  names.noteTyped('/api/people-pay/v1/overview', {
+    items: [{ note: 'rent', who: 'Close' }, { title: 'BTC' }, { title: 'Bitcoin' }, { way: 'pass', title: 'Shop pass $25' }],
+  });
+  names.noteTyped('/api/bank/trpc/cards.list', [{ purpose: 'Everyday' }]);
+  const is = {
+    'Late Opening': 'Late Opening',
+    'Late Opening, until 4 Jan': 'Late Opening, hasta el 4 ene',
+    'Late Opening, used $5.00': 'Late Opening, usada $5.00',
+    'At Late Opening': 'At Late Opening',
+    'Paid Late Opening': 'Pagado a Late Opening',
+    'Late Opening $5.00': 'Late Opening $5.00',
+    'Late Opening · Long': 'Late Opening · Long',
+    'Set aside for Late Opening, due 3 Jan': 'Apartado para Late Opening, vence 3 ene',
+    Opening: 'Opening',
+    rent: 'rent',
+    Close: 'Close',
+    // Words of ours that only look like a name.
+    'Buy BTC': 'Comprar BTC',
+    'Buy Bitcoin': 'Comprar Bitcoin',
+    Everyday: 'Diaria',
+    'Late 48,000': 'Tarde 48,000',
+    'Closed 0.1 BTC at 48,000.': 'Cerrados 0.1 BTC a 48,000.',
+  };
+  expect(Object.fromEntries(Object.keys(is).map((text) => [text, own(text)]))).toEqual(is);
+  expect(propsSaid('button', { children: 'Close' }, own, null)).toEqual({ children: 'Close' });
+  // They leave with whoever is signed in.
+  names.forgetTyped();
+  expect(own('Close')).toBe('Cerrar');
+});
+it('every answer of our services tells the names that are in it', async () => {
+  const { createApiClient } = await import('../../../shared/api.ts'),
+    { BANK_SPENDING_LIST } = await import('@intafaced/contracts/bank-spending-procedures'),
+    names = await import('../../../shared/typed-names.ts'),
+    own = saidBy(ALL);
+  names.onTyped(own.keep);
+  const row = {
+    ...{ id: 'a', kind: 'card', atMs: '1', name: 'Late Opening', asset: 'USDC', cents: '500', gone: '500', waits: '0' },
+    ...{ stage: 'paid', reference: null },
+  };
+  const api = createApiClient({ fetch: async () => Response.json({ result: { data: { rows: [row], more: false } } }) });
+  expect((await api.call(BANK_SPENDING_LIST, undefined)).ok).toBe(true);
+  expect(own('Late Opening')).toBe('Late Opening');
+  names.forgetTyped();
+});
+// Catches: one half of a what-if answer staying English beside the other, or a buy on the way said as a sale.
+it('what a move of prices reaches has its Spanish, with take profit and stop loss as they stand', () => {
+  for (const [en, es] of [
+    ['BTC take profit 61,000', 'take profit de BTC a 61,000'],
+    ['BTC you own, take profit 61,000', 'BTC que tienes, take profit 61,000'],
+    ['BTC take profit at 61,000', 'take profit de BTC a 61,000'],
+    ['XRP buy at 0.76, stop loss at 0.7372', 'Compra de XRP a 0.76, stop loss a 0.7372'],
+    ['XRP sell 0.76, take profit 0.7', 'XRP, vender 0.76, take profit 0.7'],
+    ['Your take profit closes it on the way, at 61,000.', 'Tu take profit la cierra en el camino, a 61,000.'],
+    ['From now · before fees · take profit at 61,000', 'Desde ahora · antes de comisiones · take profit en 61,000'],
+  ] as const)
+    expect(said(en)).toBe(es);
+});
+it('the line under an invoice on Pay has its Spanish', () => {
+  expect(said('Pay it from your wallet.')).toBe('Págala desde tu billetera.');
 });
 
 // Catches: an amount that is hidden in English and stands open in Spanish, because the veil reads the page after it was said.
@@ -371,6 +496,45 @@ it('what is painted stays covered when the language changes under the veil, and 
   lift();
   speakEnglish();
   expect(paint()).toBe('Close $1,234.50');
+});
+// Catches: the stylesheet of a kept picture, letters and all, that is looked for among the sentences and holds the page up for minutes (#22775).
+it('a stylesheet that is written past React is no text', async () => {
+  // Every browser has this setter on Node, and here it stands on Element.
+  const inBrowser = Object.getOwnPropertyDescriptor(Element.prototype, 'textContent')!,
+    here = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent')!;
+  Reflect.deleteProperty(Element.prototype, 'textContent');
+  Object.defineProperty(Node.prototype, 'textContent', inBrowser);
+  vi.resetModules();
+  const { speakSpanish, speakEnglish } = await import('./spanish/index.ts'),
+    written = (name: string): string | null => {
+      const one = document.createElement(name);
+      one.textContent = 'Close';
+      return one.textContent;
+    };
+  try {
+    speakSpanish();
+    expect(['p', 'style', 'script'].map(written)).toEqual(['Cerrar', 'Close', 'Close']);
+  } finally {
+    speakEnglish();
+    Object.defineProperty(Element.prototype, 'textContent', inBrowser);
+    Object.defineProperty(Node.prototype, 'textContent', here);
+    vi.resetModules();
+  }
+});
+// Catches: a row that opens something and says that it is open, because its word stands in an element inside the button.
+it('a row that is pressed says what it does, and an open order is still open', async () => {
+  const { Row } = await import('../../ui/you/parts.tsx');
+  await act(async () =>
+    page.render(
+      <>
+        <Row face="wallet" name="BTC" end="Open" press={() => undefined} />
+        <Row face="copy" name="BTC" end="Copy" press={() => undefined} />
+        <Row face="wallet" name="BTC" end="Open" />
+        <em>Open</em>
+      </>,
+    ),
+  );
+  expect([...root.querySelectorAll('.end, em')].map((x) => x.textContent)).toEqual(['Abrir', 'Copiar', 'Abierta', 'Abierta']);
 });
 // Catches: a filter that compares the Spanish word of a choice with the English one.
 it('a choice without a value still answers in English', () => {

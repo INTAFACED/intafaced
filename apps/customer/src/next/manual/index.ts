@@ -6,6 +6,7 @@ import borrow from './pages/borrow.ts';
 import buyACoin from './pages/buy-a-coin.ts';
 import card from './pages/card.ts';
 import chart from './pages/chart.ts';
+import volume from './pages/volume.ts';
 import close from './pages/close.ts';
 import desk from './pages/desk.ts';
 import fees from './pages/fees.ts';
@@ -28,6 +29,7 @@ import protectedMoney from './pages/protected.ts';
 import readAMarket from './pages/read-a-market.ts';
 import results from './pages/results.ts';
 import savings from './pages/savings.ts';
+import shareACard from './pages/share-a-card.ts';
 import sell from './pages/sell.ts';
 import settings from './pages/settings.ts';
 import shareAndReplay from './pages/share-and-replay.ts';
@@ -59,6 +61,7 @@ export const PAGES: readonly Page[] = [
   readAMarket,
   ask,
   chart,
+  volume,
   testAnIdea,
   follow,
   desk,
@@ -78,6 +81,7 @@ export const PAGES: readonly Page[] = [
   payAShop,
   shopPass,
   card,
+  shareACard,
   payYourself,
   sell,
   leaders,

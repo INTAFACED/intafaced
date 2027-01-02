@@ -4,7 +4,11 @@ import { createTestClient, custom, encodeDeployData, type Abi, type Address, typ
  * The creation code of each earlier version whose storage the newest one reads as it is: what came after it stands last in every struct and behind every
  * mapping. `keeper-in-place.onchain.test.ts` holds that with an account that was made before.
  */
-export const SAME_STORAGE: ReadonlySet<string> = new Set(['0x336880309ec7dabda0d318127061edea0a629fb12abd1efb67a5287d07e1acc0']);
+export const SAME_STORAGE: ReadonlySet<string> = new Set([
+  '0x336880309ec7dabda0d318127061edea0a629fb12abd1efb67a5287d07e1acc0',
+  '0xd4e79d0584dc008dc2685fee884749d7e6568d872dc7269a15b1964d7f395daa',
+  '0x01569daa0b4dd924f5acc8cd637c002204ce5c6dda22e2514cb3e2596a7d59eb',
+]);
 
 /**
  * A TEST chain whose protected accounts were made with an earlier version of the contract gets the newest code at the same address, so every account keeps

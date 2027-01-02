@@ -3,6 +3,7 @@ import {
   billExpired,
   billToNewPayee,
   otherShopNumber,
+  shopRefundAsked,
   moneyNotice,
   payDepositCreditPosted,
   coreOpsReconciliationAlertAccepted,
@@ -24,6 +25,9 @@ import {
   venueExitFailed,
   venueUrgentNotice,
   venueUnwatched,
+  venueWalkAwayBroken,
+  venueLoanNear,
+  venueLoanSold,
   venueOrderStays,
   strategyPermissionEnds,
   strategyRunEnded,
@@ -57,6 +61,9 @@ const inDollars = (amount: string): string => {
 };
 const VENUE_DEPOSIT_KIND = 'trade.venue.deposit';
 const VENUE_DEPOSIT_AMOUNT = /^(?!0+(?:\.0+)?$)\d+(?:\.\d+)?$/;
+
+/** Where the loan stands and is paid back (`visitAt` in the app). */
+const LOAN_PAGE = '/my/borrow';
 
 function urgentNoticeTitleKey(payload: PayloadOf<'venueUrgentNotice'>): string {
   if (payload.danger === 'forced_close') return `notify.trade.urgent.forced_close.title${payload.worse ? '_nearer' : ''}`;
@@ -441,6 +448,25 @@ export async function subscribeNotificationEvents(
   );
 
   pendingAttachments.push(
+    attach(bus, 'shopRefundAsked', shopRefundAsked.subject, 'notify-shop-refund-asked', async (payload) => {
+      const { askId, userId, saleId, cashier, amount, dollars } = payload;
+      nakIfRetryable(
+        await notify.create({
+          userId,
+          kind: 'bank.shop.refund_asked',
+          titleKey: 'notify.bank.shop_refund_asked.title',
+          bodyKey: 'notify.bank.shop_refund_asked.body',
+          params: { cashier, amount, saleId, dollars: dollars ? 'yes' : 'no' },
+          href: `/my/${dollars ? 'till' : 'shop'}/${saleId}`,
+          severity: 'action',
+          sourceSubject: shopRefundAsked.subject,
+          sourceIdempotencyKey: askId,
+        }),
+      );
+    }),
+  );
+
+  pendingAttachments.push(
     attach(bus, 'billExpired', billExpired.subject, 'notify-bill-expired', async ({ billId, userId, scheduled }) => {
       nakIfRetryable(
         await notify.create({
@@ -472,8 +498,8 @@ export async function subscribeNotificationEvents(
             ...(amount === null ? {} : { amount: inDollars(amount) }),
             ...(holdsFrom === null ? {} : { holdsFrom: holdsFrom.slice(0, 16).replace('T', ' ') }),
           },
-          href: guards ? '/my/limits' : '/money/activity',
-          severity: guards ? 'action' : 'info',
+          href: guards ? '/my/limits' : kind === 'card_asks' ? '/my/card' : '/money/activity',
+          severity: guards || kind === 'card_asks' ? 'action' : 'info',
           sourceSubject: moneyNotice.subject,
           sourceIdempotencyKey: noticeKey,
         }),
@@ -690,6 +716,9 @@ export async function subscribeNotificationEvents(
           venueExitFailed,
           venueUrgentNotice,
           venueUnwatched,
+          venueWalkAwayBroken,
+          venueLoanNear,
+          venueLoanSold,
           venueOrderStays,
           strategyRunEnded,
           strategyPermissionEnds,
@@ -862,17 +891,99 @@ export async function subscribeNotificationEvents(
   );
 
   pendingAttachments.push(
+    attach(bus, 'venueLoanNear', venueLoanNear.subject, 'notify-venue-loan-near', async (payload) => {
+      nakIfRetryable(
+        await notify.create({
+          userId: payload.userId,
+          kind: 'trade.urgent.loan',
+          titleKey: `notify.trade.urgent.loan.title${payload.worse ? '_nearer' : ''}`,
+          bodyKey: `notify.trade.urgent.loan.body${payload.distancePct === '0' ? '_at' : payload.coin && payload.price ? '' : '_coins'}`,
+          params: {
+            distancePct: payload.distancePct,
+            ...(payload.coin && payload.price ? { coin: payload.coin, price: payload.price } : {}),
+            ...(payload.worse ? { worse: payload.worse } : {}),
+          },
+          href: LOAN_PAGE,
+          severity: 'critical',
+          sourceSubject: venueLoanNear.subject,
+          sourceIdempotencyKey: payload.noticeKey,
+          outOfApp: true,
+          askedChannels: ['push'],
+          onlyAsked: true,
+        }),
+      );
+    }),
+  );
+
+  pendingAttachments.push(
+    attach(bus, 'venueLoanSold', venueLoanSold.subject, 'notify-venue-loan-sold', async (payload) => {
+      nakIfRetryable(
+        await notify.create({
+          userId: payload.userId,
+          kind: 'trade.urgent.loan_sold',
+          titleKey: 'notify.trade.urgent.loan_sold.title',
+          bodyKey: `notify.trade.urgent.loan_sold.body${payload.before === undefined ? '' : '_from'}${payload.owed === '0.00' ? '_over' : ''}`,
+          params: {
+            amount: payload.sold.map(({ coin, amount }) => `${amount} ${coin}`).join(' and '),
+            value: payload.paid,
+            ...(payload.before === undefined ? {} : { before: payload.before }),
+            left: payload.owed,
+            soldAt: payload.soldAt,
+          },
+          href: LOAN_PAGE,
+          severity: 'critical',
+          sourceSubject: venueLoanSold.subject,
+          sourceIdempotencyKey: payload.noticeKey,
+          outOfApp: true,
+          askedChannels: ['push'],
+          onlyAsked: true,
+        }),
+      );
+    }),
+  );
+
+  pendingAttachments.push(
     attach(bus, 'venueUnwatched', venueUnwatched.subject, 'notify-venue-unwatched', async (payload) => {
       nakIfRetryable(
         await notify.create({
           userId: payload.userId,
           kind: 'trade.urgent.unwatched',
-          titleKey: 'notify.trade.urgent.unwatched.title',
-          bodyKey: 'notify.trade.urgent.unwatched.body',
+          titleKey: `notify.trade.urgent.unwatched.title${payload.loan ? '_loan' : ''}`,
+          bodyKey: `notify.trade.urgent.unwatched.body${payload.loan ? '_loan' : ''}`,
           params: { minutes: payload.minutes, since: payload.since },
-          href: '/trade/futures',
+          href: payload.loan ? LOAN_PAGE : '/trade/futures',
           severity: 'action',
           sourceSubject: venueUnwatched.subject,
+          sourceIdempotencyKey: payload.noticeKey,
+          outOfApp: true,
+          askedChannels: ['push'],
+          onlyAsked: true,
+        }),
+      );
+    }),
+  );
+
+  pendingAttachments.push(
+    attach(bus, 'venueWalkAwayBroken', venueWalkAwayBroken.subject, 'notify-venue-walk-away', async (payload) => {
+      const { what, symbol, coin, side, coins, coveredShare, more, leftAt } = payload;
+      nakIfRetryable(
+        await notify.create({
+          userId: payload.userId,
+          kind: 'trade.urgent.walk_away',
+          titleKey: `notify.trade.urgent.walk_away.${what}.title${coveredShare === null ? '' : '_part'}`,
+          bodyKey: `notify.trade.urgent.walk_away.${what}.body${coveredShare === null ? '' : '_part'}`,
+          params: {
+            symbol,
+            coin,
+            side,
+            coins: coins.join(', '),
+            leftAt,
+            ...(coveredShare === null ? {} : { coveredShare }),
+            ...(more === null ? {} : { cost: more }),
+          },
+          href: what !== 'larger' && what !== 'several' ? `/trade/futures?symbol=${encodeURIComponent(symbol)}&stop=1` : '/trade/futures',
+          severity: 'action',
+          sourceSubject: venueWalkAwayBroken.subject,
           sourceIdempotencyKey: payload.noticeKey,
           outOfApp: true,
           askedChannels: ['push'],

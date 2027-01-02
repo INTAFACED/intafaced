@@ -1,4 +1,4 @@
-import { payOnceAddress, walletCardRecipient } from '@intafaced/personal-pay-vault';
+import { MORE_CARDS_ABI, moreCardsAddress, payOnceAddress, walletCardReceipt } from '@intafaced/personal-pay-vault';
 import { Blocks, lowerHex, type BlockName, type Header } from '@intafaced/feature-kit';
 import type { Coin, Room } from '@intafaced/money-contract';
 import { firstSavingsPlace, savingsPlace } from '@intafaced/savings-pool';
@@ -48,9 +48,12 @@ export interface Numbered {
   readonly room: Room;
   readonly wallet: Address;
   readonly nonce: Hex;
+  /** Who signed it, where that isn't the wallet: whoever holds a card of its owner. The number is theirs. */
+  readonly by?: Address | null;
 }
+const signer = ({ wallet, by }: Pick<Numbered, 'wallet' | 'by'>): Address => by ?? wallet;
 /** The savings contract and the token each keep numbers of their own, so a number alone doesn't say which one is meant. */
-export const nameOf = ({ room, wallet, nonce }: Numbered): string => `${room}:${wallet}:${nonce}`;
+export const nameOf = ({ room, wallet, nonce, by }: Numbered): string => `${room}:${signer({ wallet, by })}:${nonce}`;
 export interface Payment extends Numbered {
   readonly to: Address;
 }
@@ -70,6 +73,16 @@ export interface Went {
   readonly at: bigint;
 }
 
+/** One payment with a card that its owner shared. `sure`: nothing can take it back. */
+export interface CardPayment {
+  readonly card: Hex;
+  readonly nonce: Hex;
+  readonly to: Address;
+  readonly units: bigint;
+  readonly at: bigint;
+  readonly sure: boolean;
+}
+
 const saidNothing = (err: unknown): boolean =>
   err instanceof BaseError && err.walk((one) => one instanceof ContractFunctionZeroDataError) !== null;
 
@@ -79,6 +92,9 @@ const MOST_PAGES = 400;
 export class Network {
   /** The only contracts that put money into savings, the newest first: each address follows from its code and these dollars. */
   readonly savings: readonly Address[];
+  /** The contract of the cards that their owner shares, and the one that pays shops. */
+  readonly cards: Address;
+  readonly pay: Address;
   private readonly blocks: Blocks;
   private constructor(
     private readonly client: PublicClient,
@@ -86,6 +102,8 @@ export class Network {
     private readonly token: Address,
   ) {
     this.savings = [savingsPlace(token), firstSavingsPlace(token)].map(({ address }) => lowerHex(address));
+    this.pay = lowerHex(payOnceAddress(token));
+    this.cards = lowerHex(moreCardsAddress(this.pay));
     const header = async (which: { blockNumber: bigint } | { blockHash: Hex }): Promise<Header> => this.client.getBlock(which);
     this.blocks = new Blocks({ byNumber: (blockNumber) => header({ blockNumber }), byHash: (blockHash) => header({ blockHash }) });
   }
@@ -154,7 +172,7 @@ export class Network {
   /** Which of these numbers have been taken, as of this block, each by its `nameOf`. */
   async taken(numbers: readonly Numbered[], at: Block): Promise<ReadonlySet<string>> {
     const said = await Promise.all(
-      numbers.map(async ({ room, wallet, nonce }) => {
+      numbers.map(async ({ room, nonce, ...whose }) => {
         const there = { blockHash: at.hash, requireCanonical: true } as const;
         const by = async (address: Address): Promise<boolean> => {
           try {
@@ -162,7 +180,7 @@ export class Network {
               address,
               abi: TOKEN_ABI,
               functionName: 'authorizationState',
-              args: [wallet, nonce],
+              args: [signer(whose), nonce],
               ...there,
             });
           } catch (err) {
@@ -184,12 +202,38 @@ export class Network {
   async fate({ to, ...numbered }: Payment, at: Block): Promise<Fate> {
     const { block, moved } = await this.tookIt(numbered, at);
     if (moved === null) return { is: 'stopped', block, instead: null };
+    if (signer(numbered) !== numbered.wallet) {
+      // Whoever holds the card can use up their own number with dollars of their own. Only what left this wallet for it is this payment.
+      const its = await this.broughtBy(numbered.wallet, moved);
+      if (its === null || lowerHex(moved.args.to) !== to) return { is: 'stopped', block, instead: null };
+      return { is: 'moved', block, tx: lowerHex(moved.transactionHash), log: its.logIndex, units: moved.args.value };
+    }
     const [got, units] = [lowerHex(moved.args.to), moved.args.value];
     // A wallet can sign the same number for somebody else. To the same one it is this payment, also with another amount than we were told: the token took
     // a signature for it.
     return got === to
       ? { is: 'moved', block, tx: lowerHex(moved.transactionHash), log: moved.logIndex, units }
       : { is: 'stopped', block, instead: { to: got, units } };
+  }
+  /** The same dollars out of the owner's wallet into the signer's, right before the token took the signer's number. */
+  private async broughtBy(
+    owner: Address,
+    {
+      args: { from, value },
+      blockHash,
+      transactionHash,
+      logIndex,
+    }: { args: { from: Address; value: bigint }; blockHash: Hex; transactionHash: Hex; logIndex: number },
+  ) {
+    const all = await this.client.getContractEvents({
+      address: this.token,
+      abi: TOKEN_ABI,
+      eventName: 'Transfer',
+      args: { from: owner, to: from },
+      blockHash,
+      strict: true,
+    });
+    return all.find((one) => one.transactionHash === transactionHash && one.logIndex === logIndex - 2 && one.args.value === value) ?? null;
   }
   /** What left with a number that is taken as of this block, to whomever, and when. */
   async wentWith(numbered: Numbered, at: Block): Promise<Went> {
@@ -203,7 +247,7 @@ export class Network {
   async brought(
     { from, nonce, near }: { from: Address; nonce: Hex; near?: bigint | undefined },
     at: Block,
-  ): Promise<{ to: Address; units: bigint; block: Block; viaCard?: Address } | null> {
+  ): Promise<{ to: Address; units: bigint; block: Block; viaCard?: Address; paidBy?: Address } | null> {
     const it = { room: 'get-paid', wallet: from, nonce } as const;
     if (!(await this.taken([it], at)).has(nameOf(it))) return null;
     const { block, moved } = await this.tookIt(it, at, near);
@@ -216,11 +260,55 @@ export class Network {
     const receipt = await this.client.getTransactionReceipt({ hash: moved.transactionHash });
     const start = receipt.logs.findIndex((log) => log.logIndex === moved.logIndex);
     if (start < 0 || receipt.blockHash !== block.hash) throw new Error('The receipt changed while checking the card payment.');
-    const seller = walletCardRecipient(this.token, { from, nonce, units }, receipt.logs.slice(start));
-    return seller ? { to: lowerHex(seller), units, block, viaCard: to } : null;
+    const paid = walletCardReceipt(this.token, { from, nonce, units }, receipt.logs.slice(start));
+    if (paid === null) return null;
+    const its = { to: lowerHex(paid.seller), units, block, viaCard: to };
+    if (paid.cardId === null) return its;
+    // Somebody else can hold this card, and then the dollars were its owner's. The contract says whose it is, and that never changes.
+    const { owner } = await this.client.readContract({
+      address: this.cards,
+      abi: MORE_CARDS_ABI,
+      functionName: 'read',
+      args: [paid.cardId],
+      blockHash: at.hash,
+      requireCanonical: true,
+    });
+    return { ...its, paidBy: lowerHex(owner) };
+  }
+  /** What one shared card may take out of its owner's wallet in a day as of this block, and whether it is over for good. Null: nobody has made it. */
+  async cardAt(id: Hex, at: Block): Promise<{ readonly units: bigint | null; readonly over: boolean }> {
+    const there = { address: this.cards, blockHash: at.hash, requireCanonical: true } as const;
+    try {
+      const { limit, over, version } = await this.client.readContract({ ...there, abi: MORE_CARDS_ABI, functionName: 'read', args: [id] });
+      return { units: version === 0n ? null : limit, over };
+    } catch (err) {
+      // Nobody can have made one before that contract was there.
+      if (saidNothing(err)) return { units: null, over: false };
+      throw err;
+    }
+  }
+  /** Everything that was paid with these cards after one block, up to the newest. */
+  async paidWith(cards: readonly Hex[], after: bigint, { newest, final }: Head): Promise<CardPayment[]> {
+    const all: CardPayment[] = [];
+    for (let fromBlock = after + 1n; fromBlock <= newest.number; fromBlock += PAGE) {
+      const last = fromBlock + PAGE - 1n;
+      const logs = await this.client.getContractEvents({
+        ...{ address: this.cards, abi: MORE_CARDS_ABI, eventName: 'Accepted', args: { cardId: [...cards] }, strict: true },
+        ...{ fromBlock, toBlock: last < newest.number ? last : newest.number },
+      });
+      for (const { args, blockHash, blockNumber } of logs) {
+        if (!(await this.under({ number: blockNumber, hash: blockHash }, newest)))
+          throw new Error('the block that shows it isn’t on the branch that was asked about');
+        const { time } = await this.block({ blockHash });
+        const { cardId: card, paymentId: nonce, to, amount: units } = args;
+        all.push({ card, nonce, to: lowerHex(to), units, at: time, sure: blockNumber <= final.number });
+      }
+    }
+    return all;
   }
   /** `moved` null: it was cancelled. */
-  private async tookIt({ room, wallet, nonce }: Numbered, at: Block, near?: bigint) {
+  private async tookIt({ room, nonce, ...whose }: Numbered, at: Block, near?: bigint) {
+    const wallet = signer(whose);
     const ofIt = { address: this.keepers(room), abi: TOKEN_ABI, args: { authorizer: wallet, nonce }, strict: true } as const;
     let toBlock = at.number;
     const hint = near !== undefined && near <= at.number ? [{ fromBlock: near, toBlock: near }] : [];
@@ -288,6 +376,28 @@ export class Network {
             its.args.value === units;
           return isIt ? [{ tx, log: its.logIndex, units, block }] : [];
         });
+      }),
+    );
+    return all.flat();
+  }
+  /** The same where no contract kept the dollars: exactly so much came to this wallet from somebody else. */
+  async paidBack({ to, units }: { to: Address; units: bigint }, transactions: readonly Hex[], at: Block) {
+    const all = await Promise.all(
+      transactions.map(async (tx) => {
+        const receipt = await this.client.getTransactionReceipt({ hash: tx }).catch((err: unknown) => {
+          if (err instanceof TransactionReceiptNotFoundError) return null;
+          throw err;
+        });
+        if (receipt === null || receipt.status !== 'success' || receipt.blockNumber > at.number) return [];
+        if (!(await this.under({ number: receipt.blockNumber, hash: receipt.blockHash }, at))) return [];
+        const its = parseEventLogs({ abi: TOKEN_ABI, eventName: 'Transfer', logs: receipt.logs }).find(
+          (one) =>
+            lowerHex(one.address) === this.token &&
+            lowerHex(one.args.to) === to &&
+            lowerHex(one.args.from) !== to &&
+            one.args.value === units,
+        );
+        return its === undefined ? [] : [{ tx, log: its.logIndex, units, block: await this.block({ blockHash: receipt.blockHash }) }];
       }),
     );
     return all.flat();

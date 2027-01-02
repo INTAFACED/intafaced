@@ -118,7 +118,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
             {prepared}
           </p>
         ) : null}
-        <Line engine={engine} begins={begins} figure={!!pay}>
+        <Line engine={engine} begins={begins} figure={!!pay} phone>
           {!pay ? (
             <p className="rk-note">Payments by name are unavailable. You can still use an address or a link.</p>
           ) : people?.length ? (

@@ -1,18 +1,20 @@
 /** The shops and invoices somebody paid, among their recent payments: from their own wallet as from Spending, each once. */
 import { useCallback } from 'react';
+import { isZero } from '../../../base/dec.ts';
 import { rupiah } from '../../../base/rupiah.ts';
 import type { Dec } from '../../../plug.ts';
 import type { BankOrder } from '../../../plug/rooms/bank.ts';
 import type { AbroadPaid, PayPart } from '../../../plug/rooms/pay.ts';
 import type { PayItem } from '../../../plug/pay.ts';
+import { dayOf, sum } from '../../pay/words.ts';
 import { fromMinor, useAsked } from '../family.tsx';
-import { placeOf, STATE } from './abroad.tsx';
+import { cameBack, placeOf, STATE, stateOf } from './abroad.tsx';
 
 export interface ShopPaid {
   readonly id: string;
   readonly at: number;
   readonly shop: string;
-  /** What the shop got, or what became of it before that. */
+  /** What the shop got, or what it was for, and what became of it before that. */
   readonly says: string;
   /** In dollars. */
   readonly amount: Dec;
@@ -30,19 +32,49 @@ const ofSpending = (o: BankOrder): ShopPaid => {
     says: o.stage === 'arrived' ? total : `${back ? 'Money back' : 'Paying'} · ${total}`,
   };
 };
+function backSays(one: AbroadPaid): string {
+  const { of, all } = cameBack(one),
+    last = one.backs?.at(-1);
+  return isZero(of) ? '' : `${all ? 'Refunded' : `${sum(of)} refunded`}${last ? `, ${dayOf(last.at)}` : ''}`;
+}
+/** Our own till gets the dollars that stand beside it, so what it was for stands here. */
+const saysOfSpend = (one: AbroadPaid): string => {
+  const { way, state, shop, total, sharedBy } = one;
+  return (
+    [
+      state === 'paid' ? backSays(one) : stateOf(one),
+      (way === 'card' || way === 'till') && total === shop ? '' : total,
+      sharedBy ? `@${sharedBy}’s card` : '',
+    ]
+      .filter(Boolean)
+      .join(' · ') || STATE.paid
+  );
+};
 /** What never left is no payment, and one from the wallet stands in both lists under one number. */
 export const shopsPaid = (spends: readonly (AbroadPaid & { readonly id: string })[], orders: readonly BankOrder[]): readonly ShopPaid[] => {
   const own = new Set(spends.map((one) => one.id));
   return [
     ...spends.map((one) => ({
-      ...{ id: one.id, at: one.at, shop: one.shop, amount: one.amount, back: one.state === 'returned', where: placeOf(one) },
-      says: one.state === 'paid' ? one.total : `${STATE[one.state]} · ${one.total}`,
+      ...{
+        id: one.id,
+        at: one.at,
+        shop: one.shop,
+        amount: one.amount,
+        back: one.state === 'returned' || (one.state === 'paid' && cameBack(one).all),
+        where: placeOf(one),
+      },
+      says: saysOfSpend(one),
     })),
     ...orders.filter((o) => o.shop && !o.fromWallet && !own.has(o.plan) && o.leftMs && o.stage !== 'cancelled').map(ofSpending),
   ].sort((a, b) => b.at - a.at);
 };
-/** `lost`: a part of it can't be read, so nobody may take the list for all there is. Null: not read yet. */
-export function useShopsPaid({ abroad, bank }: Pick<PayPart, 'abroad' | 'bank'>): { all: readonly ShopPaid[] | null; lost: boolean } {
+export interface ShopsPaid {
+  /** Null: not read yet. */
+  readonly all: readonly ShopPaid[] | null;
+  /** A part of it can't be read, so nobody may take the list for all there is. */
+  readonly lost: boolean;
+}
+export function useShopsPaid({ abroad, bank }: Pick<PayPart, 'abroad' | 'bank'>): ShopsPaid {
   const spends = useAsked(
       useCallback(() => abroad.lately(), [abroad]),
       15_000,
@@ -51,9 +83,9 @@ export function useShopsPaid({ abroad, bank }: Pick<PayPart, 'abroad' | 'bank'>)
       useCallback(() => bank.home(), [bank]),
       15_000,
     ),
-    lost = spends.lost !== null || home.lost !== null || home.is === null;
+    lost = spends.lost !== null || spends.is?.lost === true || home.lost !== null || home.is === null;
   return {
-    all: (spends.is && home.is !== undefined) || lost ? shopsPaid(spends.is ?? [], home.is?.orders ?? []) : null,
+    all: (spends.is && home.is !== undefined) || lost ? shopsPaid(spends.is?.paid ?? [], home.is?.orders ?? []) : null,
     lost,
   };
 }

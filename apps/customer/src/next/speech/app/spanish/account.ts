@@ -178,7 +178,7 @@ export default {
     'Sigue abierta y no tiene {guard}, así que nada la cierra cuando el precio {way}. Puedes cerrarla.',
   'It stays open. Whether its {guard} still stands can’t be read right now. You can close it.':
     'Sigue abierta. Ahora no se puede leer si su {guard} sigue puesto. Puedes cerrarla.',
-  'It has left your wallet and is being paid. If that fails, it comes back to your wallet by itself, from {billTime}.':
+  'It has left your wallet and is being paid. If that fails, it returns to your wallet automatically, from {billTime}.':
     'Salió de tu billetera y se está pagando. Si eso falla, vuelve solo a tu billetera, a partir del {billTime}.',
   'You stopped it, and the network has to confirm that. That usually takes a minute. Until then it can still go out.':
     'Lo detuviste, y la red tiene que confirmarlo. Suele tardar un minuto. Hasta entonces aún puede salir.',
@@ -193,14 +193,14 @@ export default {
     '{ours} La billetera que creamos para ti tampoco entrega nada. Pero si trajiste tu billetera diaria, o sacaste su clave, quien tenga esa clave puede llevarse {today} sin nosotros. Si alguien puede tenerla, desactívala también.',
   '{ours} But whoever has the passkey or the key of your everyday wallet can take {today} without us. If somebody may have it, switch it off as well.':
     '{ours} Pero quien tenga la llave de acceso o la clave de tu billetera diaria puede llevarse {today} sin nosotros. Si alguien puede tenerla, desactívala también.',
-  'Not paid: your account was frozen. Once your account is open, pay it or leave it. Nothing happens by itself.':
+  'Not paid: your account was frozen. Once your account is open, pay it or leave it. Nothing happens automatically.':
     'Sin pagar: tu cuenta estaba congelada. Cuando tu cuenta esté abierta, págalo o déjalo. Nada pasa solo.',
-  'Not paid: your account was frozen. Pay it now or leave it. Nothing happens by itself.':
+  'Not paid: your account was frozen. Pay it now or leave it. Nothing happens automatically.':
     'Sin pagar: tu cuenta estaba congelada. Págalo ahora o déjalo. Nada pasa solo.',
   '{name}, account ending {tail}': '{name}, cuenta terminada en {tail}',
-  'Not paid on {fullDay}: your account was frozen. Once your account is open, pay it or take the money back. Nothing happens by itself.':
+  'Not paid on {fullDay}: your account was frozen. Once your account is open, pay it or take the money back. Nothing happens automatically.':
     'Sin pagar el {fullDay}: tu cuenta estaba congelada. Cuando tu cuenta esté abierta, págalo o recupera el dinero. Nada pasa solo.',
-  'Not paid on {fullDay}: your account was frozen. Pay it now or take the money back. Nothing happens by itself.':
+  'Not paid on {fullDay}: your account was frozen. Pay it now or take the money back. Nothing happens automatically.':
     'Sin pagar el {fullDay}: tu cuenta estaba congelada. Págalo ahora o recupera el dinero. Nada pasa solo.',
   'It won’t be paid. The money stays set aside until your account is open again.':
     'No se pagará. El dinero queda apartado hasta que tu cuenta vuelva a estar abierta.',
@@ -222,7 +222,7 @@ export default {
   'It lies at the exchange. What it opens would have no {stopNoun}. You can take it back.':
     'Está puesta en el exchange. Lo que abra no tendría {stopNoun}. Puedes retirarla.',
   'It lies at the exchange. You can take it back.': 'Está puesta en el exchange. Puedes retirarla.',
-  'until {fullDay}, {clockTime}. What it trades for goes to your own wallet.':
+  'until {fullDay}, {clockTime}. The proceeds go to your own wallet.':
     'hasta el {fullDay}, {clockTime}. Lo que dé a cambio va a tu propia billetera.',
   'Your order to {what} can still trade': 'Tu orden para {what} aún puede ejecutarse',
   'Your order to {what} may still trade': 'Puede que tu orden para {what} aún se ejecute',
@@ -260,7 +260,7 @@ export default {
   'Can see everything': 'Puede verlo todo',
   'Can change sign-in': 'Puede cambiar el acceso',
   'Can trade': 'Puede operar',
-  'It is enough by itself': 'Basta por sí solo',
+  'It is enough by itself': 'No hace falta nada más',
   'Nothing else is asked': 'No se pide nada más',
   '{words}: a stranger {join}. {stops} stops them.': '{words}: un extraño {join}. {stops} lo detiene.',
   '{words}: a stranger {join}.': '{words}: un extraño {join}.',
@@ -429,7 +429,7 @@ export default {
   'Report missing funds': 'Informar de fondos que faltan',
   'Send report': 'Enviar informe',
   'Include the amount, time and destination if you know them.': 'Incluye la cantidad, la hora y el destino si los conoces.',
-  'What is your shop called?': '¿Cómo se llama tu tienda?',
+  'Name your shop': '¿Cómo se llama tu tienda?',
   'Take it': 'Elegirlo',
   '3 to 32 letters, numbers or underscores, without spaces.': 'De 3 a 32 letras, números o guiones bajos, sin espacios.',
   'Others see': 'Los demás ven',

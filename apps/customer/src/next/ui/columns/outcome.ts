@@ -1,5 +1,6 @@
 /** What a move of money comes to, written once: who got how much, and what it cost them. Its page, the lists and the way there all read these words. */
 import { bankAmount } from '../../base/bank-amount.ts';
+import { savingsMoved } from '../../base/activity-amounts.ts';
 import { carried } from '../../base/carried.ts';
 import { MAY_BE_UNDONE, thereSays } from '../../get-paid/words.ts';
 import { cmp, isZero } from '../../base/dec.ts';
@@ -18,10 +19,13 @@ export interface Outcome {
   under: string;
   /** The whole of it in one line, for a list. */
   line: string;
+  /** What stands under that line, where one of them would be cut on a phone. */
+  from?: string;
 }
 
 export const short = (a: string): string => (a.length > 14 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a);
 export const sumIn = (asset: string, x: Dec): string => (asset === 'USDC' ? exact(x) : `${many(x, 8)} ${asset}`);
+const inCents = (asset: string, x: Dec): string => sumIn(asset, savingsMoved(x));
 /** The same to its last digit, where an amount stands for itself: what a network took goes down to the smallest piece of its coin. */
 const wholeIn = (asset: string, x: Dec): string => (asset === 'USDC' ? exact(x) : arrived({ amount: x, asset }));
 const AT = {
@@ -136,12 +140,21 @@ export function outcomeOf(m: Move): Outcome {
     upTo = m.atMost ? `at most ${left}` : left,
     got = deliveryOf(m),
     sum = sumIn(m.asset, carried(m)),
+    /** The same three in a list: there a savings move stands in cents, as in Activity. */
+    inList = m.asset === 'USDC' && (m.from.where === 'savings' || m.to.where === 'savings') ? inCents : sumIn,
+    listLeft = inList(m.asset, m.amount),
+    listGot = deliveryOf(m, inList),
+    listSum = inList(m.asset, carried(m)),
     sentFrom = m.from.where === 'outside' ? 'Sent to you' : `Left ${from}`,
     /** Somebody else is paid. Between two places of their own it only leaves one of them. */
     paid = (m.to.where === 'somebody' || (m.to.where === 'outside' && m.to.name !== undefined)) && !link,
     /** Somebody they know by name, or a link: whom it came from says more than where it lies. */
     whose = m.kind === 'receive' && m.from.where === 'outside' && m.from.name !== undefined,
-    gone = m.kind === 'receive' ? `From ${from}` : `${paid ? `You paid ${upTo}` : `${big(upTo)} left ${from}`}${feeWords(m)}`,
+    gone = m.forFees
+      ? `For network fees, from ${from}`
+      : m.kind === 'receive'
+        ? `From ${from}`
+        : `${paid ? `You paid ${upTo}` : `${big(upTo)} left ${from}`}${feeWords(m)}`,
     should =
       got === null
         ? 'Received amount not known yet'
@@ -157,13 +170,19 @@ export function outcomeOf(m: Move): Outcome {
     case 'arrived':
       // It is there, but nobody told how much of it: then the figure is what left, and says so.
       if (got === null)
-        return { lead: sentFrom, figure: left, under: `Arrived. Received amount unknown`, line: `${left} to ${to}, arrived` };
+        return { lead: sentFrom, figure: left, under: `Arrived. Received amount unknown`, line: `${listLeft} to ${to}, arrived` };
       return paid
-        ? { lead: `${big(to)} received`, figure: got, under: gone, line: `${big(to)} received ${got}` }
-        : { lead: `Arrived ${there}`, figure: got, under: gone, line: whose ? `${got} from ${from}` : `${got} arrived ${there}` };
+        ? { lead: `${big(to)} received`, figure: got, under: gone, line: `${big(to)} received ${listGot}` }
+        : {
+            lead: `Arrived ${there}`,
+            figure: got,
+            under: gone,
+            ...(m.forFees ? { from: `From ${from}` } : {}),
+            line: m.forFees ? `${listGot} for network fees` : whose ? `${listGot} from ${from}` : `${listGot} arrived ${there}`,
+          };
     case 'moving':
       if (got === null)
-        return { lead: hasLeft(m) ? sentFrom : `Leaving ${liesIn(m)}`, figure: left, under: should, line: `${left} to ${to}` };
+        return { lead: hasLeft(m) ? sentFrom : `Leaving ${liesIn(m)}`, figure: left, under: should, line: `${listLeft} to ${to}` };
       return {
         lead: m.inBlock
           ? paid
@@ -174,32 +193,32 @@ export function outcomeOf(m: Move): Outcome {
             : `Should arrive ${there}`,
         figure: got,
         under: hasLeft(m) ? gone : goes,
-        line: m.inBlock && paid ? `${big(to)} received ${got}` : `${got} to ${to}`,
+        line: m.inBlock && paid ? `${big(to)} received ${listGot}` : `${listGot} to ${to}`,
       };
     case 'asking':
-      return { lead: 'Unconfirmed', figure: sum, under: `If it went through: ${should}`, line: `${sum} to ${to}, no answer yet` };
+      return { lead: 'Unconfirmed', figure: sum, under: `If it went through: ${should}`, line: `${listSum} to ${to}, no answer yet` };
     case 'needs you':
-      return { lead: 'Waits for you', figure: sum, under: goes, line: `${sum} to ${to}` };
+      return { lead: 'Waits for you', figure: sum, under: goes, line: `${listSum} to ${to}` };
     case 'came back':
     case 'stopped':
       if (m.returned === 'undone')
-        return { lead: `Back in ${from}`, figure: left, under: m.now.words.replace(/\.$/, ''), line: `${left} for ${to} came back` };
+        return { lead: `Back in ${from}`, figure: left, under: m.now.words.replace(/\.$/, ''), line: `${listLeft} for ${to} came back` };
       if (m.returned)
         return {
           lead: m.kind === 'receive' ? 'Taken back' : `${big(to)} gave it back`,
           figure: left,
           under: m.now.words.replace(/\.$/, ''),
-          line: m.kind === 'receive' ? `${left} was taken back` : `${left} back from ${to}`,
+          line: m.kind === 'receive' ? `${listLeft} was taken back` : `${listLeft} back from ${to}`,
         };
       return {
         lead: m.now.where === 'not known' ? 'It didn’t go through' : `Still in ${liesIn(m) ?? from}`,
         // all of it lies there, also what the fee would have been
         figure: left,
         under: paid ? `${big(to)} received nothing` : `Nothing arrived ${there}`,
-        line: `Not ${paid ? 'sent' : 'moved'}: ${sum} to ${to}`,
+        line: `Not ${paid ? 'sent' : 'moved'}: ${listSum} to ${to}`,
       };
     default:
-      return { lead: 'Not credited', figure: left, under: 'Nothing arrived in trading', line: `Not credited: ${left}` };
+      return { lead: 'Not credited', figure: left, under: 'Nothing arrived in trading', line: `Not credited: ${listLeft}` };
   }
 }
 

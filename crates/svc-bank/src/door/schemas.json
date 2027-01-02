@@ -4228,7 +4228,8 @@
         ["shopCode", 527],
         ["warned", 549],
         ["back", 553],
-        ["from", 561]
+        ["from", 561],
+        ["payer", 576]
       ]
     },
     {
@@ -4719,6 +4720,43 @@
     {
       "t": "literal",
       "values": ["week"]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 574],
+        ["settled", 9],
+        ["reason", 575]
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "regex",
+          "src": "/^\\d{1,18}$/"
+        }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "trim"
+        },
+        {
+          "k": "min_length",
+          "n": 12
+        },
+        {
+          "k": "max_length",
+          "n": 500
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 64
     }
   ],
   "inputs": {
@@ -4840,6 +4878,8 @@
     "bankPay.tillShop": 569,
     "bankPay.tillHire": 537,
     "bankPay.tillVoid": 564,
+    "bankPay.tillAsk": 542,
+    "bankPay.tillAskNo": 564,
     "bankPay.tillClose": 556,
     "bankPay.tillBook": 547,
     "bankPay.tillFire": 538,
@@ -4850,6 +4890,7 @@
     "bankPay.tillCash": 558,
     "bankPay.tillCount": 559,
     "bankPay.tillSales": 566,
-    "bankPay.tillDays": 566
+    "bankPay.tillDays": 566,
+    "ops.settleShopAlarm": 573
   }
 }

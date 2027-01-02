@@ -314,10 +314,10 @@ test('the footer names the market its key and a press on it would close', async 
     // Under a window, which takes the keyboard, it goes on naming what was asked for. Then it says again where the keyboard is.
     await focus(canvas);
     const desk = frame.querySelector('.workArea')!;
-    await act(async () => desk.toggleAttribute('inert', true));
+    await act(async () => desk.toggleAttribute('data-shut', true));
     await focus(somewhere());
     expect(says()).toBe(closing('BTC'));
-    await act(async () => desk.toggleAttribute('inert', false));
+    await act(async () => desk.toggleAttribute('data-shut', false));
     expect(says()).toBe(closing('ETH'));
 
     // The chart takes another market, and then leaves the desk, while it has the keyboard.

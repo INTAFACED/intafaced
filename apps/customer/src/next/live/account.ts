@@ -24,8 +24,8 @@ import { createVenueAccountApi, type VenueListedWithdrawal } from '../../feature
 import { accountStanding, accountTurn, watchAccountTurns } from '../../shared/account-stands';
 import type { ApiResult } from '../../shared/api';
 import { atRate, coinRate } from '../base/aside';
-import { forAll } from '../base/cover';
-import type { Account, Event, Fill, Guard, Live, Order, Past, Known, Point, Position, Quote, Range, Time, Who } from '../plug';
+import { coverOf, forAll, knowingOurs, type Cover } from '../base/cover';
+import type { Account, Event, Fill, Guard, Live, MarketId, Order, Past, Known, Point, Position, Quote, Range, Time, Who } from '../plug';
 import { exitTold, type Trade } from './figures';
 import { settledOf } from './fill-result';
 import { quote } from './market';
@@ -136,10 +136,23 @@ export const balances = own(
   (one) => `b:${one}`,
   (from, one, signal) => from.balances(one, signal),
 );
-export const summary = own(
+export const loanKey = (one: string): string => `next-loan:${one.toLowerCase()}`;
+/** What is owed on coins. Borrow reads it under the same key. */
+export const loan = own(loanKey, (from, one, signal) => from.loan(one, signal), 10_000);
+const summaryThere = own(
   (one) => `perps-account-summary:${one}`,
   (from, one, signal) => from.accountSummary(one, signal),
 );
+/** The exchange says why money stays from its own list of stops. What our server holds is named here, for every screen that shows those sentences. */
+export function keptSaid<T extends Pick<VenueAccountSummary, 'heldBack'>>(now: T, covers: () => Covers['by']): T {
+  if (!now.heldBack?.some(({ what }) => what === 'trade')) return now;
+  const by = covers();
+  return {
+    ...now,
+    heldBack: now.heldBack.map((one) => ({ ...one, words: knowingOurs(one.words, one.symbol ? by.get(one.symbol) : undefined) })),
+  };
+}
+export const summary = (get: Get): Answer<VenueAccountSummary> => map(summaryThere(get), (now) => keptSaid(now, () => covers(get).by));
 const SLOW_MS = 15_000;
 /**
  * What came, went and moved at the exchange. Its answer is kept for fifteen seconds for whoever asks again (`READ_FRESH_MS.heavy`), so asked every fifteen
@@ -205,7 +218,7 @@ export const arrivals = own<Arrival[]>(
     const now = await from.arrivals(one, signal);
     if (now.ok || !/not_offered/.test(`${now.code ?? ''} ${now.message}`)) return now;
     // an exchange without that list still says which deposits it credited
-    const landed = await orNone(createVenueAccountApi(api.read()).deposits(one, signal));
+    const landed = await orNone(from.deposits(one, signal));
     if (!landed.ok) return landed;
     const value = landed.data.value.flatMap((d): Arrival[] =>
       d.status === 'credited'
@@ -231,7 +244,7 @@ export const withdrawals = own(
 );
 export const deposits = own(
   (one) => `next-deposits:${one}`,
-  (_from, one, signal) => orNone(createVenueAccountApi(api.read()).deposits(one, signal)),
+  (from, one, signal) => orNone(from.deposits(one, signal)),
   SLOW_MS,
 );
 
@@ -434,14 +447,34 @@ export const worth = (range: Range): Live<readonly Point[]> => worthOf(range);
 
 // ---------------------------------------------------------------- positions and orders
 
+const protectionsOf = async (from: VenueApi, one: string, signal: AbortSignal, restsOn?: 'engine') => {
+  const now = await from.protections(one, signal, restsOn);
+  return now.ok ? { ok: true as const, data: { value: now.data.protections, asOf: new Date().toISOString() } } : now;
+};
 /** The stops and targets that our server holds or held. */
 const kept = own(
   (one) => `next-protections:${one}`,
-  async (from, one, signal) => {
-    const now = await from.protections(one, signal);
-    return now.ok ? { ok: true, data: { value: now.data.protections, asOf: new Date().toISOString() } } : now;
-  },
+  (from, one, signal) => protectionsOf(from, one, signal, 'engine'),
 );
+/**
+ * The stops that were sent to the exchange, for a trade that has none there now: one that the exchange took off is told as lost. Our service reads all
+ * open orders of the account for it, so nobody asks while every trade has its stop, and at once when another one stands without.
+ */
+const sentThere = perKey((bare) =>
+  own(
+    (one) => `next-stops-sent:${one}:${bare}`,
+    (from, one, signal) => protectionsOf(from, one, signal),
+    TERMS_MS,
+    SLOW_MS,
+  ),
+);
+const withSent = perObject((ours: readonly ProtectionView[]) => {
+  let last: { readonly sent: readonly ProtectionView[]; readonly all: readonly ProtectionView[] } | null = null;
+  return (sent: readonly ProtectionView[]) => {
+    if (last?.sent !== sent) last = { sent, all: [...ours, ...sent.filter((one) => one.restsOn === 'venue')] };
+    return last.all;
+  };
+});
 
 const KINDS = { stop_loss: 'stop', take_profit: 'target' } as const;
 
@@ -576,6 +609,23 @@ export function positionOf(
   };
 }
 
+export interface Covers {
+  readonly by: ReadonlyMap<MarketId, Cover>;
+  /** The list of our server is still on its way, and one of them may be protected by what it says. */
+  readonly coming: boolean;
+}
+/** What protects each open trade, the same verdict as on its own row. For whoever reads the exchange's orders alone and would call it bare. */
+export const covers = (get: Get): Covers => {
+  const [held, open, ours] = [heldPositions(get), openOrders(get), kept(get)];
+  const by = new Map(
+    (has(held) ? held.value : []).map((one): [MarketId, Cover] => [
+      one.symbol,
+      has(open) ? coverOf(positionOf(one, open, null, undefined, null, ours)) : { is: 'unread' },
+    ]),
+  );
+  return { by, coming: !has(ours) && ours.missing === 'loading' && [...by.values()].some(({ is }) => is === 'unread') };
+};
+
 export const orNull = <T>(one: Answer<T>): T | null => (has(one) ? one.value : null);
 
 /** What each open trade made or lost so far, by market. One that is missing here began before what was read. */
@@ -655,20 +705,25 @@ const settings = (get: Get, positions: readonly VenuePosition[], orders: readonl
 /** The account as the sums about risk need it, one for all of them. Without its positions or its orders nobody can say what is protected. */
 export const risked = derive((get): Answer<Risked> => {
   const [how, now] = [orNull(mode(get)), orNull(summary(get))];
-  const [stops, markets] = [orNull(kept(get)), orNull(get(ownListing))];
+  const [ours, markets] = [orNull(kept(get)), orNull(get(ownListing))];
   const open = openOrders(get);
   // A trade that has just opened is told once its orders are read too: until then it would stand there without the stop it was sent with.
   const told = (one: VenuePosition): boolean =>
     !has(open) || !mayMiss(one.symbol, open) || restingExits(one, open.value, 'stop_loss').length > 0;
-  return all([heldPositions(get), open], (held, orders) => ({
-    positions: held.filter((one) => (dec(one.size) ?? ZERO) > ZERO && told(one)),
-    orders,
-    protections: stops,
-    markets,
-    mode: how?.mode ?? null,
-    crossAvailable: now?.crossAvailable?.known ? now.crossAvailable.value : null,
-    set: settings(get, held, orders),
-  }));
+  return all([heldPositions(get), open], (held, orders) => {
+    const standing = held.filter((one) => (dec(one.size) ?? ZERO) > ZERO && told(one));
+    const bare = standing.filter((one) => restingExits(one, orders, 'stop_loss').length === 0).map((one) => one.symbol);
+    const sent = bare.length > 0 ? orNull(sentThere(bare.sort().join())(get)) : null;
+    return {
+      positions: standing,
+      orders,
+      protections: ours && sent ? withSent(ours)(sent) : ours,
+      markets,
+      mode: how?.mode ?? null,
+      crossAvailable: now?.crossAvailable?.known ? now.crossAvailable.value : null,
+      set: settings(get, held, orders),
+    };
+  });
 });
 const everywhere = derive((get): Standing | null => {
   const [open, waits, sum] = [heldPositions(get), openOrders(get), summary(get)];

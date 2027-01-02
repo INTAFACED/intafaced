@@ -90,6 +90,7 @@ export function missed(s: Seen): Missed[] {
         });
     }
   }
+  for (const e of s.events) if (e.forLoan && within(e.at)) out.push({ id: e.id, weight: 95, words: e.words });
   const lost = s.events.filter((e) => e.state === 'failed' && within(e.at) && !out.some((x) => x.market === e.market && x.weight === 70)),
     one = lost[0];
   if (one)

@@ -8,7 +8,7 @@ import { Waiting } from './enter/waiting';
 import { Whole } from './enter/whole';
 import { isApple } from './base/keys';
 import { openVeil } from './base/veil';
-import { askFirstChart, begin, comeAlong, Front } from './front';
+import { askFirstChart, askFirstHome, begin, comeAlong, Front } from './front';
 import { openPlug } from './live';
 import { takeByMail } from './live/door/by-mail';
 import { catchPayLink } from './live/pay/link';
@@ -17,10 +17,10 @@ import { followChoice, speakChosen } from './speech/app/follow';
 import { lang } from './speech/lang';
 
 /**
- * Whoever chose Spanish, or chose nothing in a browser that speaks it, gets it with the first picture. It is asked for with the app's own files. Only the drawing waits for it, never this file: the Spanish
+ * Whoever chose Spanish or Indonesian, or chose nothing in a browser that speaks it, gets it with the first picture. It is asked for with the app's own files. Only the drawing waits for it, never this file: the other
  * one needs parts of this one and would wait for it in turn. Should it not come, the app stands in English, and English waits for nothing.
  */
-const spoken = lang() === 'es' ? speakChosen() : null;
+const spoken = lang() !== 'en' ? speakChosen() : null;
 const onceSpoken = (draw: () => void): void => (spoken ? void spoken.then(draw) : draw());
 
 /**
@@ -83,7 +83,10 @@ export function open(visitor = false): void {
   }
   begin();
   const { plug, door } = openPlug(visitor);
-  if (!plain()) askFirstChart(plug);
+  if (!plain()) {
+    askFirstChart(plug);
+    askFirstHome(plug);
+  }
   attachRewindBelief(plug);
   const wants = plug.person?.settings;
   openVeil({

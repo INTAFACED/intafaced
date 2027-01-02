@@ -1,23 +1,36 @@
-/** The whole app in the language that was chosen, and in the browser's own where nobody chose. English needs nothing for it, and Spanish comes as one file of its own. */
+/** The whole app in the language that was chosen, and in the browser's own where nobody chose. English needs nothing for it, and each other language comes as one file of its own. */
 import { onChoiceHere } from '../chosen.ts';
 import { lang } from '../lang.ts';
+import type { Lang } from '../speech.ts';
 
-type Spanish = typeof import('./spanish/index.ts');
-let speaks: 'en' | 'es' = 'en',
-  spanish: Spanish | null = null;
+interface Voice {
+  speak(): void;
+  hush(): void;
+}
+type Other = Exclude<Lang, 'en'>;
+const COMES: Readonly<Record<Other, () => Promise<Voice>>> = {
+  es: () => import('./spanish/index.ts').then((it) => ({ speak: it.speakSpanish, hush: it.speakEnglish })),
+  id: () => import('./indonesian/index.ts').then((it) => ({ speak: it.speakIndonesian, hush: it.speakEnglish })),
+};
+const here = new Map<Lang, Voice>();
+let speaks: Lang = 'en';
 /** True: it speaks another language from now on. */
 function speak(): boolean {
   const wants = lang();
-  if (!spanish || wants === speaks) return false;
-  if (wants === 'es') spanish.speakSpanish();
-  else spanish.speakEnglish();
+  if (wants === speaks) return false;
+  if (wants === 'en') here.get(speaks)?.hush();
+  else if (here.has(wants)) here.get(wants)!.speak();
+  else return false;
   speaks = wants;
   return true;
 }
 /** Before the first page is drawn. A file that doesn't come leaves the app in the language it has. */
 export async function speakChosen(): Promise<boolean> {
-  if (lang() === speaks) return false;
-  spanish ??= await import('./spanish/index.ts').catch(() => null);
+  const wants = lang();
+  if (wants !== 'en' && !here.has(wants)) {
+    const voice = await COMES[wants]().catch(() => null);
+    if (voice) here.set(wants, voice);
+  }
   return speak();
 }
 /**
@@ -26,7 +39,8 @@ export async function speakChosen(): Promise<boolean> {
  */
 export const followChoice = (draw: () => void): (() => void) =>
   onChoiceHere((whole) => {
+    const wants = lang();
     // With the file here the next word is already said in the new language.
-    if (spanish) return void (speak() && whole && draw());
+    if (wants === 'en' || here.has(wants)) return void (speak() && whole && draw());
     void speakChosen().then((changed) => changed && whole && draw());
   });

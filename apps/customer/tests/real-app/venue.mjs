@@ -6,6 +6,7 @@ import { expect, test as journeyTest } from './journey.mjs';
 import { api, ORIGIN, restartService, restartWithSetting, stackUrl, startService, toUnits, worldState } from './stack.mjs';
 
 import { confirmWithin, deskPace, WEIGHT_WINDOW_MS, weightWaitMs } from './venue-minute.mjs';
+import { askVenue } from './venue-read.mjs';
 import { HL_TRADER_KEY_ENV, HyperliquidFileError, hlLiveKey, hyperliquidFileRun } from './hl-file-run.mjs';
 
 // What the venue journeys (J-derivatives-01-venue; J-cex-spot-01 had one until its own file covered its venue steps) share: svc-trade's user-venue door switched on
@@ -152,20 +153,6 @@ export async function testVenue(path, body) {
   return testVenueAt(TEST_VENUE, path, body);
 }
 
-/**
- * A read sent again once when the keep-alive socket it went out on had already been closed by the venue
- * (`SocketError: other side closed`, as after a stack restart left the connection idle). Only a GET: it changes
- * nothing, so sending it twice can't double anything. A write is never sent again here.
- */
-async function venueFetch(url, init) {
-  try {
-    return await fetch(url, init);
-  } catch (err) {
-    if (init.method !== 'GET' || err?.cause?.code !== 'UND_ERR_SOCKET') throw err;
-    return fetch(url, init);
-  }
-}
-
 /** The stack's second TEST venue (local-test-stack.mjs PORTS['test-venue-b']), on with LOCAL_STACK_USER_VENUE=two. */
 export const TEST_VENUE_B = stackUrl('test-venue-b');
 
@@ -207,10 +194,10 @@ const JOURNEY_LANE = { 'x-venue-lane': 'person' };
  */
 const WEIGHT_RETRIES = 3;
 
-/** One call to either TEST venue by its base URL. */
-export async function testVenueAt(base, path, body) {
+/** One call to either TEST venue by its base URL. `read`: it changes nothing, so it may be asked again (venue-read.mjs). */
+export async function testVenueAt(base, path, body, { read = body === undefined } = {}) {
   for (let tries = 0; ; tries += 1) {
-    const out = await testVenueOnce(base, path, body);
+    const out = await testVenueOnce(base, path, body, read);
     const waitMs = weightWaitMs(out.status, out.body);
     if (waitMs === null || tries >= WEIGHT_RETRIES) return out;
     const refusedAt = Date.now();
@@ -220,8 +207,8 @@ export async function testVenueAt(base, path, body) {
   }
 }
 
-async function testVenueOnce(base, path, body) {
-  const res = await venueFetch(`${base}${path}`, {
+async function testVenueOnce(base, path, body, read) {
+  const init = {
     method: body === undefined ? 'GET' : 'POST',
     headers: {
       ...JOURNEY_CALLER,
@@ -230,8 +217,14 @@ async function testVenueOnce(base, path, body) {
       ...(JOURNEY_READS.has(path) ? { 'x-hl-journey-read': '1' } : {}),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  return { status: res.status, body: await res.json() };
+  };
+  return askVenue(
+    async () => {
+      const res = await fetch(`${base}${path}`, init);
+      return { status: res.status, body: await res.json() };
+    },
+    { read },
+  );
 }
 
 /** One call to either TEST venue that must answer 200: its JSON answer (a refusal fails the step with its words). */
@@ -262,7 +255,7 @@ export async function venueRecord(owner, path, extra = {}, base = TEST_VENUE, su
   expect(at.body.label).toBe('TEST');
   const account = { venueId: at.body.venue.id, owner: owner.toLowerCase(), subAccount };
   if (base === `${stackUrl('bank')}/test-partner`) return partnerRecord(path, account);
-  const { status, body } = await testVenueAt(base, path, { account, ...extra });
+  const { status, body } = await testVenueAt(base, path, { account, ...extra }, { read: true });
   expect(status, JSON.stringify(body)).toBe(200);
   return body;
 }
@@ -349,8 +342,8 @@ export async function testVenueMinuteHasRoom(weight = TEST_DESK_WEIGHT) {
   if (!onSimulator) return;
   const { status, body } = await testVenue('/test/switches', {});
   expect(status, JSON.stringify(body).slice(0, 300)).toBe(200);
-  const { spent, limit, endsInMs } = body.appWeightMinute;
-  if (limit === null || limit - spent >= weight) return;
+  const { left, endsInMs } = body.appWeightMinute;
+  if (left === null || left >= weight) return;
   journeyTest.setTimeout(journeyTest.info().timeout + endsInMs);
   const until = Date.now() + endsInMs;
   await expect

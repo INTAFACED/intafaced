@@ -41,7 +41,7 @@ const ROOMS: Record<string, () => Promise<JSX.Element>> = {
     return <LabPhone plug={plug} door={nothing} back={nothing} />;
   },
 };
-const LIST = 'What trades without you',
+const LIST = 'Automated trading',
   FIELD = 'textarea';
 /** The two ways to the page where an idea is tested, by the name both carry. */
 const WAYS: Record<string, () => Promise<() => void>> = {

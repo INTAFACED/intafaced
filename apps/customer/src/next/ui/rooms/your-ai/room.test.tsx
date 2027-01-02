@@ -267,7 +267,7 @@ it('says what lies in an account in cents, as its button does, and names none th
   await page.draw();
   expect(page.says()).toContain('Automated trading active. $500.16 in its account.');
   expect(page.says()).toContain('Strategy stopped. $499.62 in its account.');
-  expect(page.names()).toContain('Bring its $499.62 back');
+  expect(page.names()).toContain('Withdraw its $499.62');
   expect(page.says()).not.toContain('Emptied');
   await act(async () => runs.now([ran({ id: id(1), state: 'waiting', worth: '199.999999', began: null })]));
   expect(page.says()).toContain('$199.99 in its account');
@@ -486,8 +486,8 @@ function testing(testProgress: NonNullable<AssistantJob['testProgress']>, going:
     laptop = device(Page, partial<Plug>({ candles: () => prices })),
     start = (): HTMLButtonElement | undefined =>
       [...laptop.host.querySelectorAll('button')].find((one) => one.textContent?.startsWith('Test the first')),
-    /** The Lab's list as it is read now, with its idea in it. */
-    made = () =>
+    /** The Lab's list as it is read now, with its idea in it. `days`: how many it covers, up to the last whole day it had. */
+    made = (days = 90, until = NOW) =>
       act(async () =>
         ideas.now([
           partial<LabIdea>({
@@ -495,9 +495,9 @@ function testing(testProgress: NonNullable<AssistantJob['testProgress']>, going:
             name: 'Its words',
             coin: 'BTC',
             step: '1h',
-            from,
-            until: NOW - 9,
-            kept: partial<LabIdea['kept']>({ until: NOW }),
+            from: until - days * 86_400_000,
+            until: until - 9,
+            kept: partial<LabIdea['kept']>({ until }),
           }),
         ]),
       ),
@@ -521,6 +521,25 @@ it('finds a test again that was begun before the page was loaded, and starts it 
   expect(laptop.says()).toContain('The result appears here.');
   expect(start()).toBeUndefined();
   expect(decide).toHaveBeenCalledExactlyOnceWith({ action: 'progress', id: begun.id, stage: 'awaiting_share' });
+  expect(confirm).not.toHaveBeenCalled();
+});
+
+// Catches: "the Lab has no result" over a finished test that was begun just after midnight UTC: the Lab left out the day that had only just ended (#23045).
+it('finds a test again that the Lab stored a day short, and takes none of another length for it', async () => {
+  const day = 86_400_000;
+  for (const other of [88, 91, 60]) {
+    const { laptop, start, made } = testing('awaiting_share', false);
+    await laptop.draw();
+    await made(other, NOW - day);
+    await later(65_000);
+    expect(laptop.says()).toContain('the Lab has no result');
+    expect(start()?.disabled).toBe(false);
+  }
+  const { confirm, laptop, start, made } = testing('awaiting_share', false);
+  await laptop.draw();
+  await made(89, NOW - day);
+  expect(laptop.says()).toContain('The result appears here.');
+  expect(start()).toBeUndefined();
   expect(confirm).not.toHaveBeenCalled();
 });
 
@@ -733,6 +752,42 @@ it.each([
   expect(page.says()).toContain('Automated trading active');
   expect(page.says()).toContain(agreed);
   expect(page.says()).not.toContain('The exchange lets it trade until');
+});
+
+// Catches: two requests that end 59 seconds apart and read the same, so nobody can tell which end they agree to (#23027).
+it.each([
+  ['laptop', YourAI],
+  ['phone', YourAIPhone],
+])('tells ends seconds apart from each other, in the request and while it runs (%s)', async (_, Page) => {
+  const { list, runs, plug } = trading(),
+    lab = partial<LabPart>({ test: () => still({ is: 'loading' }) }),
+    props = partial<ComponentProps<typeof YourAI>>({ plug: { ...plug, lab }, engine: partial<Connector>({}), at: '', to: vi.fn() }),
+    page = device(() => <Page {...props} />, plug),
+    read: string[] = [];
+  await page.draw();
+  for (const [until, seconds] of [
+    ['2027-01-02T06:00:00Z', ''],
+    ['2027-01-02T06:00:59Z', ':59'],
+    ['2027-01-02T06:01:00Z', ''],
+    ['2027-01-02T06:01:01Z', ':01'],
+  ] as const) {
+    const at = Date.parse(until),
+      says = `${day(at)} at ${hour(at)}${seconds}`,
+      asks: AssistantJob = { ...job, proposals: [idea, { ...limits, until }] };
+    await act(async () => {
+      runs.now([]);
+      list.now({ enabled: true, canStart: false, jobs: [asks] });
+    });
+    const end = [...page.host.querySelectorAll('.ai-allows > div')].find((one) => one.querySelector('dt')?.textContent === 'End time');
+    expect(end?.querySelector('dd')?.textContent).toBe(says);
+    read.push(says);
+    await act(async () => {
+      runs.now([ran({ ends: at })]);
+      list.now({ enabled: true, canStart: true, jobs: [{ ...asks, reviewedTest: 'first', ownerSawStart: true }] });
+    });
+    expect(page.says()).toContain(`Scheduled stop on ${says}.`);
+  }
+  expect(new Set(read).size).toBe(4);
 });
 
 // Catches: "Whether it trades can't be read" under Before, for good, about a start that was taken back before it could trade (#21554).

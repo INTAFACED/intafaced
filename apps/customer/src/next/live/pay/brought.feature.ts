@@ -1,0 +1,32 @@
+import type { Feature } from '../../feature';
+
+export default {
+  name: 'Pay from a wallet you brought',
+  called: ['pay from MetaMask', 'pay from my own wallet', 'external wallet'],
+  for: 'Pays a person, a shop or a bill straight from MetaMask or another wallet, without moving the dollars first.',
+  never: [
+    'One payment is signed by one wallet, also when its form is used again.',
+    'What was signed under a connection that ended never goes.',
+    'The limit, a freeze and our pause count for the person, over all their wallets.',
+    'A wallet that is a contract is refused before anybody types.',
+  ],
+  note: 'Repeats, links and savings stay with the wallet we made.',
+  reads: ['spendable', 'account'],
+  changes: ['transfer', 'balance'],
+  rooms: ['my/pay'],
+  does: ['pay:pay', 'pay:answer'],
+  on: { desktop: 'apps/customer/src/next/ui/pay/glass.tsx', phone: 'apps/customer/src/next/ui/pay/phone.tsx' },
+  code: [
+    'apps/customer/src/next/live/pay/index.ts',
+    'apps/customer/src/next/live/pay/spend.ts',
+    'apps/customer/src/next/base/brought.ts',
+    'services/svc-personal-pay/src/people.ts',
+    'services/svc-protocol/src/keeper/wallet-stands.ts',
+  ],
+  proof: [
+    'apps/customer/src/next/live/pay/brought.test.ts',
+    'apps/customer/src/next/live/pay/spend.test.ts',
+    'services/svc-personal-pay/test/brought.test.ts',
+    'services/svc-protocol/src/keeper/wallet-stands.test.ts',
+  ],
+} satisfies Feature;

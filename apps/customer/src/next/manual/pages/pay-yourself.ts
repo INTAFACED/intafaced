@@ -31,6 +31,7 @@ export default {
     {
       title: 'Set aside a bill',
       has: [
+        'This is for dollars in Spending. If all yours lie in your own wallet, the button isn’t there, and you [pay a bill in Pay](pay-a-shop) when it is due.',
         'Press **Set aside a bill**, type a name, the dollars and the day it is due, and read the review. The money is put aside and goes out on that day. A bill can come back every month: **Skip this month** leaves one out, and **Stop monthly bill** ends it.',
       ],
     },

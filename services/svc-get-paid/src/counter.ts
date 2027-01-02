@@ -1,15 +1,15 @@
-import { Refusal } from '@intafaced/feature-kit';
+import { lowerHex, Refusal } from '@intafaced/feature-kit';
 import type { CounterSale } from '@intafaced/get-paid-contract';
 import type { Address } from 'viem';
 import type { App } from './app.js';
-import { takenBy } from './buys.js';
 import { transact, type Db } from './db.js';
 import { hashOf, newCode, ownId } from './ids.js';
-import { toAmount } from './money.js';
+import { sumOf, toAmount } from './money.js';
 import { madeBefore, notFound, positive, SALE_LASTS_MS } from './offers.js';
-import { ownersOf } from './people.js';
+import { isPaidNow, isStillPaid, paidIntoOf } from './paid-into.js';
 import { oneAtATime } from './purse.js';
-import { cameUnits, isIn, isSold, wholes, type OfferRow, type Whole } from './rows.js';
+import { cameUnits, isGone, isIn, isSold, wholes, type OfferRow, type Whole } from './rows.js';
+import { takenBy, takenNow } from './taken.js';
 import { iso } from './views.js';
 
 /**
@@ -22,13 +22,12 @@ interface Asked {
 }
 const A_LOT = 5_000;
 
-/** The wallet they have now. One they had before is never paid into. */
+const elsewhere = () => new Refusal('get_paid.no_wallet', 'The seller has to open Take a payment once with the wallet they have now.');
+/** The wallet they are paid into now. One they had before is never paid into. */
 async function walletOfSeller(app: App, owner: string): Promise<Address> {
-  const [known] = await app.sql<{ wallet: Address | null }[]>`SELECT wallet FROM people WHERE user_id = ${owner}`;
-  const wallet = known?.wallet ?? null;
-  if (wallet === null || !(await ownersOf(app, wallet)).includes(owner))
-    throw new Refusal('get_paid.no_wallet', 'The seller has to open Take a payment once with the wallet they have now.');
-  return wallet;
+  const { wallet } = await paidIntoOf(app, owner);
+  if (wallet === null || !(await isPaidNow(app, owner, lowerHex(wallet)))) throw elsewhere();
+  return lowerHex(wallet);
 }
 
 export async function sell(
@@ -44,6 +43,7 @@ export async function sell(
     await transact(app.sql, async (tx) => {
       await oneAtATime(tx, `leader:${owner}`);
       if (await known(tx)) return;
+      if (!(await isStillPaid(tx, owner, wallet))) throw elsewhere();
       await tx`
         INSERT INTO offers (id, given, owner, code, kind, title, units, to_wallet, due_at, shop, request_hash)
         VALUES (${ownId(owner, id)}, ${id}, ${owner}, ${newCode()}, 'sale', ${asked.title}, ${units.toString()}, ${wallet},
@@ -60,7 +60,8 @@ export async function end(app: App, { owner, id }: Asked): Promise<CounterSale> 
     await oneAtATime(tx, `offer:${offer}`);
     const [now] = await tx<OfferRow[]>`SELECT * FROM offers WHERE id = ${offer} AND kind = 'sale'`;
     if (!now) throw notFound();
-    if ((await takenBy(tx, now)) === null) await tx`UPDATE offers SET state = 'ended' WHERE id = ${offer}`;
+    const taken = await takenBy(tx, now);
+    if (taken === null || taken === 'declined') await tx`UPDATE offers SET state = 'ended' WHERE id = ${offer}`;
   });
   return one(app, { owner, id });
 }
@@ -81,29 +82,43 @@ export async function read(app: App, { owner, ids, backSince }: Which): Promise<
   const offers = await app.sql<OfferRow[]>`
     SELECT * FROM offers o WHERE owner = ${owner} AND kind = 'sale' AND (id = ANY(${ids.map((id) => ownId(owner, id))}::uuid[])
       OR (${since}::bigint IS NOT NULL AND EXISTS (
-        SELECT 1 FROM payments b WHERE b.offer_id = o.id AND b.kind = 'back' AND b.seen_at >= ${since})))
+        SELECT 1 FROM payments b WHERE b.offer_id = o.id AND b.kind = 'back'
+          AND (b.seen_at >= ${since} OR (b.outcome IS NULL AND (b.signature IS NOT NULL OR b.how = 'card'))))))
     ORDER BY created_at DESC LIMIT ${A_LOT}`;
   if (offers.length === 0) return { sales: [] };
   const all = await wholes(app.sql, app.sql`m.offer_id IN ${app.sql(offers.map((o) => o.id))}`, A_LOT);
-  const sales = await Promise.all(offers.map(async (offer) => standing(offer, all, await takenBy(app.sql, offer))));
+  const sales = await Promise.all(offers.map(async (offer) => standing(offer, all, await takenNow(app.sql, offer))));
   return { sales };
 }
-function standing(offer: OfferRow, all: readonly Whole[], taken: 'paid' | 'busy' | null): CounterSale {
+function standing(offer: OfferRow, all: readonly Whole[], { taken, refusedUntil }: Awaited<ReturnType<typeof takenNow>>): CounterSale {
   const mine = all.filter((w) => w.offer.id === offer.id);
   // What came without anybody's yes paid for nothing, and is the seller's to give back.
   const pay = mine.flatMap((w) => w.payments).find(isSold);
+  const backs = mine.flatMap((w) => w.backs).filter((b) => b.back_of === pay?.id);
   const isOver = offer.state === 'ended' || (offer.due_at ?? offer.created_at).getTime() <= Date.now();
+  const state = pay
+    ? pay.outcome === 'paid'
+      ? 'paid'
+      : 'received'
+    : taken === 'paid' || taken === 'busy'
+      ? 'busy'
+      : isOver
+        ? 'over'
+        : 'open';
   return {
     id: offer.given,
     code: offer.code,
     amount: toAmount(BigInt(offer.units)),
-    state: pay ? (pay.outcome === 'paid' ? 'paid' : 'received') : taken !== null ? 'busy' : isOver ? 'over' : 'open',
+    state,
+    refusedUntil: state !== 'open' || refusedUntil === null ? null : iso(refusedUntil),
     payment: pay?.id ?? null,
     how: pay?.how ?? null,
     at: pay?.seen_at == null ? null : iso(pay.seen_at),
-    backs: mine
-      .flatMap((w) => w.backs)
-      .filter((b) => b.back_of === pay?.id && isIn(b) && b.seen_at !== null)
+    backs: backs
+      .filter((b) => isIn(b) && b.seen_at !== null)
       .map((b) => ({ id: b.id, amount: toAmount(cameUnits(b)), at: iso(b.seen_at ?? 0n), final: b.outcome === 'paid' })),
+    backOpen: toAmount(
+      sumOf(backs.filter((b) => !isIn(b) && !isGone(b) && (b.signature !== null || b.how === 'card')).map((b) => BigInt(b.units))),
+    ),
   };
 }

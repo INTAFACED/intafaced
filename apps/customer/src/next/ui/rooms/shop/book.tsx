@@ -1,8 +1,8 @@
 /** The shop's book: what came and went since the last close, whether every rupiah of it is explained, and the days that are closed. */
-import { useCallback, useState, type JSX } from 'react';
+import { useCallback, useEffect, useState, type JSX } from 'react';
 import { clockTime, dayDate } from '../../../../shared/time.ts';
-import { sub } from '../../../base/dec.ts';
-import type { Book, BookDay, Gap, ShopPart } from '../../../plug/rooms/shop.ts';
+import { add, sub } from '../../../base/dec.ts';
+import type { Book, BookDay, Gap, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
 import { keep } from '../../columns/paper.tsx';
 import { Sum, useAsked, useOne } from '../family.tsx';
 import { CashOf, CountToClose, countOf, DrawerLines } from './cash.tsx';
@@ -12,11 +12,12 @@ import { useShopMoney, type ShopMoney } from './money.tsx';
 const sales = (n: string, { say }: ShopMoney): string => (n === '1' ? say('1 sale') : say('{n} sales', { n }));
 /** Where the shop's rupiah lie. Nothing pays them out, so nothing here says when that would be. Dollars lie in the owner's own wallet, which says so itself. */
 export function Held({ all, checked }: { all: string | null | undefined; checked: boolean }): JSX.Element | null {
-  const { usd, show } = useShopMoney();
+  const { usd, say, show } = useShopMoney();
   return all && all !== '0' && !usd ? (
     <p>
-      {checked ? `${show(all)} of yours is at the payment partner.` : `Your book shows ${show(all)} in sales after refunds.`} Nothing has
-      been paid out.
+      {checked
+        ? say('{amount} of yours is at the payment partner. Nothing has been paid out.', { amount: show(all) })
+        : say('Your book shows {amount} in sales after refunds. Nothing has been paid out.', { amount: show(all) })}
     </p>
   ) : null;
 }
@@ -39,7 +40,7 @@ function Lines({ day }: { day: BookDay }): JSX.Element {
       </div>
       {day.guests && day.guests !== '0' ? (
         <div>
-          <dt>New guests</dt>
+          <dt>{say('New guests')}</dt>
           <dd>{show(day.guests)}</dd>
         </div>
       ) : null}
@@ -64,12 +65,26 @@ function Unexplained({ gap }: { gap: Gap }): JSX.Element {
   const refund = (gap.ours ?? gap.theirs)?.startsWith('-'),
     diff = (BigInt(gap.ours ?? '0') - BigInt(gap.theirs ?? '0')) * (refund ? -1n : 1n),
     amount = show(String(diff < 0n ? -diff : diff)),
-    kind = refund ? 'Refund' : 'Sale';
+    kind = say(refund ? 'Refund' : 'Sale');
   let why: string;
-  if (gap.ours === null) why = `Only the partner shows this ${amount} ${refund ? 'refund' : 'sale'}.`;
-  else if (gap.theirs === null) why = `The partner hasn’t listed this ${amount} ${refund ? 'refund' : 'sale'}.`;
-  else if (refund) why = diff > 0n ? `The partner shows ${amount} less refunded.` : `The partner shows ${amount} more refunded.`;
-  else why = diff > 0n ? `${amount} is missing at the partner.` : `The partner shows ${amount} more than your book.`;
+  if (gap.ours === null)
+    why = refund
+      ? say('Only the partner shows this {amount} refund.', { amount })
+      : say('Only the partner shows this {amount} sale.', { amount });
+  else if (gap.theirs === null)
+    why = refund
+      ? say('The partner hasn’t listed this {amount} refund.', { amount })
+      : say('The partner hasn’t listed this {amount} sale.', { amount });
+  else if (refund)
+    why =
+      diff > 0n
+        ? say('The partner shows {amount} less refunded.', { amount })
+        : say('The partner shows {amount} more refunded.', { amount });
+  else
+    why =
+      diff > 0n
+        ? say('{amount} is missing at the partner.', { amount })
+        : say('The partner shows {amount} more than your book.', { amount });
   return (
     <li>
       <b>
@@ -79,15 +94,31 @@ function Unexplained({ gap }: { gap: Gap }): JSX.Element {
     </li>
   );
 }
-function Open({ engine, book, again }: { engine: ShopPart; book: Book; again(): Promise<unknown> }): JSX.Element {
+/** Paid a moment ago and not confirmed yet, so it is in no day: cents, or null. */
+function justPaid(all: readonly ShopSale[]): string | null {
+  const some = all.filter((one) => one.onWay === 'received' && !one.arrivedMs);
+  return some.length ? add('0', ...some.map((one) => one.minor)) : null;
+}
+function Open({
+  engine,
+  book,
+  coming,
+  again,
+}: {
+  engine: ShopPart;
+  book: Book;
+  coming: string | null;
+  again(): Promise<unknown>;
+}): JSX.Element {
   const { open, gaps } = book,
+    going = book.going && book.going !== '0' ? book.going : null,
     { busy, bad, run, hush } = useOne(),
     // One number until the day is closed, so a second press after a lost answer closes the same one.
     [id, next] = useState(() => crypto.randomUUID()),
     [typed, type] = useState(''),
     [from, begin] = useState(''),
     m = useShopMoney(),
-    { say, heard, usd, signed } = m,
+    { say, heard, usd, signed, show } = m,
     count = countOf(m.counted(typed), from),
     empty = !open.cash && open.sales === '0' && open.back === '0' && (open.guests ?? '0') === '0',
     // Right after closing, a big "Rp 0" reads like a loss. So the day that was just closed stays until something new comes in.
@@ -132,8 +163,10 @@ function Open({ engine, book, again }: { engine: ShopPart; book: Book; again(): 
       {gaps === null ? (
         <p role="status">
           {usd
-            ? say('We can’t see right now what came to your wallet, so nobody can check this. Keep the book open to retry automatically.')
-            : 'The payment partner doesn’t answer right now, so nobody can check this. Keep the book open to retry automatically.'}
+            ? say(
+                'Your wallet’s incoming payments can’t be read right now, so this can’t be checked. Keep the book open to retry automatically.',
+              )
+            : say('The payment partner isn’t responding, so this can’t be checked. Keep the book open to retry automatically.')}
         </p>
       ) : gaps.length ? (
         <div role="alert">
@@ -144,16 +177,27 @@ function Open({ engine, book, again }: { engine: ShopPart; book: Book; again(): 
             ))}
           </ul>
         </div>
-      ) : empty ? (
+      ) : going ? (
+        <p role="status">{say('A refund of {amount} isn’t finished yet. You can close the day once it is.', { amount: show(going) })}</p>
+      ) : !empty ? (
+        <p role="status">{say(usd ? 'Every cent matches what came to your wallet.' : 'Every rupiah matches the partner’s statement.')}</p>
+      ) : coming ? null : (
         <p role="status">{say('Nothing has come in since.')}</p>
-      ) : (
-        <p role="status">{usd ? say('Every cent matches what came to your wallet.') : 'Every rupiah matches the partner’s statement.'}</p>
       )}
+      {coming ? (
+        <p role="status">
+          {empty
+            ? say('{amount} received. It counts once it’s confirmed.', { amount: show(coming) })
+            : say('{amount} received and not confirmed yet. If you close before it is, it goes into the next day.', {
+                amount: show(coming),
+              })}
+        </p>
+      ) : null}
       {bad ? <p role="alert">{heard(bad, 'Not closed yet. Press again: it stays one day.')}</p> : null}
       <button
         type="button"
         className="press"
-        disabled={empty || !gaps || gaps.length > 0 || (!!open.cash && !count) || !!busy}
+        disabled={empty || !!going || !gaps || gaps.length > 0 || (!!open.cash && !count) || !!busy}
         onClick={() =>
           void run('close', async () => {
             try {
@@ -172,12 +216,23 @@ function Open({ engine, book, again }: { engine: ShopPart; book: Book; again(): 
   );
 }
 const WEEK_MS = 7 * 86_400_000;
-export function BookPage({ engine, shop, back }: { engine: ShopPart; shop: string; back(): void }): JSX.Element {
+export function BookPage({
+  engine,
+  shop,
+  sales: sold,
+  back,
+}: {
+  engine: ShopPart;
+  shop: string;
+  sales: readonly ShopSale[];
+  back(): void;
+}): JSX.Element {
   const m = useShopMoney(),
     { say, heard, signed } = m,
+    [waits, wait] = useState(false),
     asked = useAsked(
       useCallback(() => engine.book(), [engine]),
-      10_000,
+      waits ? 3_000 : 10_000,
     ),
     came = useAsked(
       useCallback(() => engine.guests(), [engine]),
@@ -188,6 +243,8 @@ export function BookPage({ engine, shop, back }: { engine: ShopPart; shop: strin
     [said, tell] = useState(''),
     book = asked.is,
     save = (of: Parameters<ShopPart['file']>[0]): void => void keep(engine.file(of, shop), tell);
+  // Somebody stands there and wants to close, so a refund on its way is looked at more often.
+  useEffect(() => wait(!!book?.going && book.going !== '0'), [book]);
   if (!book)
     return (
       <>
@@ -199,7 +256,7 @@ export function BookPage({ engine, shop, back }: { engine: ShopPart; shop: strin
     );
   return (
     <>
-      <Open engine={engine} book={book} again={asked.again} />
+      <Open engine={engine} book={book} coming={justPaid(sold)} again={asked.again} />
       {book.gaps?.length === 0 && asked.lost === null ? <Held all={book.held} checked /> : null}
       <NewGuests guests={lately} />
       {book.days.length ? (

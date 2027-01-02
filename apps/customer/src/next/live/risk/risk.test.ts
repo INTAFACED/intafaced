@@ -1079,7 +1079,7 @@ describe('what stays when the last page closes', () => {
       protections: [followedStop({ symbol: 'ETH-PERP', side: 'sell', triggerPrice: '95', quantity: '1' })],
     });
     expect(leavingOf(around(now))).toEqual({
-      words: '1 stop loss and 1 order stay at the exchange. ETH has no stop loss you can count on.',
+      words: '1 stop loss and 1 order stay at the exchange. ETH stop loss waits on our server and not at the exchange.',
       stays: { stops: 1, targets: 0, orders: 1 },
       ends: 0,
       bare: ['ETH-PERP'],

@@ -555,7 +555,7 @@ const GET_PAID: readonly Plant[] = [
     by: 'has - held < units * 2n',
   },
   {
-    name: 'what goes back counts as spent',
+    name: 'what goes back isn’t named as that',
     file: 'promises.js',
     from: 'p.pay !== null && p.pay.promise_no !== null && p.pay.to_wallet === p.from_wallet ? keyOf(p.pay) : null',
     by: 'null',

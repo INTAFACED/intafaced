@@ -13,7 +13,7 @@ import { BankLine, BillAccount, useBankDesk, type BillForm } from './bill-accoun
 import { ReceiptNo } from '../family.tsx';
 import { OnItsWay, useFollowed, useUnderWay, useWalletFee } from './on-its-way.tsx';
 import { ReadyNow, ThisWeek } from './ready.tsx';
-import { comesIn, dayOf, leftOver, moneyOf, promised, readyOf } from './first.ts';
+import { comesIn, dayOf, leftOver, moneyOf, promised, readyOf, walletAlone } from './first.ts';
 import { MissedPayment, SkipWeek } from './missed.tsx';
 import { Opens, Row, Spread, Three } from './row.tsx';
 import { Dollars, ReviewMoney as Money } from './report.tsx';
@@ -104,6 +104,8 @@ function Plan({ plan, setup, asking, inline }: { plan: PaydayPlan; asking: boole
   const trading = useLive(plug.spend?.trading ?? NOT_YET);
   const isWallet = paydayTo(plan) === 'wallet';
   const money = moneyOf(plan, spending, trading, halted, useWalletFee());
+  // The bank says it where there is one. Where none is connected, their own money does.
+  const onlyWallet = desk.is ? !!desk.is.home.onlyWallet : walletAlone(plan, spending);
   const source = pending?.owner ?? rule?.earningOwner;
   const spend = paydayLimit(plug);
   const followed = useFollowed();
@@ -532,7 +534,11 @@ function Plan({ plan, setup, asking, inline }: { plan: PaydayPlan; asking: boole
           </p>
         ) : null}
         {/* A bill is set aside in Spending. Whoever pays from the wallet alone pays one in Pay, and nothing waits here for it. */}
-        {desk.is?.home.onlyWallet ? null : (
+        {onlyWallet ? (
+          plan.dollarsIn === 'wallet' ? (
+            <p className="pd-waits">Bills are only set aside from Spending. You spend from your own wallet.</p>
+          ) : null
+        ) : (
           <Opens box={bill} mark={<Plus />} name="Set aside a bill" under="Check when it can leave. You can cancel before it goes.">
             {desk.is?.home.unavailable ? (
               <p>New bank payments will be available when the bank is back.</p>
@@ -630,6 +636,7 @@ const REFUSED = {
   day: 'That’s more than can be set aside for bills in one day. Choose a smaller amount.',
   locked: 'The bank’s security lock is on. Try again when it lifts.',
   frozen: 'Your account is frozen. Try again after you unfreeze it.',
+  spending: 'Bills are paid from Spending, and you have none yet. Nothing was set aside.',
   date: 'Check the bill name and amount. Choose a future date within the next 366 days.',
 };
 // Keep the question and both buttons above the phone’s bottom bar.
@@ -676,7 +683,7 @@ const FROZEN_BILL = 'This bill won’t be paid. The money stays set aside until 
 export const billWords = (b: DueBill, now = Date.now(), frozen = false): string =>
   billSays(b, now, frozen) ??
   (b.stage === 'cancelled'
-    ? 'Cancelled. What was set aside is back in Spending.'
+    ? 'Cancelled. What was set aside is free again.'
     : b.receipt
       ? 'Paid. Receipt ' + b.receipt
       : 'The bank is checking its receipt. Don’t pay it a second time.');

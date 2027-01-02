@@ -19,6 +19,7 @@ import {
   createEmbeddedWalletApi,
   createProtocolApi,
   createVenueAccountApi,
+  createVenueWalletApi,
   depositCoin,
   embeddedWalletClient,
   nativeCurrency,
@@ -33,7 +34,7 @@ import type { Aside, Coin, Network, Spending } from './have';
 import { withPlace } from './place-dollars';
 import { goesThroughUs, handsIn } from '../moves/sending/hands-in';
 import { answered, api, madeWallet, owner, probably, read, userId, venueSays, walletNow } from '../services';
-import { has, LOADING, perKey, type Answer, type Get } from '../store';
+import { has, LOADING, perKey, type Answer, type Get, type Store } from '../store';
 
 const SIGN_IN = { missing: 'unread', why: 'Sign in to see it.' } as const;
 
@@ -88,6 +89,10 @@ const pools = mine<Pools | null>(
 );
 
 type Node = (method: 'eth_getBlockByNumber' | 'eth_getBalance' | 'eth_call', params: unknown[]) => Promise<unknown>;
+function throughUs(via: string, chainId: number): { via: string; node: Node; all: NodeReadAll } {
+  const { read, readAll } = createEmbeddedWalletApi(api.read());
+  return { via, node: (method, params) => read(method, params, chainId), all: (asks) => readAll(asks, chainId) };
+}
 /**
  * Who can read this wallet on this network: the one we made for the person, or else the connected one while it is there itself. Ours is read by the same
  * line whether it is connected already or not, so that a page that opens doesn't begin again when it connects.
@@ -105,15 +110,14 @@ function nodeOf(get: Get, address: string, chainId: number): { via: string; node
         all: (asks) => createEmbeddedWalletApi(api.read()).readAll(asks, chainId),
       };
   }
+  const open = get(walletNow);
+  // Another one of theirs isn't open in this browser, so only our service can read it: it does for whoever has a wallet that we made.
+  if (wallet && wallet.address.toLowerCase() !== address && open.address?.toLowerCase() !== address) return throughUs('beside', chainId);
   const byUs = goesThroughUs(get, address, chainId);
   if (byUs === 'loading') return 'loading';
-  if (byUs) {
-    const { read, readAll } = createEmbeddedWalletApi(api.read());
-    return { via: 'brought', node: (method, params) => read(method, params, chainId), all: (asks) => readAll(asks, chainId) };
-  }
-  const now = get(walletNow);
-  if (now.connected && now.address?.toLowerCase() === address && now.chainId === chainId) {
-    const { provider: theirs } = now.connected;
+  if (byUs) return throughUs('brought', chainId);
+  if (open.connected && open.address?.toLowerCase() === address && open.chainId === chainId) {
+    const { provider: theirs } = open.connected;
     return { via: 'connected', node: (method, params) => theirs.request({ method, params }) };
   }
   return user !== null && !data && !failure ? 'loading' : null;
@@ -296,6 +300,26 @@ export function wallet(get: Get): Network[] {
     };
   });
 }
+
+/** Those they ever connected for trading here and didn't take away again. */
+const connections = mine('money-wallets', (signal) => createVenueWalletApi(api.read()).status(signal), SLOW_MS);
+/** Every wallet of theirs that our service knows, each once: the ones we made, and those they brought. */
+export function theirWallets(get: Get): readonly { readonly address: string; readonly ours: boolean }[] {
+  const user = get(userId);
+  if (user === null) return [];
+  const { wallet, first } = get(madeWallet(user)).data?.value ?? {};
+  const brought = connections(get);
+  const all = new Map<string, boolean>();
+  for (const one of has(brought) ? brought.value.connections : []) if (one.status !== 'blocked') all.set(one.address.toLowerCase(), false);
+  for (const one of [wallet, first?.wallet]) if (one) all.set(one.address.toLowerCase(), true);
+  return [...all].map(([address, ours]) => ({ address, ours }));
+}
+
+/** The same reads, asked as if that wallet were the open one. */
+export const asOpen =
+  (get: Get, address: string): Get =>
+  <U>(one: Store<U>): U =>
+    one === (owner as Store<unknown>) ? ({ address, unknown: false } as U) : get(one);
 
 // ---------------------------------------------------------------- Spending
 

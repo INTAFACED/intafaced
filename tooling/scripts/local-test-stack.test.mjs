@@ -694,7 +694,9 @@ console.log('local-test-stack: a restart with a bad or different LOCAL_STACK_S2S
   const keys = ['LOCAL_STACK_LIVE_TEST_NETWORK', 'LOCAL_STACK_DESK_OUTSIDE_SOURCES'];
   const before = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
   const outside = (env) =>
-    Object.fromEntries(['TRADE_COIN_FACTS_SOURCE', 'TRADE_DAY_RATES_SOURCE'].filter((k) => k in env).map((k) => [k, env[k]]));
+    Object.fromEntries(
+      ['TRADE_COIN_FACTS_SOURCE', 'TRADE_DAY_RATES_SOURCE', 'TRADE_BIG_DATES_SOURCE'].filter((k) => k in env).map((k) => [k, env[k]]),
+    );
   const tradeEnvWith = (switches) => {
     for (const k of keys) delete process.env[k];
     Object.assign(process.env, switches);
@@ -813,6 +815,7 @@ await build;
     customerSecurityHeaders,
     forgetOldChain,
     healthAllOk,
+    natsHealthRow,
     portDecision,
     restartReason,
     serviceHealthRow,
@@ -858,6 +861,31 @@ await build;
   assert.equal(down[3], 'DOWN (0)');
   assert.equal(healthAllOk([['svc-ledger', 1, 1, 'ok']]), true);
   for (const state of [down[3], 'HALTED (x)']) assert.equal(healthAllOk([['svc-ledger', 1, 1, state]]), false, state);
+  // Catches: a journey about money failed because a running nats said 503 in the one moment it was asked (#22757).
+  const nats = async (answers, runs = true) => {
+    let at = 0,
+      clock = 0;
+    const row = await natsHealthRow({
+      procs: { nats: { pid: 7 } },
+      alive: () => runs,
+      get: async () => answers[Math.min(at++, answers.length - 1)],
+      now: () => clock,
+      pause: async (ms) => void (clock += ms),
+    });
+    return [row[3], healthAllOk([row])];
+  };
+  const busy = { status: 503, text: '{"status":"unavailable"}' };
+  assert.deepEqual(await nats([busy, { status: 200, text: '' }]), ['ok', true], 'asked again while it runs');
+  assert.deepEqual(
+    await nats([busy]),
+    ['DOWN (503: {"status":"unavailable"})', false],
+    'one that stays so is down, and says what it answered',
+  );
+  assert.deepEqual(
+    await nats([{ status: 0, text: 'fetch failed' }, { status: 200 }], false),
+    ['DOWN (0: fetch failed)', false],
+    'one that ended is down at once',
+  );
   assert.equal(portDecision({ owned: false, healthy: false, portInUse: true }), 'refuse', 'a stranger on the port is never ours');
   assert.equal(bannerSiteDecision({ owned: true, status: 200, text: '<body></body>' }), 'restart', 'a page without the TEST banner');
   const venue = (env) => testVenueEnv({ kind: 'sim', hl: {}, venueId: '', chain: null, env }).TEST_VENUE_STRICT;

@@ -205,9 +205,9 @@ export const en = {
   'notify.trade.venue_fill.title': 'Order filled, {symbol}',
   'notify.trade.venue_fill.title_test': 'Order filled, {symbol}',
   'notify.trade.venue_fill.body_closed':
-    '{side} {qty} on {marketId} at {price}. Result {result} {asset}, fees {fee} {asset}. The position is closed.',
+    '{side} {qty} on {marketId} at {price}. This close: PnL before fees {result} {asset}, fees {fee} {asset}. The position is closed.',
   'notify.trade.venue_fill.body_open':
-    '{side} {qty} on {marketId} at {price}. Result {result} {asset}, fees {fee} {asset}. {stillOpen} is still open.',
+    '{side} {qty} on {marketId} at {price}. This close: PnL before fees {result} {asset}, fees {fee} {asset}. {stillOpen} is still open.',
   'notify.trade.spread_fill.title': 'Your spread order started, {symbol}',
   'notify.trade.spread_fill.title_done': 'Your spread order is done, {symbol}',
   'notify.trade.spread_fill.body': '{side} {qty} of {ofTotal} on {marketId} at {price}.',
@@ -256,10 +256,10 @@ export const en = {
     'Protected account {account}. The old keys no longer work, and earlier requests are cancelled. If friends or an heir took over, its limits, friends, heir and everyday wallet are cleared and have to be set again.',
   'notify.protocol.protected_account.heir_waits.title': 'Heir requested a protected account',
   'notify.protocol.protected_account.heir_waits.body':
-    'Protected account {account}. The main key was unused for a long time, and the heir requested the account. They can take over from {from}. Any use of the main key before then stops this.',
-  'notify.protocol.protected_account.silence.title': 'Main key of a protected account unused for a long time',
+    'Protected account {account}. Its owner hasn’t used it for a long time, and the heir requested it. They can take over from {from}. A payment with the everyday wallet or any use of the main key before then stops this.',
+  'notify.protocol.protected_account.silence.title': 'Protected account unused for a long time',
   'notify.protocol.protected_account.silence.body':
-    'Protected account {account}. Its heir can request it from {from}. Using the main key once restarts the wait.',
+    'Protected account {account}. Its heir can request it from {from}. A payment with the everyday wallet or any use of the main key restarts the wait.',
   'notify.protocol.protected_account.unfollowed.title': 'Warnings about a protected account are off',
   'notify.protocol.protected_account.unfollowed.body':
     'Protected account {account}. If you didn’t turn them off, someone else is in your INTAFACED account: change your password and turn the warnings on again.',
@@ -302,7 +302,7 @@ export const en = {
     'Your protected money has a new main key, and the earlier one no longer works. If this was not you, open INTAFACED and call your friends.',
   'notify.protocol.protected_account.heir_waits.phone.title': 'Your heir asked for your protected money',
   'notify.protocol.protected_account.heir_waits.phone.body':
-    'They can take it over from {from}. Open INTAFACED and use your main key once before then, and it stops.',
+    'They can take it over from {from}. To stop it, open INTAFACED and end the claim before then.',
   'notify.protocol.protected_account.unfollowed.phone.title': 'Warnings about your protected money are off',
   'notify.protocol.protected_account.unfollowed.phone.body':
     'If this was not you, someone else is in your account: change your password, then turn the warnings on again.',
@@ -407,6 +407,45 @@ export const en = {
   'notify.trade.urgent.unwatched.title': 'We can’t read your positions',
   'notify.trade.urgent.unwatched.body':
     'We couldn’t read your account for {minutes} minutes, so we can’t warn you. Stop losses held at the exchange still work.',
+  'notify.trade.urgent.unwatched.title_loan': 'We can’t check your loan',
+  'notify.trade.urgent.unwatched.body_loan':
+    'We couldn’t read your loan or the price of its collateral for {minutes} minutes, so we can’t warn you before a liquidation.',
+  'notify.trade.urgent.walk_away.opened.title': '{coin} opened without a stop loss',
+  'notify.trade.urgent.walk_away.opened.title_part': '{coin} stop loss is partial',
+  'notify.trade.urgent.walk_away.opened.body': 'This changed after you walked away: a {coin} {side} is open, and no stop loss covers it.',
+  'notify.trade.urgent.walk_away.opened.body_part':
+    'Your {coin} {side} has grown since you walked away. Its stop loss covers {coveredShare} of it.',
+  'notify.trade.urgent.walk_away.stop_gone.title': '{coin} has no stop loss anymore',
+  'notify.trade.urgent.walk_away.stop_gone.title_part': '{coin} stop loss is partial',
+  'notify.trade.urgent.walk_away.stop_gone.body': 'Your {coin} {side} had a stop loss when you walked away. No stop loss covers it now.',
+  'notify.trade.urgent.walk_away.stop_gone.body_part':
+    'Your {coin} {side} was fully covered when you walked away. Its stop loss covers {coveredShare} of it now.',
+  'notify.trade.urgent.walk_away.stuck.title': '{coin} is still open after its stop loss',
+  'notify.trade.urgent.walk_away.stuck.title_part': '{coin} is still open after its stop loss',
+  'notify.trade.urgent.walk_away.stuck.body': 'The stop loss fired and couldn’t close your whole {coin} {side}. The rest is still open.',
+  'notify.trade.urgent.walk_away.stuck.body_part':
+    'A stop loss fired and couldn’t close its part of your {coin} {side}. Another still covers {coveredShare} of it.',
+  'notify.trade.urgent.walk_away.larger.title': 'Your worst case is larger',
+  'notify.trade.urgent.walk_away.larger.body': 'Your stops can lose ${cost} more than when you walked away. Most of it is {coin}.',
+  'notify.trade.urgent.walk_away.several.title': 'Several trades aren’t fully covered',
+  'notify.trade.urgent.walk_away.several.body': 'This changed after you walked away: no stop loss covers all of {coins}.',
+  'notify.trade.urgent.loan.title': 'Your loan is near liquidation',
+  'notify.trade.urgent.loan.title_nearer': 'Your loan is now even nearer to liquidation',
+  'notify.trade.urgent.loan.body':
+    '{coin} is {distancePct}% from ${price}. Below that, it can be sold to repay your loan. Repaying lowers that price.',
+  'notify.trade.urgent.loan.body_coins':
+    'Your collateral is {distancePct}% from liquidation. Below that, it can be sold to repay your loan. Repaying gives it more room.',
+  'notify.trade.urgent.loan.body_at': 'Your collateral is at its liquidation price and can be sold now to repay your loan.',
+  'notify.trade.urgent.loan_sold.title': 'Collateral sold to repay your loan',
+  'notify.trade.urgent.loan_sold.body':
+    'The exchange sold {amount} after the price fell too far. That took ${value} off your loan. You still owe ${left}.',
+  'notify.trade.urgent.loan_sold.body_over':
+    'The exchange sold {amount} after the price fell too far. That took ${value} off your loan. You owe nothing more.',
+  // What was owed before and after, as the app showed both. What came off, rounded by itself, can miss their difference by a cent.
+  'notify.trade.urgent.loan_sold.body_from':
+    'The exchange sold {amount} after the price fell too far. Your loan went from ${before} to ${left}.',
+  'notify.trade.urgent.loan_sold.body_from_over':
+    'The exchange sold {amount} after the price fell too far. That took the last ${before} off your loan. You owe nothing more.',
   'notify.trade.urgent.order_stays.title': 'Your {coin} order is still open',
   'notify.trade.urgent.order_stays.body_buy':
     'Your own rule blocks new positions, but we couldn’t cancel this order: buy {amount} {coin} at {price}. It can still fill until you cancel it.',
@@ -511,6 +550,8 @@ export const en = {
   'notify.money.got.body': 'It is in your wallet. Activity says who it came from.',
   'notify.money.came_back.title': '${amount} came back to you',
   'notify.money.came_back.body': 'It is in your wallet. Activity says what it was for.',
+  'notify.money.card_asks.title': '${amount} waits for your yes',
+  'notify.money.card_asks.body': 'Somebody wants to pay with a card you shared. Without an answer within five minutes, nothing is paid.',
   'notify.money.guard.higher_limit.title': 'Your limit for a day goes up',
   'notify.money.guard.higher_limit.body':
     'From {holdsFrom} (UTC) up to ${amount} a day can leave your wallet. If this wasn’t you, keep the old limit and freeze your account.',
@@ -524,6 +565,8 @@ export const en = {
   'notify.bank.shop_other_number.title': 'Look at the code at your till',
   'notify.bank.shop_other_number.body':
     'Somebody scanned a code that says “{name}” and pays a number ending in {number}. Yours ends in {yours}. If it stands at your till, take it away.',
+  'notify.bank.shop_refund_asked.title': 'A cashier asks for a refund',
+  'notify.bank.shop_refund_asked.body': '{cashier} asks to give {amount} of a sale back. Only you can do it. Nothing has gone back yet.',
   'notify.bank.bill_missed.title': 'A scheduled bill didn’t go out',
   'notify.bank.bill_missed.now.title': 'A bank payment didn’t go out',
   'notify.bank.bill_missed.body': 'Check the payment.',

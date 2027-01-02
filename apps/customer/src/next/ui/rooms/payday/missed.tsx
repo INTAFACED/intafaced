@@ -127,7 +127,7 @@ export function MissedPayment({
                 {goes.is === 'asks' && goes.later ? 'The wait for a new recipient still applies.' : ''}
               </>
             ) : (
-              'Cancel this payment and return its money to Spending?'
+              'Cancel this payment and get its money back?'
             )}
           </p>
           <div className="pd-do">
@@ -145,7 +145,7 @@ export function MissedPayment({
                     { ...missed, action: choice },
                     choice === 'resume'
                       ? 'Payment requested. Check the receipt before paying another way.'
-                      : 'Release requested. Check Spending for the return.',
+                      : 'Release requested. The money is free once the bank confirms it.',
                     'Check this payment again before trying another way.',
                   )
                   .then(refresh)

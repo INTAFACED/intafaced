@@ -7,6 +7,7 @@ import {
   elsewhereSchema,
   forSchema,
   cameBackSchema,
+  cardAsksSchema,
   givesBackSchema,
   keySchema,
   leavesSchema,
@@ -25,10 +26,13 @@ import {
 } from './schemas.js';
 
 /** Who may ask, and for which part of the app it speaks. Nobody says it in the call: the signature of the calling service decides it. */
-export const ROOM_OF = { 'svc-personal-pay': 'people-pay', 'svc-get-paid': 'get-paid', 'svc-savings': 'save' } as const satisfies Partial<
-  Record<ServiceName, Room>
->;
-const callers: (keyof typeof ROOM_OF)[] = ['svc-personal-pay', 'svc-get-paid', 'svc-savings'];
+export const ROOM_OF = {
+  'svc-personal-pay': 'people-pay',
+  'svc-get-paid': 'get-paid',
+  'svc-savings': 'save',
+  'svc-payout-desk': 'payouts',
+} as const satisfies Partial<Record<ServiceName, Room>>;
+const callers: (keyof typeof ROOM_OF)[] = ['svc-personal-pay', 'svc-get-paid', 'svc-savings', 'svc-payout-desk'];
 
 const base = { service: 'svc-money', transport: 'http', method: 'POST', access: { caller: 'service', callers } } as const;
 const CALL = { 'money.input_invalid': 'BAD_REQUEST', 'money.service_only': 'UNAUTHORIZED' } as const;
@@ -206,6 +210,20 @@ export const MONEY_CAME_BACK = defineProcedure({
     { verdict: 'refuse', input: { userId: NINA, wallet: WALLET, key: sample.key, transactions: [] } },
   ],
 });
+/** A question to whoever owns a shared card. They hear of it once, and nothing here decides anything about that payment. */
+export const MONEY_CARD_ASKS = defineProcedure({
+  ...base,
+  access: { caller: 'service', callers: ['svc-personal-pay'] },
+  name: 'money.notices.card_asks',
+  path: '/s2s/v1/notices/card-asks',
+  refusals: CALL,
+  input: cardAsksSchema,
+  output: z.object({ ok: z.literal(true) }),
+  samples: [
+    { verdict: 'accept', input: { userId: NINA, key: sample.key, amount: '50' } },
+    { verdict: 'refuse', input: { userId: NINA, key: sample.key, amount: 50 } },
+  ],
+});
 /** Of this wallet for its owner, and for nobody else. */
 export const MONEY_PURSE = defineProcedure({
   ...base,
@@ -315,6 +333,8 @@ export const MONEY_LEAVES = defineProcedure({
     { verdict: 'accept', input: { userId: NINA, send: handedIn } },
     { verdict: 'accept', input: { userId: NINA, send: { ...handedIn, staysTheirs: true } } },
     { verdict: 'refuse', input: { userId: NINA, send: { ...handedIn, staysTheirs: false } } },
+    { verdict: 'accept', input: { userId: NINA, send: { ...handedIn, yes: true } } },
+    { verdict: 'refuse', input: { userId: NINA, send: { ...handedIn, yes: false } } },
     { verdict: 'refuse', input: { userId: NINA, send: { ...send, staysTheirs: true } } },
     { verdict: 'refuse', input: { userId: NINA, send: { ...handedIn, nonce: 7 } } },
     { verdict: 'refuse', input: { userId: NINA, send: { ...handedIn, amount: null } } },

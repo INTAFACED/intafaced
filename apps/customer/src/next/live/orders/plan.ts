@@ -49,6 +49,7 @@ import { exitsOf as exitsShown } from '../../base/exits';
 import { nearStep } from './so-far';
 import { OVER_TIME } from '../../base/spread';
 import { entriesOf, targetWords, type EntryPart } from './targets';
+import { withoutStops } from './still-trades';
 import { stillWords, trailOf, trailWords } from './trail';
 import { paidIn } from './names';
 import { cents, coinOf, shown, type Refusal } from './words';
@@ -89,6 +90,8 @@ export type Step = {
   readonly rung?: RungOf;
   /** What is true when it doesn't go out: it was refused, or something before it was. */
   readonly without?: string;
+  /** It rests on nothing before it, so it still goes when that was turned down. What has no answer yet holds it back like everything else. */
+  readonly apart?: true;
 } & (
   | {
       readonly do: 'order';
@@ -167,6 +170,10 @@ export interface Plan {
   readonly keeps?: readonly string[];
   /** Waiting exits that end together with cancelled entries, for a review across several markets. */
   readonly attached?: readonly string[];
+  /** What was asked for in this market and doesn't go, each with its reason, while the rest of it does. */
+  readonly lacks?: readonly string[];
+  /** What its receipt says once all of it is done, where the words of the review would say more than is true then. */
+  readonly did?: string;
   readonly steps: readonly Step[];
   /** It uses money that another order may use at the same moment, so such orders go one after another. */
   readonly spends: boolean;
@@ -482,8 +489,9 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       !spread &&
       !draft.trail &&
       !made.cover &&
-      made.effect === 'opens' &&
-      exitsShown(made)?.stop === stop &&
+      (made.effect === 'opens'
+        ? exitsShown(made)?.stop === stop
+        : made.effect === 'adds' && made.ownAt?.stop === stop && made.ownIfStop != null) &&
       made.ifStop != null &&
       order.atStop?.afterFees &&
       made.stopReach?.makes != null &&
@@ -989,6 +997,7 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
   const then = position && stopsOn(position, others);
   const less = position !== null && compare(then!.closes, stopsOn(position, f.orders).closes) < 0;
   const removes = position ? protectionIn(f, position).filter((kind) => !left.includes(kind)) : [];
+  const spreads = withoutStops(f.spreads, market.symbol, { gone: wanted, stay: others });
   const found = restsOf(f, wanted);
   // Only what the exchange leaves there protects the part that filled, when nothing can be set anew.
   const rests = f.setsNone ? found.map((one) => ({ ...one, exits: one.exits.filter(({ back }) => back <= ZERO) })) : found;
@@ -1024,6 +1033,7 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
             `Your ${stopNoun(position?.side)}es then cover ${shown(str(then!.closes))} of ${shown(str(then!.of))} ${coin}. The rest has no ${stopNoun(position?.side)}.`,
           ]
         : []),
+    ...spreads.map((one) => one.words),
   ];
   const words = [
     ids.length > 1
@@ -1054,7 +1064,7 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
     ok: true,
     plan: {
       market: market.symbol,
-      preview: { ...blank(f), ...sums, removes, ...(wantedWaiting.size ? { waitingExits: [...wantedWaiting] } : {}) },
+      preview: { ...blank(f), problems: spreads, ...sums, removes, ...(wantedWaiting.size ? { waitingExits: [...wantedWaiting] } : {}) },
       frees,
       words,
       ...(keeps.length > 0 ? { keeps } : {}),

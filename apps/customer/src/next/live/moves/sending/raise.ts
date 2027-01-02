@@ -34,10 +34,10 @@ export const inWei = (ceiling: Dec, chainId: number): string =>
   `0x${(toTokenUnits(ceiling, gasToken(chainId).decimals) ?? 0n).toString(16)}`;
 
 const no = (refused: string, words: string): Refusal => ({ refused, words });
-const AS_BEFORE = 'The payment still waits with the fee it had.';
+const AS_BEFORE = 'The payment is still pending at its old fee.';
 const WHY: Readonly<Record<string, string>> = {
-  fee: `Your wallet has too little to pay the network more. ${AS_BEFORE}`,
-  fee_rose: `The network wants more than that by now. ${AS_BEFORE} Look again in a moment.`,
+  fee: `Your wallet has too little for a higher network fee. ${AS_BEFORE}`,
+  fee_rose: `The network fee has risen above that. ${AS_BEFORE} Try again in a moment.`,
   passkey: `Your passkey didn’t confirm it. ${AS_BEFORE}`,
 };
 
@@ -83,8 +83,8 @@ export function raising(deps: {
   async function raises(kept: Book, one: Entry, most: Dec): Promise<Refusal | null> {
     const { call, count, gas, raise, raisedAt } = one;
     if (!raise || !call || count === null || !gas || one.endedAt !== null || (one.is !== 'left' && one.is !== 'asking'))
-      return no('next.not_here', 'The network has taken it, or nothing more can be offered for it now.');
-    if (raise.most !== most) return no('next.changed', `It would be at most ${shown(raise.most)} ${gas.coin} now. Look again.`);
+      return no('next.not_here', 'It is already confirmed, or its fee can’t be raised now.');
+    if (raise.most !== most) return no('next.changed', `The fee is now at most ${shown(raise.most)} ${gas.coin}. Review it again.`);
     // Written first: once the wallet was asked, the dearer one may be out.
     kept.change(one.id, { gas: { ...gas, most }, raise: null, raisedAt: now() });
     const how = { ceiling: inWei(most, call.chainId), raise: true } as const;
@@ -98,7 +98,7 @@ export function raising(deps: {
       return no('next.not_raised', WHY[sent.unraised] ?? `The fee wasn’t raised. ${AS_BEFORE}`);
     }
     // The one before it is in a block, or nobody answered. What became of them is looked up, and nothing is sent for it.
-    return sent.is === 'sent' ? null : no('next.raise_asking', 'No answer to the higher fee yet. Only one of the two can go through.');
+    return sent.is === 'sent' ? null : no('next.raise_asking', 'No response to the higher fee yet. Only one of the two can go through.');
   }
   return { looks, raises };
 }

@@ -9,11 +9,11 @@ const freshFile = freshFiles();
 const address = (n: number) => toHex(n, { size: 20 });
 const [sender, recipient, external] = [address(10), address(11), address(12)];
 const route = { chainId: 84532, token: address(20), tokenDecimals: 6, address: address(21), asset: 'USDC' };
-const transfer = (from: string, to: string, index: number, value = 20010000n) => ({
+const transfer = (from: string, to: string, index: number, value = 20010000n, block = 1) => ({
   address: route.token,
   topics: [keccak256(toHex('Transfer(address,address,uint256)')), pad(from as `0x${string}`), pad(to as `0x${string}`)],
   data: toHex(value, { size: 32 }),
-  blockNumber: '0x1',
+  blockNumber: toHex(block),
   transactionHash: toHex(index, { size: 32 }),
   logIndex: '0x0',
   removed: false,
@@ -45,6 +45,7 @@ async function chain() {
     dollars: 20010000n,
     logs: [transfer(sender, recipient, 1)],
     loseReply: false,
+    head: 1,
   };
   const server = http.createServer(async (req, res) => {
     let body = '';
@@ -55,8 +56,12 @@ async function chain() {
       web3_clientVersion: state.version,
       anvil_impersonateAccount: true,
       anvil_setBalance: true,
-      eth_blockNumber: '0x1',
-      eth_getLogs: params?.[0]?.topics?.[2] ? [] : state.logs,
+      eth_blockNumber: toHex(state.head),
+      eth_getLogs: params?.[0]?.topics?.[2]
+        ? []
+        : state.logs.filter(
+            (l) => Number(l.blockNumber) >= Number(params?.[0]?.fromBlock) && Number(l.blockNumber) <= Number(params?.[0]?.toBlock),
+          ),
       eth_getTransactionCount: toHex(params?.[0] === recipient ? state.outgoing : params?.[1] === 'pending' ? state.pending : state.nonce),
       eth_getBalance: toHex(state.gas),
       eth_call: toHex(state.dollars, { size: 32 }),
@@ -174,3 +179,17 @@ it('asks about a wallet once in a pass, however often it was paid', async () => 
   await run();
   expect(seen.mock.calls.filter(([a]) => a === getAddress(external))).toHaveLength(2);
 });
+
+// Catches: all transfers since the first block in one answer. Past 10 MB the client refuses it, and from then on nobody got coins (2 Jan 2027).
+it('still pays when the chain holds more transfers than one answer can carry', async () => {
+  const { state, sent, run } = await chain();
+  state.head = 25_000;
+  state.logs = Array.from({ length: state.head }, (_, i) => transfer(sender, external, 100 + i, 1n, i + 1));
+  state.logs.push(transfer(sender, recipient, 1, 1n, state.head));
+  expect(JSON.stringify(state.logs).length).toBeGreaterThan(10 * 1024 * 1024);
+  expect(await run()).toEqual(['test-venue.network_fee_sent']);
+  state.nonce = state.pending;
+  state.gas = 10n ** 15n;
+  expect(await run()).toEqual([]);
+  expect(sent).toHaveLength(1);
+}, 30_000);

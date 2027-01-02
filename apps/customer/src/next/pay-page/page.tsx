@@ -297,13 +297,15 @@ function Buy({
     const [title, why] = SHUT[page.shut];
     return (
       <>
-        <h2>{say(title)}</h2>
+        <h2>{say(page.freeAt ? 'Not paid yet' : title)}</h2>
         <p>
-          {page.busyUntil
-            ? say('Someone approved this and hasn’t sent it yet. If nothing comes, you can pay here from {time}.', {
-                time: speech.date(when(page.busyUntil), page.busyUntil),
-              })
-            : say(why)}
+          {page.freeAt
+            ? say('Nobody paid this. You can pay it here from {time}.', { time: speech.date(when(page.freeAt), page.freeAt) })
+            : page.busyUntil
+              ? say('Someone approved this and hasn’t sent it yet. If nothing comes, you can pay here from {time}.', {
+                  time: speech.date(when(page.busyUntil), page.busyUntil),
+                })
+              : say(why)}
         </p>
         {(page.shut === 'paid' && page.kind === 'sale') || page.busyUntil ? (
           <>

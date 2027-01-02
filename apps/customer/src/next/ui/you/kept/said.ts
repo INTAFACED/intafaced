@@ -87,8 +87,8 @@ export function orderWords(it: ProtectedOrder, account: Account | null, key: str
     case 'heir':
       return it.heir
         ? noHeirs
-          ? `Heir: ${whole(it.heir)}, once your main key hasn’t been used for ${long(it.silence)}. ${NAMED_FOR_LATER}`
-          : `Heir: ${whole(it.heir)}. They can claim the account once your main key hasn’t been used for ${long(it.silence)}`
+          ? `Heir: ${whole(it.heir)}, once your main key and everyday wallet haven’t been used for ${long(it.silence)}. ${NAMED_FOR_LATER}`
+          : `Heir: ${whole(it.heir)}. They can claim the account once your main key and everyday wallet haven’t been used for ${long(it.silence)}`
         : 'Heir: none';
     case 'everyday':
       return it.wallet

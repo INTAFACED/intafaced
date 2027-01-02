@@ -10,7 +10,7 @@ import { price } from '../../base/format.ts';
 import { still } from '../../base/known.ts';
 import { timeWords } from '../../base/locale.ts';
 import type { Visit } from '../../base/house.ts';
-import { tellHere, type Moment } from '../../base/tell-here.ts';
+import { inTheirChat, tellHere, type Moment } from '../../base/tell-here.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Known, Live, MarketId, Plug } from '../../plug.ts';
 import type { Alert, Alerts } from '../../plug/markets.ts';
@@ -85,7 +85,8 @@ function Offer({
 }): JSX.Element | null {
   const device = useMemo(() => deviceOf(), []),
     can = useCan(plug, moment),
-    too = hearsElsewhere(useTelling(plug)),
+    reach = useTelling(plug),
+    too = hearsElsewhere(reach) || inTheirChat(reach),
     [phase, go] = useState<Phase>({ is: 'ask' }),
     [code, type] = useState(''),
     here = useRef(true),
@@ -102,9 +103,9 @@ function Offer({
           ? { is: 'sent' }
           : answer.result === 'refused' && answer.code === PUSH_NEEDS_CODE
             ? { is: 'late' }
-            : { is: 'no', words: 'words' in answer ? answer.words : 'No answer. Try again.' },
+            : { is: 'no', words: 'words' in answer ? answer.words : 'No response. Try again.' },
       ),
-    broke = (): void => to({ is: 'no', words: 'No answer. Try again.' });
+    broke = (): void => to({ is: 'no', words: 'No response. Try again.' });
   const send = (): void => {
     go({ is: 'sending' });
     void person?.do({ do: 'tell me by', way: 'push', to: 'this-device' }).then(heard, broke);
@@ -132,7 +133,7 @@ function Offer({
           is: 'no',
           words:
             said === 'denied'
-              ? `Your browser blocks our messages. ${allowOf(device)}`
+              ? `This browser blocks our notifications. ${allowOf(device)}`
               : 'Nothing was allowed yet, so nothing reaches you with the app closed.',
         });
     }, broke);
@@ -154,7 +155,7 @@ function Offer({
     if (can === 'never') return inside ? <Said words={`This browser can’t show messages on ${hereIs} while the app is closed.`} /> : null;
     if (can === 'blocked')
       return (
-        <Said words={`Your browser blocks our messages on ${hereIs}. ${allowOf(device)}`}>
+        <Said words={`This browser blocks our notifications on ${hereIs}. ${allowOf(device)}`}>
           <Go press={press}>Try again</Go>
           {inside ? null : <Quiet press={over}>Close</Quiet>}
         </Said>
@@ -281,7 +282,7 @@ const Quiet = ({ press, children }: { press(): void; children: ReactNode }): JSX
 
 export interface TellInsideProps {
   plug: Plug;
-  moment?: 'alert' | 'protected';
+  moment?: 'alert' | 'protected' | 'leave';
   market?: MarketId | null;
   /** Over a list of alerts: only its button. */
   small?: boolean;

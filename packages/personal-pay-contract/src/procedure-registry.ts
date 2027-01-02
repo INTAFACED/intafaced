@@ -9,7 +9,14 @@ import type { ProcedureRecord } from '@intafaced/contracts/procedure';
 
 const part_abroad: readonly ProcedureRecord[] = [m_abroad.ABROAD_SHOP, m_abroad.ABROAD_PRICE, m_abroad.ABROAD_PAY, m_abroad.ABROAD_CODES];
 
-const part_cards: readonly ProcedureRecord[] = [m_cards.HELD_CARDS_LIST, m_cards.HELD_CARD_MAKE, m_cards.HELD_CARD_END];
+const part_cards: readonly ProcedureRecord[] = [
+  m_cards.HELD_CARDS_LIST,
+  m_cards.HELD_CARD_MAKE,
+  m_cards.HELD_CARD_SHARE,
+  m_cards.CARD_ASK_ANSWER,
+  m_cards.SHARED_CARDS_END,
+  m_cards.HELD_CARD_END,
+];
 
 const part_passes: readonly ProcedureRecord[] = [
   m_passes.PASS_SHOPS,
@@ -59,6 +66,7 @@ const part_spends: readonly ProcedureRecord[] = [
   m_spends.SPEND_SEEN,
   m_spends.SPEND_OFF,
   m_spends.SPEND_SAID,
+  m_spends.SPEND_TOLD,
   m_spends.SPEND_REFUND,
   m_spends.SPEND_REFUND_SIGNED,
   m_spends.SPENDS_LIST,

@@ -78,11 +78,11 @@ async function page({ fees = known(FEES), ways = known(WAYS), swap = null, part 
 it('sets the exchange’s part and ours apart, for each kind of order', async () => {
   const { rows } = await page();
   expect(rows).toEqual([
-    ['Fills at once', '0.045%', '0.025%', '0.07%', '$0.70'],
-    ['Waits', '0.015%', '0.025%', '0.04%', '$0.40'],
+    ['Taker', '0.045%', '0.025%', '0.07%', '$0.70'],
+    ['Maker', '0.015%', '0.025%', '0.04%', '$0.40'],
     ['Post only', '0.015%', '0.015%', '0.03%', '$0.30'],
-    ['Fills at once', '0.07%', '0.1%', '0.17%', '$1.70'],
-    ['Waits', '0.04%', '0.1%', '0.14%', '$1.40'],
+    ['Taker', '0.07%', '0.1%', '0.17%', '$1.70'],
+    ['Maker', '0.04%', '0.1%', '0.14%', '$1.40'],
   ]);
 });
 

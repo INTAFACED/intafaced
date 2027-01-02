@@ -23,7 +23,12 @@ import { createProtocolRouter } from './router.js';
 import { representationFromSetting } from './representation/representation.js';
 import { PostgresRepresentationStore } from './representation/representation.pg.js';
 import { walletSessionFromSetting } from './address-book/session.js';
-import { checkVenueWalletLive, venueConnectionTtlFromSetting, walletSanctionsFromSetting } from './venue-wallet/connection.js';
+import {
+  checkVenueWalletLive,
+  venueConnectionTtlFromSetting,
+  venueWalletSince,
+  walletSanctionsFromSetting,
+} from './venue-wallet/connection.js';
 import { createProtocolHotDoorsHttpInterceptor } from './venue-wallet/hot-doors-http.js';
 import { PostgresVenueConnectionStore } from './venue-wallet/connection.pg.js';
 import { embeddedWalletFromSetting, noPasskeyProvider } from './embedded-wallet/provider.js';
@@ -51,7 +56,8 @@ import { keeperClient } from './keeper/look.js';
 import { ownAccount, postgresOwnAccounts } from './keeper/own-account.js';
 import { protectedAccountUse } from './keeper/use.js';
 import { registerWalletOwners } from './keeper/wallet-owners.js';
-import { freezeFromSetting, whileFrozen } from './keeper/while-frozen.js';
+import { registerWalletStands } from './keeper/wallet-stands.js';
+import { freezeFromSetting, stopFromSetting, whileFrozen } from './keeper/while-frozen.js';
 import { postgresPeopleOf } from './keeper/while-frozen.pg.js';
 import { isUrgent, postgresSendNotes } from './keeper/sends.js';
 import { whichWallet } from './keeper/which-wallet.js';
@@ -194,6 +200,7 @@ const protectedAccountUses = protectedAccountUse({
   whileFrozen: whileFrozen({
     // Also the security lock, and an account that we froze.
     freeze: { frozen: async (userId) => (await pauses.paused(userId)).now },
+    stop: stopFromSetting({ needed: keepers.size > 0, url: env.LEDGER_URL }),
     peopleOf: postgresPeopleOf(db.sql),
   }),
   whichWallet: whichWallet({ made: (userId) => madeWallets(userId), all: (userId) => heldWallets(userId) }),
@@ -332,6 +339,7 @@ export const appRouter = createProtocolRouter({
     places: protectedAccountPlaces,
     warnings: protectedAccountWarnings,
     use: protectedAccountUses,
+    stays: leaves.ownAccount,
     ...(keeperPractice
       ? {
           used: (userId) =>
@@ -422,6 +430,13 @@ registerWalletOwners(app, {
   readSecret: env.PROTOCOL_WALLET_OWNER_READ_SECRET,
   s2s: doorS2s,
   peopleOf: postgresPeopleOf(db.sql),
+});
+registerWalletStands(app, {
+  secret: env.INTERNAL_SERVICE_SECRET,
+  readSecret: env.PROTOCOL_WALLET_STANDS_READ_SECRET,
+  s2s: doorS2s,
+  // On the network that wallets are connected on (`venueWallet.status`), which can be another one than where the wallets we make are.
+  since: (input) => venueWalletSince({ ...venueWalletDeps, embedded: embeddedWalletStore }, input),
 });
 registerSigningDoor(app, {
   secret: env.INTERNAL_SERVICE_SECRET,

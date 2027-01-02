@@ -84,6 +84,9 @@ const PHONE_KINDS: Readonly<Record<string, 'always' | 'choice'>> = {
   'trade.urgent.part_stop': 'always',
   'trade.urgent.late_stop': 'always',
   'trade.urgent.unwatched': 'always',
+  'trade.urgent.walk_away': 'always',
+  'trade.urgent.loan': 'always',
+  'trade.urgent.loan_sold': 'always',
   'trade.urgent.order_stays': 'always',
   'trade.exit_failed.stop_loss': 'always',
   'trade.exit_failed.take_profit': 'always',
@@ -93,6 +96,10 @@ const PHONE_KINDS: Readonly<Record<string, 'always' | 'choice'>> = {
   'trade.risk.liquidation': 'always',
   'bank.bill.missed': 'always',
   'bank.shop.other_number': 'always',
+  // Only to the shop's owner, because nobody else can give it back while the guest stands there.
+  'bank.shop.refund_asked': 'always',
+  // Only to the card's owner. They have five minutes, and no answer is a no.
+  'money.card_asks': 'always',
   'protocol.protected_account.own.payment_asked': 'always',
   'protocol.protected_account.own.leave_asked': 'always',
   'protocol.protected_account.own.change_asked': 'always',

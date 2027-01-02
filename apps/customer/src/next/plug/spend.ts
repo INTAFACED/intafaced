@@ -22,10 +22,34 @@ export interface SpendNow {
   readonly promised?: Dec;
   /** Dollars in the wallet that no payment by name can take, because they are another coin or lie on another network. No part of `now`. Left out: none are. */
   readonly elsewhere?: Dec;
+  /**
+   * The open wallet is one they brought, by its `name`. `pays`: it pays by itself, so it is the wallet in `now` and `parts`. Left out: it can't, and nothing of
+   * it or of the one we made is in `now`. `amount`: the dollars in the open one. Null:
+   * they couldn't be read. `ours`: what the one we made could pay, once it is the open one. `move`: what of `amount` can go into Spending.
+   * `home`: what of it can be sent to the one we made, by the way to any address, and where that is. Left out: none, or nobody can tell.
+   */
+  readonly brought?: {
+    readonly name: string;
+    readonly amount: Dec | null;
+    readonly pays?: true;
+    readonly ours?: Dec;
+    readonly move?: Dec;
+    readonly home?: { readonly to: string; readonly amount: Dec };
+  };
   /** What lies in Spending for bills: it is no part of `now`. `name` and `due`: the first of them. Null: nothing does, or nobody can tell. */
   readonly bills: { readonly amount: Dec; readonly many: number; readonly name: string; readonly due: number } | null;
   /** Null: that one couldn't be read. It is no zero, and `now` is without it. */
   readonly parts: readonly { readonly pocket: Pocket; readonly amount: Dec | null }[];
+  /**
+   * The same places in the cents that come to `now`, for the words that stand under it. What one place can pay alone says `parts`, which is never more than lies
+   * there. Left out: `parts` come to `now` themselves.
+   */
+  readonly split?: SpendNow['parts'];
+  /**
+   * The same dollars in the cents that Home writes for each place, which come to its total. Only for the words on what there is: what can go is never more than
+   * `now`. Left out: Home writes the same, or more lies in a place than is counted here.
+   */
+  readonly there?: { readonly all: Dec; readonly parts: SpendNow['parts'] };
   /**
    * Only on an old one, or while payments can't go: the last reading in which every place had answered and payments could go. What goes silent leaves the figures above, so they are
    * no longer what stood there at that time. Left out: there was none.
@@ -58,6 +82,8 @@ export interface SpendPart {
   mayLeave(out: Dec): boolean;
   /** The network, by its number, on which savings come back into the wallet and payments by name go out. Null: nobody can say. */
   savesOn?(): number | null;
+  /** Opens the wallet we made instead of the one they brought, so that Pay can use it. */
+  openOurs?(): Promise<void>;
 }
 /** What the open trades feel when an amount leaves trading, in one sentence. `holds`: each still reaches its stop. */
 export interface Behind {

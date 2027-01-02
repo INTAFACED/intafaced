@@ -50,7 +50,7 @@ type Parts = Record<keyof typeof SAFE_CODE_HASHES, { address: Address; code: Hex
 const parts = JSON.parse(readFileSync(new URL('../../contracts/keeper/safe-1.4.1.json', import.meta.url), 'utf8')) as Parts;
 const DATABASE = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced:intafaced@127.0.0.1:5432/intafaced_test';
 const drizzle = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'drizzle');
-const WAITS = { slow: 60n, recovery: 90n, appeal: 70n, overrule: 150n, silence: 120n, notice: 100n };
+const WAITS = { slow: 60n, agreed: 20n, recovery: 90n, appeal: 70n, overrule: 150n, silence: 120n, notice: 100n };
 const DOLLAR = 1_000_000n;
 /** So many blocks on it, and none of ours calls it back. */
 const DEEP = 3n;
@@ -185,7 +185,13 @@ class Twice {
         places: keeperPlaces({ keepers: new Map([[chain.id, at.keeper]]), nodeOf: () => rpcUrl, dollarsOn: () => new Set([at.coin]) }),
         open: () => keeperClient(SERVICE_NODE),
         since: async () => null,
-        whileFrozen: { heldFor: held, isHeld: async () => this.isFrozen, protects: async () => false, getsThrough: async () => false },
+        whileFrozen: {
+          heldFor: held,
+          heldForTaker: async () => null,
+          isHeld: async () => this.isFrozen,
+          protects: async () => false,
+          getsThrough: async () => false,
+        },
         paysNobody: async () => false,
         whichWallet: { against: async () => null },
         sends: postgresSendNotes(db.sql),

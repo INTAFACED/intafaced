@@ -21,6 +21,8 @@ export async function previewBill(
     if (answer.code === 'bank.personal_transfer_daily_limit_exceeded') return { id, dueAt, refused: 'day' };
     if (answer.code === 'bank.account_frozen_self') return { id, dueAt, refused: 'frozen' };
     if (answer.code === 'bank.security_locked') return { id, dueAt, refused: 'locked' };
+    // The bank has no account of theirs to set a bill aside in.
+    if (answer.code === 'bank.pay_in_unset') return { id, dueAt, refused: 'spending' };
     if (answer.code === 'bank.validation_failed') return { id, dueAt, refused: 'date' };
     return null;
   }

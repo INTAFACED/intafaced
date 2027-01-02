@@ -7,7 +7,7 @@ import { coverAll, coverOf, endSays, unsureSays } from '../../../base/cover.ts';
 import { stopNoun } from '../../../base/stop-words.ts';
 import { cmp, plain } from '../../../base/dec';
 import { targetFiredSays } from '../../../base/fired.ts';
-import { stopEntry } from '../../../base/distance.ts';
+import { orderType } from '../../../base/distance.ts';
 import { TO_ENTRY, useEntryOffer, type EntryOffer } from '../../../base/stop-to-entry.ts';
 import { listed } from '../../../base/keys';
 import { usePart } from '../../../base/use-live';
@@ -301,7 +301,7 @@ const OrderRow = memo(function OrderRow({ row: r, selected, toggle }: { row: Ord
           <input
             className="pickOrder"
             type="checkbox"
-            aria-label={'Select ' + r.kind + ' ' + base(r.market) + ' ' + (r.trigger ?? r.price)}
+            aria-label={'Select ' + orderType(r).toLowerCase() + ' ' + base(r.market) + ' ' + (r.trigger ?? r.price)}
             checked={selected}
             onChange={() => toggle(r.id)}
           />
@@ -311,8 +311,8 @@ const OrderRow = memo(function OrderRow({ row: r, selected, toggle }: { row: Ord
         </button>
       </td>
       <td className={r.side === 'buy' ? 'pos' : 'neg'}>{r.side === 'buy' ? '▲ Buy' : '▼ Sell'}</td>
-      <td className="capitalize">
-        {stopEntry(r) ? 'Stop entry' : r.kind}
+      <td>
+        {orderType(r)}
         {r.waitsFor ? ' · Waiting' : ''}
       </td>
       <td>
@@ -335,7 +335,7 @@ const OrderRow = memo(function OrderRow({ row: r, selected, toggle }: { row: Ord
         {!watching && (
           <Tool
             name="close"
-            label={'Cancel ' + base(r.market) + ' ' + (stopEntry(r) ? 'stop entry' : r.kind)}
+            label={'Cancel ' + base(r.market) + ' ' + orderType(r).toLowerCase()}
             click={() => review({ do: 'cancel', orders: [r.id] })}
           />
         )}
@@ -491,9 +491,16 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
                   </>
                 )}
                 {!watching && !!ps?.length && (
-                  <button className="dangerAction" onClick={() => review({ do: 'close all' })}>
-                    Close all
-                  </button>
+                  <>
+                    {p.walkAway && (
+                      <button data-goes="leave" onClick={() => popup('leave')}>
+                        Walk away
+                      </button>
+                    )}
+                    <button className="dangerAction" onClick={() => review({ do: 'close all' })}>
+                      Close all
+                    </button>
+                  </>
                 )}
               </>
             ))}

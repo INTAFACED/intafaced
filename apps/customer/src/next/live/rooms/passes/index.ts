@@ -37,7 +37,7 @@ const WHY: Readonly<Record<string, string>> = {
 };
 /** Counts the questions. The answer to a later one is the newer word on a pass, whichever of them arrives first. */
 let turn = 0;
-const AWAY = 'This can’t be reached right now. Try again in a moment.';
+const AWAY = 'Not available right now. Try again in a moment.';
 /** A sure no, in words for whoever pressed. */
 export class PassNo extends Error {
   override name = 'PassNo';

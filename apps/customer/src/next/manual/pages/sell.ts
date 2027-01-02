@@ -21,7 +21,7 @@ export default {
     'supplier',
     'suppliers',
   ],
-  about: ['Take a payment', 'Your shop', 'New guests', 'Dollar shop in Spanish'],
+  about: ['Take a payment', 'Your shop', 'New guests', 'Dollar shop in Spanish', 'Rupiah shop in Indonesian'],
   opens:
     'You type a price, your buyer scans the code, and the dollars land in your wallet. With a shop you can add cashiers, cash and a day that closes.',
   parts: [
@@ -36,7 +36,7 @@ export default {
             'Wait until it says **Paid**, then hand over something valuable.',
           ],
         },
-        'To give money back, open the sale and choose **Refund a part** or **Refund all of it**. “Español”, at the top, puts the whole till into Spanish.',
+        'To give money back, open the sale and choose **Refund a part** or **Refund all of it**. Right after a sale the refund waits until the payment is confirmed and then leaves by itself, as long as the app is open. Until then you can cancel it. “Español”, at the top, puts the whole till into Spanish.',
       ],
     },
     {
@@ -49,6 +49,7 @@ export default {
       title: 'A shop in Indonesia',
       has: [
         'Under **Your shop** a customer scans a QRIS code and you get rupiah, where this is open. It isn’t open everywhere yet. The page says so if it can’t be used.',
+        '“Bahasa Indonesia”, at the top, puts the whole till and the cashiers’ sign-in into Indonesian. **Share receipt**, under a paid sale, hands your guest the receipt as a message.',
       ],
     },
     {

@@ -42,7 +42,10 @@ async function show({ asks = TERMS, no = false, answer = null }: { asks?: Referr
 it('says what both get and that it stands for good, and names us only on a yes', async () => {
   const { box, refer, kept, press } = await show();
   expect(box.textContent).toContain(
-    'takes 4% off its fees for you, and pays us 10% of what you pay there. You can do this once, and not change it later.',
+    'takes 4% off its fees for you, and pays us 10% of the fees you pay there. This can be set only once and can’t be changed later.',
+  );
+  expect(box.textContent).toContain(
+    'of every $100 in exchange fees you pay $96.00. Your trades, your money and our own fee stay the same.',
   );
   expect(refer).not.toHaveBeenCalled();
   await press('Yes, use it');
@@ -59,14 +62,14 @@ it('keeps a no, and sends nothing', async () => {
 
 it.each([
   ['they said no before', { no: true }],
-  ['somebody was named already, or there is nothing to trade with', { asks: null }],
+  ['somebody was named already, they hardly traded yet, or there is nothing to trade with', { asks: null }],
 ])('asks nothing when %s', async (_, when) => {
   expect((await show(when)).box.textContent).toBe('');
 });
 
 it('says why it was not set, and lets them try again', async () => {
-  const { box, press } = await show({ answer: { refused: 'next.wallet_rejected', words: 'You turned it down in your wallet.' } });
+  const { box, press } = await show({ answer: { refused: 'next.wallet_rejected', words: 'Rejected in your wallet.' } });
   await press('Yes, use it');
-  expect(box.textContent).toContain('You turned it down in your wallet.');
+  expect(box.textContent).toContain('Rejected in your wallet.');
   expect(box.textContent).toContain('Yes, use it');
 });

@@ -32,8 +32,8 @@ export function orderSays({ state, received, givenBack, dueAt }: Pick<WebOrder, 
   return SAYS[state];
 }
 /** All of it is back with whoever paid. One that they signed and nobody sent yet isn't. */
-export const isGone = ({ left, backComing, toSend }: Pick<Came, 'left' | 'backComing' | 'toSend'>): boolean =>
-  left === '0' && backComing === '0' && !toSend;
+export const isGone = ({ left, backComing, toSend, waiting }: Pick<Came, 'left' | 'backComing' | 'toSend' | 'waiting'>): boolean =>
+  left === '0' && backComing === '0' && !toSend && !waiting?.length;
 /** They said yes to it, and their wallet hasn't sent it: nobody else can, so they have to read it. */
 export const notSentSays = ({ amount, until, over }: NonNullable<Came['toSend']>): string =>
   over
@@ -46,8 +46,9 @@ export function leavesSays({ left, final }: Pick<Came, 'left' | 'final'>, amount
   return `${keeps}The refund leaves your wallet ${final ? 'right away.' : 'once this payment is confirmed. Keep the money there until then.'}`;
 }
 /** They have given it back, and it hasn't left yet: whoever spends it meanwhile keeps the other one waiting. */
-export function keepSays({ backComing, final, wallet }: Pick<Came, 'backComing' | 'final' | 'wallet'>): string | null {
-  if (wallet === null || backComing === '0') return null;
+export function keepSays({ backComing, final, wallet, ownBack }: Pick<Came, 'backComing' | 'final' | 'wallet' | 'ownBack'>): string | null {
+  // What their own wallet sends has left it already.
+  if (wallet === null || backComing === '0' || ownBack) return null;
   return `${final ? 'The refund is about to leave' : 'The refund leaves once this payment is confirmed, in a few minutes'}. Keep ${sum(backComing)} in your wallet until then.`;
 }
 /**

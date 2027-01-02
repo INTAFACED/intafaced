@@ -11,6 +11,7 @@ export function spendPart(spend: Later<SpendPart>): Required<SpendPart> {
     trading: spend.live((part) => part.trading),
     mayLeave: (out) => spend.here()?.mayLeave(out) ?? false,
     savesOn: () => spend.here()?.savesOn?.() ?? null,
+    openOurs: async () => void (await spend.here()?.openOurs?.()),
   };
 }
 

@@ -393,6 +393,10 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
     return memory.leaving(leave, proof, () => around(send, proof));
   };
 
+  /** Whoever pressed hears what broke from the press itself. Here it is only written down, as with any fault of the app. */
+  const ended = (key: string, job: Promise<ActionResult>): void =>
+    void job.finally(() => inFlight.delete(key)).catch((why: unknown) => globalThis.reportError?.(why));
+
   const run: RunAction = (intent, opts = {}) => {
     const key = keyOf(intent, opts.actionKey);
     const cancel = isCancel(intent);
@@ -503,7 +507,7 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
       },
     );
     inFlight.set(key, job);
-    void job.finally(() => inFlight.delete(key));
+    ended(key, job);
     return job;
   };
 
@@ -552,7 +556,7 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
       });
     })();
     inFlight.set(key, job);
-    void job.finally(() => inFlight.delete(key));
+    ended(key, job);
     return job;
   };
 

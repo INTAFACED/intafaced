@@ -864,7 +864,6 @@ export default {
     'En total hacen falta unos {worth}, o {size} {coin} en partes iguales.',
   'You have {a} to buy with, and {b} on the futures side.': 'Tienes {a} para comprar, y {b} en el lado de futuros.',
   'you have {a} free': 'tienes {a} libres',
-  'Your {a} lies on the futures side of your trading account.': 'Tus {a} están en el lado de futuros de tu cuenta de trading.',
   'At most {getsCents} can go in one step.': 'En un paso pueden ir {getsCents} como máximo.',
   'You have {getsCents} to buy with.': 'Tienes {getsCents} para comprar.',
   'This needs up to {paysCents}, because the price can move while it goes out.':

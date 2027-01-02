@@ -3,7 +3,7 @@
  * page. It stands there until the money is back or they put it away. The computer and the phone draw it in their own card.
  */
 import { useContext, useEffect, useRef, useState, type ComponentType, type JSX, type ReactNode } from 'react';
-import { ALONE_LOST, backWords, emptyAs, holdingOf, isEmpty, liesIn, settledAs } from '../../base/also-said.ts';
+import { ALONE_LOST, backWords, cameBack, emptyAs, holdingOf, isEmpty, liesIn, settledAs } from '../../base/also-said.ts';
 import { aloneAsked } from '../../base/alone-of.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { usePart } from '../../base/use-live.ts';
@@ -24,20 +24,20 @@ const endedAt = (at: number): string => ` ${new Date(at).toDateString() === new 
 /** What stands in its account, and what still has to happen before that can come back. */
 function standsWords(x: EndedIdea): string {
   const lies = liesIn(x),
-    money = lies === null ? 'How much waits in its account can’t be read right now.' : `${cash(lies)} waits in its account.`,
+    money = lies === null ? 'Its balance can’t be read right now.' : `${cash(lies)} is still in its account.`,
     has = holdingOf(x.holds);
-  if (x.leaving) return `Its last order has no answer yet, so it may still open something. ${money}`;
-  if (x.closing && x.holds?.length) return `What it held is still being closed. ${money}`;
+  if (x.leaving) return `Its last order is still unconfirmed and may still open a position. ${money}`;
+  if (x.closing && x.holds?.length) return `Its position is still being closed. ${money}`;
   if (has) return `It still holds ${has}${x.needsThem ? ', and only your wallet can close that' : ''}. ${money}`;
-  return `${has === null ? 'What it holds can’t be read right now. ' : ''}${money}`;
+  return `${has === null ? 'Its position can’t be read right now. ' : ''}${money}`;
 }
 /** Null: nothing can come back yet, and its own page shows what of it goes on. */
 function bringsWords(x: EndedIdea): string | null {
   if (x.closing || x.leaving) return null;
-  if (x.needsThem) return 'Close its trade and bring its money back';
+  if (x.needsThem) return 'Close its position and withdraw its balance';
   if (x.holds?.length) return null;
   const lies = liesIn(x);
-  return `Bring its ${lies === null ? 'money' : cash(lies)} back`;
+  return `Withdraw its ${lies === null ? 'balance' : cash(lies)}`;
 }
 
 export function EndedIdeas({ Pane, Title }: Card): JSX.Element | null {
@@ -69,9 +69,7 @@ export function EndedIdeas({ Pane, Title }: Card): JSX.Element | null {
     setSaid({
       of: x,
       good: answer.ok,
-      words: answer.ok
-        ? backWords(answer.amount === null ? null : cash(liesIn({ worth: answer.amount })), answer.permission)
-        : answer.words,
+      words: answer.ok ? backWords(answer.amount === null ? null : cash(cameBack(answer.amount)), answer.permission) : answer.words,
     });
   }
   const back = said?.good ? said : null,
@@ -94,7 +92,7 @@ export function EndedIdeas({ Pane, Title }: Card): JSX.Element | null {
               </button>
             }
           >
-            Its money is back
+            Balance withdrawn
           </Title>
           <div className="one-line-body">
             <p className="one-line-copy" role="status">
@@ -114,15 +112,15 @@ export function EndedIdeas({ Pane, Title }: Card): JSX.Element | null {
                     type="button"
                     className="dim"
                     disabled={busy === x.id}
-                    aria-label={`Put away: ${nameIn(x.name)}`}
+                    aria-label={`Dismiss: ${nameIn(x.name)}`}
                     onClick={() => settled.add(settledAs(x))}
                   >
-                    Put away
+                    Dismiss
                   </button>
                 ) : null
               }
             >
-              An idea ended by itself
+              An idea stopped trading
             </Title>
             <div className="one-line-body">
               <p className="one-line-copy">

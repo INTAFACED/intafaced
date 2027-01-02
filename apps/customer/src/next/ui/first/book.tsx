@@ -13,7 +13,7 @@ import {
 } from 'react';
 import { against, byLoss, distanceAsked, joining, percentAsked } from '../../base/trade-risk.ts';
 import { coverOf } from '../../base/cover.ts';
-import { stopCap, stopNoun } from '../../base/stop-words.ts';
+import { metNoun, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { alsoNow } from '../../base/also.ts';
 import { ideasMoved } from '../../base/ideas-moved.ts';
 import { abs, add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
@@ -661,7 +661,9 @@ export function ReadLine({ phone = false }: { phone?: boolean }) {
             <Before record={record} note={note} coming={note === COMING} phone={phone} />
             {knownLine ? (
               <div className="ft-forecast">
-                <span className="ft-caption">{every ? 'If every price moves' : 'If only ' + symbol + ' moves'}</span>
+                <span className="ft-caption">
+                  {every ? 'If every price moves, before fees' : 'If only ' + symbol + ' moves, before fees'}
+                </span>
                 <div
                   className="ft-bend"
                   role="slider"
@@ -891,7 +893,9 @@ export function Finding({ phone = false }: { phone?: boolean }) {
           </h2>
           <small>
             {asOf(late) ? `${asOf(late)} · before fees` : 'From now · before fees'}
-            {!every && end?.ends && end.ends !== 'liquidation' ? ' · ' + end.ends + ' at ' + priced(m, end.price) : ''}
+            {!every && end?.ends && end.ends !== 'liquidation'
+              ? ' · ' + metNoun(end.ends, focus?.side) + ' at ' + priced(m, end.price)
+              : ''}
             {!every && joins ? ` · ${joins} waiting ${joins === 1 ? 'order fills' : 'orders fill'} on the way` : ''}
           </small>
           {held ? (

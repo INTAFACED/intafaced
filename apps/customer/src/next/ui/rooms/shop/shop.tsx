@@ -13,8 +13,8 @@ import {
 import { takenIn } from '@intafaced/money-contract/ways';
 import { clockTime, dayIn } from '../../../../shared/time.ts';
 import { add, sub } from '../../../base/dec.ts';
-import { MAY_BE_UNDONE } from '../../../get-paid/words.ts';
-import type { Shop, ShopDay, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
+import { MAY_BE_UNDONE, REFUSED, THERE_IN_LIST } from '../../../get-paid/words.ts';
+import type { RefundAsk, Shop, ShopDay, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
 import { SpeechSwitch } from '../../../speech/switch.tsx';
 import { useKnown, useSomeRead } from '../../columns/kit.tsx';
 import { fromMinor, ReceiptNo, Sum, toMinor, useAsked, useOne } from '../family.tsx';
@@ -24,11 +24,13 @@ import { Chips, onceEach } from '../till/again.tsx';
 import { HeldOut } from '../till/tap.tsx';
 import { Code } from '../till/ticket.tsx';
 import { GiveBack, WentBack } from './back.tsx';
+import { Asked, AskOwner } from './ask.tsx';
 import { useShopTill } from './arrivals.ts';
 import { BookPage, Held } from './book.tsx';
 import { GuestsPage } from './guests.tsx';
 import { partsOf, splitAt, splitIn, SplitBill } from './split.tsx';
 import { CashReceipt, cashTill, EndShift, TakeCash, withKept, type CashTill } from './cash.tsx';
+import { hasReceipt, ShareReceipt } from './receipt.tsx';
 import { Begin, Cashiers, WORK } from './staff.tsx';
 import { TestMoney } from '../test-money.tsx';
 import '../till/till.css';
@@ -70,13 +72,14 @@ export function ShopRoom({ engine, at, to, door, pane, plug, simple, first, besi
   ) : (
     <Pane className="till-box" label={say('Your shop')}>
       <div className="till">
+        {usd ? null : <SpeechSwitch has="id" />}
         <h2>{say('Your shop')}</h2>
         <p>
           {at.startsWith(WORK)
             ? say('You work here with an INTAFACED account of your own. Sign in or create one, then type your PIN.')
             : usd
               ? say('Your buyer scans one code. The dollars (USDC) land in your wallet.')
-              : 'Customers scan one QRIS code. You get rupiah.'}
+              : say('Customers scan one QRIS code. You get rupiah.')}
         </p>
         <button type="button" className="press" onClick={door}>
           {say('Sign in')}
@@ -114,6 +117,8 @@ function Mine({
     // A shift that ran out leaves somebody at a till that isn't theirs any more, and no form of their own belongs there.
     [worked, work] = useState(false),
     [waits, wait] = useState(true),
+    // Somebody has said yes: whoever stands at the counter hears of it as soon as it is there.
+    [pays, pay] = useState(false),
     // Only the till for dollars remembers whose it is. Whoever works at one may have a shop in rupiah of their own.
     before = useMemo(() => (usd ? plug.kept?.<Before>('till-shop', '') : undefined), [plug, usd]),
     known = useKnown(before) ?? '',
@@ -127,10 +132,12 @@ function Mine({
         // A shift that ended says so until they choose, and nobody takes the shop's money into a wallet of their own by mistake.
         if (day?.me || day?.shop) before?.set(day.me ? 'works' : 'own');
         const one = day?.sales.find((each) => each.id === id);
-        wait(splits || (!!id && !one?.arrivedMs && !one?.closed));
+        // Whoever waits for the owner's answer, or for a payment, hears of it at once.
+        wait(splits || (!!id && ((!one?.arrivedMs && !one?.closed) || !!day?.asks?.some((ask) => ask.sale === id && !ask.no))));
+        pay(!!day?.sales.some((each) => each.paying && !each.arrivedMs && !each.closed && (splits || each.id === id)));
         return { day, at };
       }, [engine, before]),
-      waits && (id || splits) ? 2_000 : 10_000,
+      waits && (id || splits) ? (pays ? 500 : 2_000) : 10_000,
     ),
     kept = useSomeRead(engine.kept),
     got = asked.is,
@@ -162,10 +169,12 @@ function Mine({
     <>
       <Pane className="till-box" label={say('Your shop')}>
         <div className="till" onSubmitCapture={sound.unlock}>
-          {simple ? <SpeechSwitch /> : null}
+          <SpeechSwitch has={usd ? 'es' : 'id'} />
           {day?.shop && !day.me ? first : null}
           {day === null ? (
-            <p role="status">{usd ? say('Can’t read your shop right now. Keep this page open.') : 'Rupiah can’t be taken here yet.'}</p>
+            <p role="status">
+              {usd ? say('Can’t read your shop right now. Keep this page open.') : say('Rupiah can’t be taken here yet.')}
+            </p>
           ) : day === undefined || unread ? (
             <p role="status">{say(asked.lost === null ? 'Opening your shop…' : 'Can’t read your shop right now. Keep this page open.')}</p>
           ) : link !== null ? (
@@ -196,9 +205,11 @@ function Mine({
               key={id}
               sale={day.sales.find((one) => one.id === id)}
               sales={day.sales}
+              shop={day.shop}
               sure={sure}
               to={to}
               engine={day.me ? null : engine}
+              ask={day.asks?.find((one) => one.sale === id)}
               again={asked.again}
               link={linkOf && ((code) => linkOf(code, day.me ? (day.link ?? '') : null))}
               cash={cash}
@@ -214,7 +225,7 @@ function Mine({
           ) : !day.shop || (at === EDIT && !day.me) ? (
             <Name key={day.shop?.number} engine={engine} shop={day.shop} done={named} />
           ) : at === BOOK && !day.me ? (
-            <BookPage engine={engine} shop={day.shop.name} back={() => to('')} />
+            <BookPage engine={engine} shop={day.shop.name} sales={day.sales} back={() => to('')} />
           ) : at === GUESTS && !day.me && !usd ? (
             <GuestsPage engine={engine} back={() => to('')} />
           ) : at === STAFF && !day.me ? (
@@ -273,7 +284,11 @@ function Name({ engine, shop, done }: { engine: ShopPart; shop: Shop | null; don
             </p>
           )
         ) : (
-          <p>{shop ? `National shop number ${shop.number}` : 'Customers scan one QRIS code. You get rupiah, without a fee.'}</p>
+          <p>
+            {shop
+              ? say('National shop number {number}', { number: shop.number })
+              : say('Customers scan one QRIS code. You get rupiah, without a fee.')}
+          </p>
         )}
       </header>
       <form
@@ -304,7 +319,7 @@ function Name({ engine, shop, done }: { engine: ShopPart; shop: Shop | null; don
         </label>
         {usd ? null : (
           <label>
-            Town
+            {say('Town')}
             <input
               maxLength={15}
               placeholder="Ubud"
@@ -319,13 +334,9 @@ function Name({ engine, shop, done }: { engine: ShopPart; shop: Shop | null; don
           </label>
         )}
         {as.name === null || as.city === null ? (
-          <p role="alert">A QRIS code takes plain letters, numbers and signs.</p>
+          <p role="alert">{say('A QRIS code takes plain letters, numbers and signs.')}</p>
         ) : shown ? (
-          <p>
-            {usd
-              ? say('Customers read “{name}” before they pay.', { name: shown.name })
-              : `Customers read “${shown.name}, ${shown.city}” before they pay.`}
-          </p>
+          <p>{say('Customers read “{name}” before they pay.', { name: usd ? shown.name : `${shown.name}, ${shown.city}` })}</p>
         ) : null}
         {bad ? <p role="alert">{heard(bad)}</p> : null}
         <button className="press" disabled={off}>
@@ -414,7 +425,7 @@ function Form({ sell, shop, sales, me, to, leave, cash, waiting }: Till): JSX.El
                 </button>
               ) : (
                 <button type="button" className="till-edit" onClick={() => to(GUESTS)}>
-                  New guests
+                  {say('New guests')}
                 </button>
               )}
             </>
@@ -445,7 +456,7 @@ function Form({ sell, shop, sales, me, to, leave, cash, waiting }: Till): JSX.El
         </label>
         <Typed value={typed} set={write} busy={!!busy} />
         <label>
-          {usd ? say('What for?') : 'Note for yourself'}
+          {usd ? say('What for?') : say('Note for yourself')}
           <input
             maxLength={60}
             placeholder={say('Optional')}
@@ -482,9 +493,11 @@ function Form({ sell, shop, sales, me, to, leave, cash, waiting }: Till): JSX.El
 function Sale({
   sale,
   sales,
+  shop,
   sure,
   to,
   engine,
+  ask,
   again,
   cancel,
   link,
@@ -493,10 +506,13 @@ function Sale({
 }: {
   sale: ShopSale | undefined;
   sales: readonly ShopSale[];
+  shop: Shop | null;
   sure: boolean;
   to(where: string): void;
   /** Null: a cashier, who gives nothing back. */
   engine: ShopPart | null;
+  /** The newest that a cashier asks of the owner for this sale. */
+  ask: RefundAsk | undefined;
   again(): Promise<unknown>;
   /** True: somebody had paid it already. */
   cancel(): Promise<boolean>;
@@ -527,7 +543,7 @@ function Sale({
         {next}
       </>
     );
-  const { minor, what, code, arrivedMs, receipt, by, closed, onWay } = sale;
+  const { minor, what, code, arrivedMs, receipt, by, closed, onWay, refusedUntilMs } = sale;
   if (inCash && till && !arrivedMs && !onWay)
     return (
       <TakeCash
@@ -542,18 +558,29 @@ function Sale({
         back={() => take(false)}
       />
     );
+  // The shop in dollars has receipts of its own.
+  const takeAlong = !usd && shop && hasReceipt(sale) ? <ShareReceipt shop={shop} sale={sale} /> : null;
   const payInCash = till ? (
     <button type="button" className="till-back" disabled={!!busy} onClick={() => take(true)}>
       {say('Paid in cash instead')}
     </button>
   ) : null;
+  // Dollars go back from the owner's own wallet, which signs on the sale's own page. Cash goes back out of the drawer.
+  const signs = usd && !sale.cash ? (asked = '') => to(`sale/${code}${asked}`) : null,
+    asksFor = !engine ? (
+      <AskOwner engine={kept} sale={sale} ask={ask} again={again} />
+    ) : ask && !ask.no ? (
+      <Asked engine={engine} sale={sale} ask={ask} again={again} signs={signs && (() => signs(`/${ask.minor}`))} />
+    ) : null;
   if (sale.cash)
     return (
       <>
         <CashReceipt sale={sale} engine={kept} />
         <WentBack sale={sale} />
+        {engine ? asksFor : null}
         {next}
-        {engine && !sale.cash.waits && !sale.cash.why ? <GiveBack engine={engine} sale={sale} again={again} /> : null}
+        {takeAlong}
+        {sale.cash.waits || sale.cash.why ? null : engine ? <GiveBack engine={engine} sale={sale} again={again} /> : asksFor}
       </>
     );
   const handBack = inCash ? (
@@ -566,7 +593,8 @@ function Sale({
           <Sum>{show(minor)}</Sum>
           {what ? <bdi>{what}</bdi> : null}
         </section>
-        <h2 role="status">{say('Confirming payment…')}</h2>
+        <h2 role="status">{say('Not paid yet')}</h2>
+        <p>{say('Somebody is paying this right now.')}</p>
         {handBack}
       </>
     );
@@ -598,10 +626,14 @@ function Sale({
                   })}
             </p>
           ) : null}
+          {engine ? asksFor : null}
           {next}
-          {!engine || !arrivedMs ? null : usd ? (
-            // Dollars go back from the owner's own wallet, which signs on the sale's own page.
-            <button type="button" className="till-back" onClick={() => to(`sale/${code}`)}>
+          {takeAlong}
+          {!arrivedMs && !signs ? null : !engine ? (
+            asksFor
+          ) : signs ? (
+            // Also while the network could still undo the sale: signed there, it leaves once the sale is final.
+            <button type="button" className="till-back" onClick={() => signs()}>
               {say('Give money back')}
             </button>
           ) : (
@@ -614,7 +646,7 @@ function Sale({
             <Sum>{show(minor)}</Sum>
             {what ? <bdi>{what}</bdi> : null}
           </section>
-          <h2 role="status">{usd ? say('Closed') : 'Cancelled'}</h2>
+          <h2 role="status">{say(usd ? 'Closed' : 'Cancelled')}</h2>
           <p>{say('Nobody can pay this code any more.')}</p>
           {next}
           {payInCash}
@@ -625,15 +657,30 @@ function Sale({
             <Sum>{show(minor)}</Sum>
             {what ? <bdi>{what}</bdi> : null}
           </section>
-          {sure ? (
-            <h2 role="status">{say('Waiting for payment')}</h2>
+          {sure && refusedUntilMs ? (
+            <p role="status">{say(REFUSED, { time: clockTime(Number(refusedUntilMs)) })}</p>
+          ) : sure ? (
+            <div role="status">
+              <h2>{say('Waiting for payment')}</h2>
+              {sale.paying ? <p>{say('Somebody is paying this right now.')}</p> : null}
+            </div>
           ) : (
-            <p role="status">{say('Can’t check this sale right now. It may have been paid: don’t take it a second time.')}</p>
+            <p role="status">{say('Can’t check this sale right now. It may have been paid: don’t charge again.')}</p>
           )}
           {link ? (
             <HeldOut url={link(code)} />
           ) : (
-            <Code url={code} words="Your customer opens Pay and presses Scan. It can be paid once." copy="Copy code" />
+            <>
+              {/* Above the code, because the customer looks at it before they try another app. */}
+              <p className="till-who">{say('Pay with the INTAFACED app')}</p>
+              <Code
+                url={code}
+                words={say(
+                  'Your customer opens Pay in the INTAFACED app and presses Scan. Other bank and wallet apps can’t pay this code. It can be paid once.',
+                )}
+                copy={say('Copy code')}
+              />
+            </>
           )}
           <TestMoney />
           {bad ? <p role="alert">{heard(bad)}</p> : null}
@@ -650,14 +697,20 @@ function Sale({
   );
 }
 
-function stateOf({ arrivedMs, refunded, closed, cash, onWay }: ShopSale, { say, show, usd }: ShopMoney): string {
+/** Nobody has said yet whether it arrived. It counts as gone until then. */
+const goingOf = ({ refunds }: ShopSale): string => add('0', ...refunds.filter((r) => r.state === 'checking').map((r) => r.minor));
+function stateOf(sale: ShopSale, { say, show, usd }: ShopMoney): string {
+  const { arrivedMs, refunded, closed, cash, onWay } = sale,
+    going = goingOf(sale);
   if (cash?.why) return say('cash, not in the book');
   if (cash?.waits) return say('cash, kept on this phone');
+  if (going !== '0') return say('{amount} going back', { amount: show(going) });
   if (refunded !== '0')
     return cash ? say('{amount} given back in cash', { amount: show(refunded) }) : say('{amount} given back', { amount: show(refunded) });
   if (cash) return say('cash');
-  if (!arrivedMs && onWay) return say('just paid');
-  return arrivedMs ? say('received') : closed ? (usd ? say('closed, not paid') : 'cancelled') : say('not paid yet');
+  // `busy` is also a card whose owner is still being asked, or said no.
+  if (!arrivedMs && onWay) return onWay === 'received' ? say(THERE_IN_LIST) : say('not confirmed yet');
+  return arrivedMs ? say('received') : closed ? say(usd ? 'closed, not paid' : 'cancelled') : say('not paid yet');
 }
 const isToday = (one: ShopSale): boolean => dayIn(Number(one.arrivedMs ?? one.madeMs)) === dayIn(Date.now());
 function Today({ day, sure, to }: { day: ShopDay; sure: boolean; to(where: string): void }): JSX.Element {
@@ -679,10 +732,15 @@ function Today({ day, sure, to }: { day: ShopDay; sure: boolean; to(where: strin
           ),
       ),
     back = backOf(false),
+    going = add('0', ...day.sales.map(goingOf)),
     cashBack = backOf(true),
     sum = (of: ShopSale[]): string => add('0', ...of.map((one) => one.minor)),
     many = (of: ShopSale[]): string => (of.length === 1 ? say('1 sale') : say('{n} sales', { n: of.length })),
-    gone = (minor: string): string => say('{amount} given back', { amount: show(minor) });
+    came = show(sub(sub(sum(paid), back), going)),
+    gone = (minor: string): string => say('{amount} given back', { amount: show(minor) }),
+    went = [back === '0' ? '' : gone(back), going === '0' ? '' : say('{amount} going back', { amount: show(going) })]
+      .filter(Boolean)
+      .join(' · ');
   return (
     <section className="till-today" aria-label={say('Today')}>
       <header>
@@ -690,11 +748,11 @@ function Today({ day, sure, to }: { day: ShopDay; sure: boolean; to(where: strin
         {inCash.length || cashBack !== '0' ? (
           <div className="till-two">
             <div>
-              <Sum>{show(sub(sum(paid), back))}</Sum>
+              <Sum>{came}</Sum>
               <p>
                 {m.came} · {many(paid)}
               </p>
-              {back === '0' ? null : <p>{gone(back)}</p>}
+              {went ? <p>{went}</p> : null}
             </div>
             <div>
               <Sum>{show(sub(sum(inCash), cashBack))}</Sum>
@@ -706,8 +764,8 @@ function Today({ day, sure, to }: { day: ShopDay; sure: boolean; to(where: strin
           </div>
         ) : (
           <>
-            <Sum>{show(sub(sum(paid), back))}</Sum>
-            <p>{many(paid) + (back === '0' ? '' : ` · ${gone(back)}`)}</p>
+            <Sum>{came}</Sum>
+            <p>{many(paid) + (went ? ` · ${went}` : '')}</p>
           </>
         )}
         {sure ? null : <p role="status">{say('Couldn’t check just now. A new payment can be missing here.')}</p>}
@@ -720,7 +778,15 @@ function Today({ day, sure, to }: { day: ShopDay; sure: boolean; to(where: strin
               <time>{clockTime(Number(one.arrivedMs ?? one.madeMs))}</time>
               <span>
                 <b>{one.what || (one.split ? say('Part of {amount}', { amount: show(one.split.minor) }) : say('Sale'))}</b>
-                <small>{[stateOf(one, m), day.me ? null : one.by].filter(Boolean).join(' · ')}</small>
+                <small>
+                  {[
+                    stateOf(one, m),
+                    day.asks?.some((ask) => ask.sale === one.id && !ask.no) ? say('refund asked for') : null,
+                    day.me ? null : one.by,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </small>
               </span>
               <strong className={one.arrivedMs ? undefined : one.closed ? 'dim' : 'open'}>{show(one.minor)}</strong>
             </button>

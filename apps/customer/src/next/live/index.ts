@@ -20,7 +20,7 @@ import type { Dec, Known, Live, MarketId, Plug, Problem, Range, Refused, Setting
 import type { Way as NoticeWay } from '../plug/markets';
 import { toldAtTheDoor } from '../base/ended-by-freeze';
 import { oneLineOn } from '../base/one-line';
-import { mul } from '../base/dec';
+import { mul, sign as signOf } from '../base/dec';
 import { NO_SLIPS, slipsIn, type OwnSlips } from '../base/slippage';
 import { defaults, usualTerms, type OPTIONS, type PICKED, type Picks } from '../base/ticket-terms';
 import { askedNext, createAccess, mayCancelAway, partsOf, type Allow, type Offered } from './access';
@@ -32,7 +32,7 @@ import { standing, whatIf } from './act';
 import { createCopy } from './copy';
 import { realLater } from './copy/real-later';
 import { runsLater } from './copy/runs-later';
-import { asks, later, UNSENT } from './later';
+import { asks, later, LOST, UNSENT } from './later';
 import type { CopyBegun } from './follow/copies';
 import { followLater } from './follow-later';
 import type { AloneAsk, AlonePart } from '../plug/alone';
@@ -55,14 +55,17 @@ import { createSaid } from './lines/said';
 import { createSafeMoneyPart, createSafeMoneyRemote } from './lines/safe';
 import { safeMoneyKey, safeMoneyReading } from './lines/safe/reading';
 import * as market from './market';
+import { longAgo } from './past';
 import * as money from './money';
+import { spared } from './money/spared';
 import { asksWhich } from './money/copied';
 import { lastWeeksOf } from './money/drawn';
 import { paydayAllowed, spendPart } from './spend/plug';
 import { billsForReview, dailyWinPrompt, matchesPayday } from '../base/payday-bills';
 import { drawn, moneyWith, payFills, payPlan } from './money/rooms';
 import { lacksPlace, lacksTrading } from './money/have';
-import { everyFundingKey, leftRead } from './money/lists';
+import { apart, everyFundingKey, leftRead } from './money/lists';
+import { eventsWith } from './money/loan-sold';
 import { depositCoin } from '../../features/protocol/plain';
 import { signsOnly } from '../../features/protocol/wallet/signs-only';
 import { placeDollars, protectedWhere } from './money/place-dollars';
@@ -73,7 +76,17 @@ import * as then from './money/then';
 import type { Going } from './from-wallet';
 import { fromWalletLater } from './from-wallet/later';
 import { createLasts, type Counted } from './lasts';
-import { createLines, createSoldLine, createStopSold, EMPTY_NOTICE_MEMORY, type NoticeMemory } from './lines';
+import {
+  createHeldBack,
+  createLines,
+  createLoanLine,
+  createSoldLine,
+  createStopSold,
+  EMPTY_NOTICE_MEMORY,
+  type HeldBack,
+  type NoticeMemory,
+} from './lines';
+import { bigDates } from './big-dates';
 import { createDoor, type AtDoor } from './door';
 import { takeFromMail } from './door/from-mail';
 import { ownWallet } from './door/own-wallet';
@@ -86,7 +99,7 @@ import { depositUnanswered, pendingElsewhere } from './moves/sending/own';
 import { stays } from './moves/sending/ways';
 import { createOrders } from './orders/engine';
 import { createUnsent } from './orders/unsent';
-import { bothFirst, coinOf, feeAgreedTo, NO_ROOM, roomWords } from './orders/words';
+import { bothFirst, coinOf, feeAgreedTo, NO_ROOM, notLoaded, roomWords } from './orders/words';
 import { mostOfOurs } from './our-fee';
 import type { MadeHere, Waiting } from './pay';
 import { payLater } from './pay/later';
@@ -107,6 +120,7 @@ import { createRemembered } from './remembered';
 import * as keptRules from './rest/kept-rules';
 import { createRules } from './rest/rules';
 import { createRisk } from './risk';
+import { withDates } from './risk/dates-ahead';
 import { worstDaysOf } from './risk/worst-days';
 import { createComing } from './say/coming';
 import { seenNow, type SayDeps } from './say/seen-now';
@@ -137,8 +151,23 @@ import { records } from './records';
 import { trades } from './trades';
 import { usualStop } from './usual';
 import { createWaits } from './waits';
-import { asksThem, connect, connected, neverConnected, ownWallets, pick, picking, shutNow, sign, startWallet, suggested } from './wallet';
+import {
+  asksThem,
+  broughtName,
+  connect,
+  connected,
+  neverConnected,
+  openOurs,
+  ownWallets,
+  pick,
+  picking,
+  shutNow,
+  sign,
+  startWallet,
+  suggested,
+} from './wallet';
 import { walletFirst } from './wallet-first';
+import { keepWayOut } from './way-out';
 import { personLater } from './you/later';
 import { createSettings } from './you/settings';
 import { reconcilePushOwner } from './you/telling';
@@ -248,7 +277,11 @@ async function take(ask: () => Promise<Refused | null | void>, what?: Offered): 
   const put = (waiting: boolean, refused: string | null) =>
     step.set({ is: 'known', value: { waiting, refused, ...(what ? { what } : {}) }, at: Date.now() });
   put(true, null);
-  const answer = await ask().catch((): Refused => ({ refused: 'next.no_answer', words: 'Your wallet didn’t answer. Try again.' }));
+  const answer = await ask().catch((why: unknown): Refused =>
+    notLoaded(why)
+      ? { refused: 'next.not_loaded', words: LOST.words }
+      : { refused: 'next.no_answer', words: 'Your wallet didn’t answer. Try again.' },
+  );
   put(false, answer ? answer.words : null);
 }
 /** Why this one didn't come. What the wallet said to something else is no answer to it. */
@@ -580,7 +613,9 @@ const pay = payLater(
         address: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
         sign,
         asksThem,
-        read: (key, load, everyMs, retryMs) => read(key, load, everyMs, undefined, retryMs),
+        brought: derive(broughtName),
+        connect: (address) => access.acting().connect(address),
+        read,
         again: reloadVenueReads,
         moved: askWallet,
         secrets: kept<Readonly<Record<string, `0x${string}`>>>('pay-links', {}),
@@ -789,7 +824,13 @@ const settled: NonNullable<AlonePart['settled']> = {
   },
 };
 const also = createAlso({ fromWallet, pay, rooms: nextDoor });
-const [leaving, walkAway] = [withAlso(risk.leaving, also), withAlso(risk.walkAway, also)];
+const leaving = withAlso(risk.leaving, also),
+  walkAway = withDates(withAlso(risk.walkAway, also), {
+    dates: bigDates,
+    markets: market.markets,
+    positions: account.positions,
+    orders: account.orders,
+  });
 
 const FUEL_MS = 15_000;
 asksOrdersWallet({
@@ -1036,6 +1077,8 @@ const spend = later(() =>
       plan: payPlan,
       have: money.have,
       ways: liveMoney.ways,
+      home: derive((get) => get(madeNow)?.wallet?.address.toLowerCase() ?? null),
+      openOurs,
       moves: liveMoney.moves,
       withdrawable: tradingWithdrawable,
       around: risk.around,
@@ -1044,6 +1087,14 @@ const spend = later(() =>
     }),
   ),
 );
+/** What may leave trading has one answer on every screen. `spend` itself asks the exchange's own. */
+const plugMoney = {
+  ...liveMoney,
+  ...spared(
+    liveMoney,
+    spend.live((part) => part.trading),
+  ),
+};
 const withVisitors = forVisitors({
   api: () => api.read(),
   who: derive((get) => {
@@ -1164,10 +1215,11 @@ const person = later(() =>
   ),
 );
 const acts = later(async () => {
-  const [{ createActs }, { everyStop }, { stopsToo }, now] = await Promise.all([
+  const [{ createActs }, { everyStop }, { stopsToo }, { sharedCardsStop }, now] = await Promise.all([
     import('./you/acts'),
     import('./you/every-stop'),
     import('./protected/stop-all'),
+    import('./rooms/card/stop'),
     person.get(),
   ]);
   return createActs({
@@ -1177,7 +1229,7 @@ const acts = later(async () => {
     settings: settings.set,
     freezesHere,
     // Whatever can go on spending without a new signature of its owner needs its stop in here.
-    stopsToo: everyStop([stopsToo(protectedMoney)]),
+    stopsToo: everyStop([stopsToo(protectedMoney), sharedCardsStop({ api: () => api.read(), userId, runs: nextDoor })]),
     person: now,
   });
 });
@@ -1229,6 +1281,25 @@ const lineKept = keeper(riskScope, { visitor: false });
 /** What their orders usually came to, from the moment money left trading. */
 const usualSize = lineKept<UsualKept | null>('usual-size', null);
 const soldFrom = { fills: account.readFills, quote: market.quote, markets: market.markets };
+/** What only their own daily limit or "done" kept from leaving, for the sentence about it on Home. */
+const heldBack = createHeldBack({
+  ...soldFrom,
+  kept: lineKept<HeldBack | null>('held-back', null),
+  preview: (draft) => plug.preview(draft, 'comparison'),
+  rules() {
+    const [loss, pause, count] = [keptRules.loss.read(), keptRules.pause.read(), keptRules.count.read()];
+    return has(loss) && has(pause) && has(count) ? { loss: loss.value, pause: pause.value, count: count.value } : null;
+  },
+  whose: riskScope.read,
+});
+const loanNear = createLoanLine({
+  owes: (get) => {
+    const rows = account.balances(get);
+    return !has(rows) && rows.missing === 'unread' ? null : signOf(dollarsAt(get)?.owed ?? '0') > 0;
+  },
+  loan: account.loan,
+  whose: account.whose,
+});
 const oneLine = createLines({
   mode: () => (practice() ? 'practice' : 'test'),
   whose: account.whose,
@@ -1254,7 +1325,7 @@ const oneLine = createLines({
   noticed: lineKept<NoticeMemory>('one-line-noticed', EMPTY_NOTICE_MEMORY),
   noticeWays: devicePushWays,
   permission: () => readPermission(browserHost()),
-  extraLines: [safeMoney.line, createSoldLine(soldFrom)],
+  extraLines: [loanNear, safeMoney.line, createSoldLine(soldFrom), heldBack.line],
 });
 
 /** Whether it had something to say, for the place that is kept for it at the next visit. */
@@ -1292,10 +1363,13 @@ const rooms = later(async () => {
     api: () => api.read(),
     userId,
     address: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
+    brought: derive(broughtName),
+    connect: (address) => access.acting().connect(address),
     running: nextDoor,
     sign,
     sends: walletSends,
     pay: payFrom,
+    quiet: paysItself,
     next: nextFrom,
     async reach(address, chainId) {
       if (walletNow.read().chainId !== chainId) await wallet.switchNetwork(chainId);
@@ -1311,9 +1385,11 @@ const rooms = later(async () => {
     },
     acting: access.acting,
     mayLeave: derive((get) => dollarsAt(get)?.free ?? null),
+    apart,
     loanToPay: kept<Dec | null>('loan-to-pay', null),
     lends: derive((get) => dollarsAt(get)?.owed !== undefined),
     opens: connect,
+    choose: () => pick(true),
     fee: {
       now() {
         const mine = connected(),
@@ -1357,9 +1433,11 @@ const plug: Plug = {
   },
   prints: market.prints,
   candles: market.candles,
+  longAgo,
   lately: market.lately,
   interestSince: market.interestSince,
   hourlyRsi: market.hourlyRsi,
+  dates: bigDates,
   account: money.ownAccount,
   worth: (range, of) => (of === 'everything' ? line(range) : then.worth(range, of)),
   change: then.change,
@@ -1370,7 +1448,7 @@ const plug: Plug = {
   holdings: then.holdings,
   owned,
   seen: { ...seen, said },
-  money: liveMoney,
+  money: plugMoney,
   safeMoney,
   spend: spendPart(spend),
   ownWallets,
@@ -1417,11 +1495,18 @@ const plug: Plug = {
   },
   measured: lazyLive(() => import('./measured').then(({ measured }) => measured)),
   past: account.past,
-  events: account.events,
+  events: eventsWith(account.events),
   dangers: liveDangers,
   dangersWith: risk.dangersWith,
   leaving,
   walkAway,
+  async watchAway() {
+    const { address } = owner.read();
+    const copy = ownCopy.now.read();
+    // A copy to practise on is no account anybody leaves alone.
+    if (!address || ('value' in copy && copy.value.at === 'copied')) return null;
+    return import('./risk/away').then(({ watchAway }) => watchAway(api.read(), address)).catch(() => null);
+  },
   lines: oneLine.lines,
   stopSold: createStopSold(soldFrom),
   shared,
@@ -1444,6 +1529,7 @@ const plug: Plug = {
   marginFor: orders.marginFor,
   lasts: lasting.lasts,
   warmLasts: lasting.shown,
+  tried: heldBack.tried,
   usualStop,
   usualSize,
   unsent,
@@ -1486,13 +1572,15 @@ const plug: Plug = {
       });
     }),
   ),
+  cardAsks: lazyLive(() => import('./rooms/card/asks').then((m) => m.cardAsks({ api: () => api.read(), userId, read, running: nextDoor }))),
+  shopAsks: lazyLive(() => import('./rooms/shop/asks').then((m) => m.shopAsks({ api: () => api.read(), userId, read }))),
   more: {
     rooms: rooms.live((now) => now.rooms),
     goes: rooms.live((now) => now.goes),
     holds: rooms.live((now) => now.holds),
     part: async (name) => (await rooms.get()).part(name),
   },
-  rest: { ...createRest(trades, orders.preview, { now: reader.came.read, answers: reader.answers }, pay.now), ...ownRules },
+  rest: { ...createRest(trades, orders.preview, { now: reader.came.read, answers: reader.answers }, pay.now, plugMoney), ...ownRules },
   ...whileLooking(withVisitors.now, {
     preview(draft, detail) {
       if (coinStops.isMine(draft)) return opensFirst(coinStops.preview(draft));
@@ -1526,6 +1614,7 @@ const plug: Plug = {
             riskScope.read() === sentFor
           )
             lastRisk.set(draft.size.amount);
+          if (answer.result === 'refused' && sentFor !== null && riskScope.read() === sentFor) heldBack.refused(draft, answer.code);
           return answer;
         });
       }),
@@ -1598,6 +1687,7 @@ export function openPlug(visitor = false): { plug: Plug; door: AtDoor; stop(): v
     oneLine.start(),
     startPushOwnerGuard(),
     lastPicture.follow(),
+    keepWayOut(userId),
   ];
   return {
     plug,

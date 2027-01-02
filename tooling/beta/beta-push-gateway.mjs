@@ -50,6 +50,9 @@ export const ALLOWED_PUSH_KINDS = new Set([
   'trade.urgent.part_stop',
   'trade.urgent.late_stop',
   'trade.urgent.unwatched',
+  'trade.urgent.walk_away',
+  'trade.urgent.loan',
+  'trade.urgent.loan_sold',
   'trade.urgent.order_stays',
   'trade.exit_failed.stop_loss',
   'trade.exit_failed.take_profit',
@@ -60,6 +63,8 @@ export const ALLOWED_PUSH_KINDS = new Set([
   // Urgent and about their own account (project-state decision PR #6092).
   'bank.bill.missed',
   'bank.shop.other_number',
+  'bank.shop.refund_asked',
+  'money.card_asks',
   // Only to the owner of the account (project-state decision PR #6092). A friend's or an heir's warning has another name and is refused here (project-state#5944).
   'protocol.protected_account.own.payment_asked',
   'protocol.protected_account.own.leave_asked',
@@ -256,7 +261,12 @@ export function buildWirePayload({ title, body, quiet, calm, tag, at, moment, da
     ...(isMoment(moment?.at) && typeof moment.text === 'string' && moment.text && full.body.includes(moment.text)
       ? { moment: { text: moment.text, at: moment.at } }
       : {}),
-    ...(typeof tag === 'string' && /^(?:order:[0-9a-f]{16}|forced(?::[23])?|unprotected|unwatched:\d{1,9})$/.test(tag) ? { tag } : {}),
+    ...(typeof tag === 'string' &&
+    /^(?:order:[0-9a-f]{16}|forced(?::[23])?|unprotected|unwatched:\d{1,9}|away:\d{1,9}|one-line:loan:near(?::[23])?|loan-sold:\d{1,9})$/.test(
+      tag,
+    )
+      ? { tag }
+      : {}),
   };
 }
 

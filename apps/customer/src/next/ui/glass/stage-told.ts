@@ -14,7 +14,7 @@ import { coinsWithStops, currentStop, positionsWithExits, stopRisk } from '../..
 import { coverAll, forAll, openPart } from '../../base/cover.ts';
 import { safeAgainst } from '../../base/safe-short.ts';
 import { stillGoes } from '../../base/fired.ts';
-import { stopNoun } from '../../base/stop-words.ts';
+import { metNoun, stopNoun } from '../../base/stop-words.ts';
 import { dayIn, dayOf, spanWords, type DayMove } from '../../base/day.ts';
 import { dateWords } from '../columns/locale.ts';
 import { alsoNow, alsoWords, sortsOf, tradesItself, walkBeside } from '../../base/also.ts';
@@ -27,6 +27,7 @@ import { allAtStops, atStops, type AtStops } from '../../base/at-stops.ts';
 import { coinAtStops, forced, ifMoved } from '../../base/if-moved.ts';
 import { boughtGain, madeBy, madeSince, sinceWords } from '../../base/made.ts';
 import { asksSpend, canSpend } from '../../base/can-spend.ts';
+import { asksToLeave, leaveTitle } from '../../base/leave-words.ts';
 import { pageAsked, pageHow } from '../../base/manual.ts';
 import { isOld, oldSince } from '../../base/old.ts';
 import { ageNow } from '../../base/prices.ts';
@@ -41,7 +42,7 @@ import type { Line as ActivityLine } from '../../plug/money.ts';
 import type { Asked } from './asked.tsx';
 import { term, wordIn } from '../../base/command/terms.ts';
 import { asksTradeCost, tradeCostSize } from '../../base/command/our-words.ts';
-import { booked, costs as estimatedCost, gets, sumDigits } from '../columns/cents.ts';
+import { booked, costs as estimatedCost, gets, knownSubtotal, madeIn, missingFees, sumDigits } from '../columns/cents.ts';
 import { feeAhead } from '../columns/outcome.ts';
 import {
   cash,
@@ -69,7 +70,7 @@ import { SOME, hadWords, leftOut, whyNow } from '../columns/state.tsx';
 import { NO_TAX_SUM } from '../../base/tax-words.ts';
 import { NO_YEAR, yearLacks, yearLines } from '../columns/taxes.tsx';
 import { broughtWords, guardsUnread, sharesOf, shareText, soon, waitingFor, type Soon } from '../columns/home.tsx';
-import { keptFrom, leavesOf } from '../columns/leaves.ts';
+import { keptFrom, leavesOf, LIMIT } from '../columns/leaves.ts';
 import { outcomeOf } from '../columns/outcome.ts';
 import { leftFor } from '../columns/left.ts';
 import { baseOf, isStanding, known, leadsTo, needs, placePage, type Need, type Page } from '../columns/trail.ts';
@@ -286,8 +287,14 @@ const pastOf = (plug: Plug) => plug.money?.days?.('ALL');
 type Booked = Extract<ReturnType<NonNullable<ReturnType<typeof pastOf>>['read']>, { value: unknown }>['value'];
 /** In place of a "none" that is said of some of them. Null: they were read just now. */
 const notPast = (plug: Plug): Asked | null => notSure('past trades', pastOf(plug));
+/** The same as `listed`. Where nothing can be added up, it names what is missing: the engine says it in a sentence. */
+function pastIn(of: ReturnType<typeof pastOf>, is?: (d: Booked[number]) => unknown): { no: Asked } | { no: null; all: Booked } {
+  const got = listed('past trades', of, is),
+    k = of?.read();
+  return got.no && k?.is === 'unknown' ? { no: { ...got.no, foot: `${k.why} No result is shown without it.` } } : got;
+}
 const past = (plug: Plug, s: Span | null): { no: Asked } | { no: null; all: Booked } =>
-  listed('past trades', pastOf(plug), (d) => !s || (d.at >= s.from && d.at < s.to));
+  pastIn(pastOf(plug), (d) => !s || (d.at >= s.from && d.at < s.to));
 const tot = (all: readonly Dec[]): Dec => all.reduce<Dec>((n, v) => add(n, v), '0');
 const leverageTitle = (v: Dec, held: Dec): string => {
   // Compare before dividing. For small trades only the final two-place display rounds up.
@@ -315,15 +322,19 @@ const linesOf = (of: Booked): Line[] => {
     [funding, fees] = [tot(of.map((d) => d.funding)), tot(of.map((d) => d.fees))],
     parts = [closed, sold, funding, fees],
     digits = sumDigits(parts, tot(parts)),
-    blind = blindIn(of);
+    blind = blindIn(of),
+    missing = missingFees(of);
   return [
     ...endedOf(n, won, closed, digits),
     ...(Number(sold) ? [made('Coins you sold', sold, digits)] : []),
     ...(blind.length ? [says(`What you made on the ${blind.join(', ')} you sold`, 'not known')] : []),
     made('Funding', funding, digits),
     made('Fees', fees, digits),
+    ...(missing ? [says('Network fees not known', String(missing))] : []),
   ];
 };
+/** A sum that a fee is missing from, in the digits of Activity. */
+const subtotal = (v: Dec): string => booked(v, true);
 /** What has no price now is in no sum, so it is named beside it. */
 const unpriced = (of: readonly string[]): Line[] => (of.length ? [says('Not counted, no price now', [...new Set(of)].join(', '))] : []);
 /** Their own money beside a copied account. */
@@ -414,7 +425,7 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       free === null ? 'What you can use in trading isn’t known right now' : `You can use ${gets(free)} in trading`,
       places.map((p) => {
         const may = leavesOf(p, known(plug.money?.gaps.read()) ?? []);
-        if (may.now && !p.aside && keptFrom(plug.pay?.now.read(), may.amount)) may.label = 'Can move now';
+        if (may.now && may.label !== LIMIT && !p.aside && keptFrom(plug.pay?.now.read(), may.amount)) may.label = 'Can move now';
         return says(
           `${p.name}, ${may.label[0]!.toLowerCase()}${may.label.slice(1)}`,
           may.amount === null ? NOT_READ : usd(may.amount, false),
@@ -899,19 +910,29 @@ function days(plug: Plug, t: string): Asked | null {
     if (s === 'unknown') return null;
     const bad = which[1] === 'worst' || /losing|red/.test(which[2] ?? '') || /\bloss\b/.test(t),
       by = which[3] as 'day' | 'week' | 'month',
-      gone = listed(
-        'past trades',
+      gone = pastIn(
         by === 'day' ? booked : plug.money?.days?.('ALL', by),
-        (d) => (!s || (d.at >= s.from && d.at < s.to)) && Number(d.booked),
+        (d) => (!s || (d.at >= s.from && d.at < s.to)) && (Number(d.booked) || d.missingFees),
       );
     if (gone.no) return gone.no;
-    const f = [...gone.all].sort((x, y) => (Number(y.booked) - Number(x.booked)) * (bad ? -1 : 1))[0];
-    if (!f) return null;
+    // What a day came to without one of its fees can't be put in order with the others.
+    const sure = gone.all.filter((d) => !d.missingFees),
+      unsure = gone.all.length - sure.length,
+      f = [...sure].sort((x, y) => (Number(y.booked) - Number(x.booked)) * (bad ? -1 : 1))[0];
+    if (!f)
+      return unsure
+        ? say(
+            `Your ${bad ? 'worst' : 'best'} ${by}${s ? ` ${s.words}` : ''} isn’t known`,
+            [says('Network fees not known', String(missingFees(gone.all)))],
+            ACTIVITY,
+            BOOKED,
+          )
+        : null;
     const name =
       by === 'day' ? dayName(f.at) : by === 'week' ? `The week from ${day(f.at)}` : dateWords(f.at, { month: 'long', year: 'numeric' });
     return say(
       `${name} was your ${bad ? 'worst' : 'best'} ${by}${s ? ` ${s.words}` : ''}, ${usd(f.cents)}`,
-      linesOf([f]),
+      [...linesOf([f]), ...(unsure ? [says('Not compared, a network fee isn’t known', some(unsure, by))] : [])],
       ACTIVITY,
       BOOKED,
     );
@@ -925,11 +946,21 @@ function days(plug: Plug, t: string): Asked | null {
   )
     return null;
   // Unread, it says so: "I can't answer that yet" would be about the question, which is a good one (#22412).
-  const read = listed('past trades', booked);
+  const read = pastIn(booked);
   if (read.no) return read.no;
   if (!read.all.length) return null;
   const of = read.all.filter((d) => d.at >= s.from && d.at < s.to);
   if (!of.length) return notPast(plug) ?? say(`Nothing was booked ${s.words}`, [], ACTIVITY, BOOKED);
+  // As on Activity: without one of the fees it is a subtotal, and never written as what the time came to.
+  if (missingFees(of)) {
+    const part = knownSubtotal(madeIn(of));
+    return say(
+      part === null ? `Your result ${s.words} isn’t known` : `Known subtotal ${s.words}: ${subtotal(part)}`,
+      linesOf(of),
+      ACTIVITY,
+      BOOKED,
+    );
+  }
   const v = tot(of.map((d) => d.cents)),
     n = of.length;
   return {
@@ -1010,7 +1041,7 @@ export const asksToWalk = (t: string): boolean =>
     t,
   );
 function walkAway(plug: Plug, t: string): Asked | null {
-  if (!asksToWalk(t)) return null;
+  if (!asksToWalk(t) && !asksToLeave(t)) return null;
   const source = plug.walkAway ?? plug.leaving,
     no = notRead('trades', source),
     l = known(source?.read()),
@@ -1026,15 +1057,18 @@ function walkAway(plug: Plug, t: string): Asked | null {
   const fix = w.fix?.do === 'protect' && w.fix.stop !== 'keep' && w.fix.stop !== 'none' && w.fix.stop !== 'entry' ? w.fix : null,
     to = fix && leadsTo(plug, fix.market, fix),
     fixPos = fix ? positionsWithExits(plug.positions.read())?.find((p) => p.market === fix.market) : undefined;
+  const ready = plug.mode === 'watching' ? undefined : w.ready;
   return read(
     w.words,
-    [w.line, ...(beside && !beside.includes(w.line) ? [beside] : [])],
-    fix
-      ? [
-          to?.covers ? `Cover all of ${baseOf(plug, fix.market)}` : `Set a ${stopNoun(fixPos?.side)} for ${baseOf(plug, fix.market)}`,
-          to!.page,
-        ]
-      : next,
+    [w.line, ...(w.ahead ? [w.ahead] : []), ...(beside && !beside.includes(w.line) ? [beside] : [])],
+    ready
+      ? [leaveTitle(ready), { k: 'leave' }]
+      : fix
+        ? [
+            to?.covers ? `Cover all of ${baseOf(plug, fix.market)}` : `Set a ${stopNoun(fixPos?.side)} for ${baseOf(plug, fix.market)}`,
+            to!.page,
+          ]
+        : next,
     'For the next 24 hours, from your own account as it is now.',
   );
 }
@@ -1055,7 +1089,7 @@ function endedIn(plug: Plug): string | null {
   if (!gone[0]) return null;
   const { name, coin, ...one } = gone[0],
     lies = liesIn(one);
-  return `“${name}” on ${coin} ended by itself. ${lies === null ? 'What waits in its account can’t be read right now.' : `${cash(lies)} waits in its account.`}`;
+  return `“${name}” on ${coin} ended. ${lies === null ? 'Its balance can’t be read right now.' : `${cash(lies)} is still in its account.`}`;
 }
 /** What of all that trades by itself keeps anybody from saying that nothing needs them. Null: nothing does. */
 function besideIn(plug: Plug): { readonly needs: boolean; readonly words: string } | null {
@@ -1414,7 +1448,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     together = ideasLose !== null && held.length === all.length && !unsafe.length && !doubts.length ? add(abs(v), ideasLose) : null,
     theirIdeas = yoursOf(ideas.map(({ run }) => run)),
     /** An amount for the trades alone says so where something else can lose as well. */
-    alone = ideas.length || doubts.length ? `, without ${ideas.length ? theirIdeas : 'what goes on by itself'}` : '',
+    alone = ideas.length || doubts.length ? `, without ${ideas.length ? theirIdeas : 'automated trading'}` : '',
     title =
       together !== null
         ? `From now, ${all.length ? `${all.length === 1 ? 'your trade' : 'your trades'} and ` : ''}${theirIdeas} can lose about ${usd(together, false)} today`
@@ -1869,11 +1903,11 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     ownEnds = !sold.length
       ? ''
       : sold.at(-1)!.ends
-        ? `, sold at your ${sold.at(-1)!.ends} at ${said(sold.at(-1)!)}`
-        : `, after ${sold.map((o) => `your ${o.what === 'stop' ? 'stop' : 'sale'} at ${said(o)} sells ${many(o.size, 5)}`).join(' and ')}`,
+        ? `, sold at your ${metNoun(sold.at(-1)!.ends!, 'coin')} at ${said(sold.at(-1)!)}`
+        : `, after ${sold.map((o) => `your ${o.what === 'stop' ? metNoun('stop', 'coin') : 'sale'} at ${said(o)} sells ${many(o.size, 5)}`).join(' and ')}`,
     end = (m: string): string => {
       const q = w.ends.find((one) => one.market === m),
-        met = (q?.met ?? []).map((o) => `your ${o.what} at ${priced(marketsBy(plug).get(m) ?? null, o.price)}`);
+        met = (q?.met ?? []).map((o) => `your ${metNoun(o.what)} at ${priced(marketsBy(plug).get(m) ?? null, o.price)}`);
       // Where an order fills first, the stop or the target closes only what that one left.
       return met.length
         ? `, after ${met.slice(0, -1).join(', ')}${met.length > 1 ? ' and ' : ''}${met.at(-1)}${q?.ends === 'liquidation' ? ', then liquidation' : ''}`

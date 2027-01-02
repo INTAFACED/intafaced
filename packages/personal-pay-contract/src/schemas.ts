@@ -141,6 +141,11 @@ export const paymentSchema = z.object({
    * a new yes (`sign` with `payNow`), or leave it: with `stop` at once, or by letting the time pass. Either way what was `setAside` is free again.
    */
   heldBack: z.literal(true).optional(),
+  /**
+   * With `heldBack`: why, where it wasn't a freeze. `wallet`: the wallet it was signed with was disconnected, or its connection ran out, before it went. No
+   * yes sends this one any more, and a new payment takes its place.
+   */
+  heldFor: z.literal('wallet').optional(),
   /** With `heldBack`: its amount is already kept in the wallet for it. The overview's `free` leaves it out, and paying this one needs nothing beside it. */
   setAside: z.literal(true).optional(),
   /** For whoever pays, of one time of a repeat: it was held back and they paid it with a new yes. So it stands by itself too, and its repeat goes on. */
@@ -281,6 +286,8 @@ export const standingSchema = z.object({
   links: z.boolean(),
   /** A wallet can be paid by its address too. Left out: only people can. */
   addresses: z.literal(true).optional(),
+  /** Payments are paused for everybody: nobody is paid, and what is signed waits. An address can still be sent to. Left out: they aren't. */
+  stopped: z.literal(true).optional(),
   /** What the wallet lacks for a payment to a partner can come out of savings in the same step. Left out: the wallet pays all of it. */
   fromSavings: z.literal(true).optional(),
   /** We can see the newest blocks. False: whatever isn't final is `unclear`. */
@@ -304,6 +311,13 @@ export const overviewSchema = z.object({
   held: sumSchema,
   /** What their wallet can pay with now: what it has without what is signed away, both at one and the same block. Null: nobody can say right now. */
   free: sumSchema.nullish(),
+  /**
+   * Only where the overview was asked about a wallet that they brought: which one `free` is about, and why nothing can be paid from it. `contract`: it is a
+   * contract on this network. `not_connected`: it isn't connected here now. `other_account`: another account here pays from it. `unknown`: nobody can say right now. Left out of it: it can pay.
+   */
+  wallet: z
+    .object({ address: addressSchema, cant: z.enum(['contract', 'not_connected', 'other_account', 'unknown']).optional() })
+    .optional(),
   /** The time of the block that `free` was read at. Left out: the service doesn't say it yet. */
   freeAt: instantSchema.nullish(),
   /**

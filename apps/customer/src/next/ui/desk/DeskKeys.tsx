@@ -8,7 +8,7 @@ import { useVisits } from './parts/TakeOver';
 import { defaults, keysOf, shortcut } from './shortcuts';
 
 /** Something lies over the desk, also while its files are still on their way: then no key belongs to the desk. */
-const OVER = '.summit dialog[open], .summit .workArea[inert], .summit :popover-open, .summit [role=menu]';
+const OVER = '.summit dialog[open], .summit .workArea[data-shut], .summit :popover-open, .summit [role=menu]';
 /** Keys after which somebody types an amount, a price or a leverage at once. */
 const AMOUNTS = new Set(['Move stop', 'Ladder', 'Leverage and margin', 'Edit margin', 'Withdraw', 'Send']);
 function editing(e: KeyboardEvent) {
@@ -31,7 +31,7 @@ function useChartInFocus(market: string, button: RefObject<HTMLButtonElement | n
     const changes = new MutationObserver(changed),
       desk = document.querySelector('.summit .workArea'),
       wakes = new MutationObserver(changed);
-    if (desk) wakes.observe(desk, { attributeFilter: ['inert'] });
+    if (desk) wakes.observe(desk, { attributeFilter: ['data-shut'] });
     function look() {
       const chart = chartInFocus();
       changes.disconnect();
@@ -41,7 +41,7 @@ function useChartInFocus(market: string, button: RefObject<HTMLButtonElement | n
       set(chart?.dataset.market ?? null);
     }
     function changed() {
-      if (!desk?.hasAttribute('inert') && (!button.current || document.activeElement !== button.current)) look();
+      if (!desk?.hasAttribute('data-shut') && (!button.current || document.activeElement !== button.current)) look();
     }
     const moved = (e: FocusEvent) => {
       // On its way to another place, which says so itself.
@@ -167,7 +167,7 @@ export function DeskKeys() {
   const entry = useContext(DeskEntry);
   const arrive = useEffectEvent(() => {
     const action = entry?.take(keys);
-    if (action && enabled && p.mode !== 'watching' && !document.querySelector('.summit .workArea[inert]')) {
+    if (action && enabled && p.mode !== 'watching' && !document.querySelector('.summit .workArea[data-shut]')) {
       prepare({ action, market });
     }
   });

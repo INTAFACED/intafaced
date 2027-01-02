@@ -47,3 +47,12 @@
   width: 64px;
   margin: 0;
 }
+/* "@trader_0123456789ab, every week": what a row is stands behind the name, so it goes on under it. A bill is called by its note, which its own page has whole. */
+.ph .ln-row.pay-line:not(.bill) {
+  padding-block: 4px;
+}
+.ph .pay-line:not(.bill) .ln b {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}

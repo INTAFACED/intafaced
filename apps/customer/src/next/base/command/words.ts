@@ -1,4 +1,5 @@
 /** A draft in a few words, as a row and as what it means. */
+import { leaveTitle } from '../leave-words.ts';
 import type { Aim, Dec, Draft, Market, MarketId, Outcome, Size, Trail } from '../../plug.ts';
 import { abs, cmp, isDec, mul, plain as short, round, sign } from '../dec.ts';
 import { assertNever } from '../exhaustive.ts';
@@ -112,7 +113,7 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
           ? `Close ${part}${names(d.only)}`
           : d.except?.length
             ? `Close ${part}everything except ${names(d.except)}`
-            : `Close ${part}everything`,
+            : `Close ${part}everything${d.orders ? ', cancel all orders' : ''}`,
         note: 'at market',
       };
     }
@@ -129,6 +130,8 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
           .filter(Boolean)
           .join(' · '),
       };
+    case 'leave':
+      return { title: leaveTitle(d), note: 'before you walk away' };
     case 'protect all': {
       const each = d.stops.map(({ market, stop }) => {
         const x = by.get(market);
@@ -172,7 +175,7 @@ function laddered(count: number, o: Extract<Outcome, { result: 'accepted' }>, m:
     there = each.filter((p) => p.placed),
     bare = there.filter((p) => p.state !== 'done').length,
     filled = cmp(o.filled, '0') > 0 ? `${m ? size(o.filled, m.sizeStep) : o.filled}${m ? ` ${m.base}` : ''} filled at once` : null;
-  if (!each.length) return 'Not every order is known to be there. Look at your orders.';
+  if (!each.length) return 'Not every order is confirmed. Check your orders.';
   const said =
     there.length === count
       ? filled
@@ -217,6 +220,8 @@ export function answered(d: Draft, o: Extract<Outcome, { result: 'accepted' }>, 
       return d.change === 'add' ? 'The margin is in.' : 'The margin is out.';
     case 'withdraw':
       return 'Accepted. It is on its way out.';
+    case 'leave':
+      return 'Done. Check whether you can go.';
     case 'protect all': {
       // Only those that were sent: one that the review left as it was may have no stop.
       const set = new Set(o.parts?.map((p) => p.market)).size;

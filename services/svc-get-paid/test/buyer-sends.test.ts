@@ -49,6 +49,10 @@ it('their own wallet sends it, once however often they press, and it is paid onl
   await w.rounds(3);
   expect(await w.balance(seller)).toBe(0n);
 
+  // While payments are stopped for everybody their wallet isn't asked to send it either.
+  w.halted = true;
+  expect(await w.no(buyer, call.OPEN_BUY_SEND, { params: { id } })).toBe('503 get_paid.stopped');
+  w.halted = false;
   // They closed the page after the signature and come back: it is the same payment.
   const [a, b] = [await look(buyer, id), await look(buyer, id)];
   expect(a.send).toEqual(b.send);

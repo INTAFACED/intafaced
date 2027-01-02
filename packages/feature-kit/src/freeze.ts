@@ -65,6 +65,30 @@ export function freezeReader(at: {
   };
 }
 
+export interface StopReader {
+  /** Whether payments are stopped for everybody. Anything but a clear no counts as stopped, so it never fails. */
+  stopped(): Promise<boolean>;
+}
+/**
+ * Whether payments are stopped for everybody, asked of svc-ledger, which alone knows. As with a freeze: ask right before something goes out, and never keep
+ * the answer. It is asked where the account's own freeze is, and it is no reason to keep somebody from what stays theirs: a stop, money that comes back,
+ * and sending to an address of their own.
+ */
+export function stopReader(at: { readonly url: string; readonly timeoutMs?: number }): StopReader {
+  const url = new URL(`${at.url.replace(/\/+$/, '')}/health`);
+  return {
+    async stopped() {
+      try {
+        const answer = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(at.timeoutMs ?? 2_000) });
+        const said: unknown = answer.status === 200 ? await answer.json() : null;
+        return typeof said !== 'object' || said === null || !('postingEnabled' in said) || said.postingEnabled !== true;
+      } catch {
+        return true;
+      }
+    },
+  };
+}
+
 /** Why nothing goes out for somebody: they froze their account, or nobody could say whether they did. */
 export type Held = 'frozen' | 'unanswered';
 

@@ -19,7 +19,7 @@ export function canOf(told: Telling | null, moment: Moment, host: PushHost = bro
   if (!push || push.state === 'off') return 'cant';
   if (push.state === 'on' && push.here) {
     // No switch for a kind holds these back.
-    if (moment === 'protected') return 'here';
+    if (moment === 'protected' || moment === 'leave') return 'here';
     const kind = told.about.find((one) => one.id === kindOf(moment));
     return kind?.can.includes('push') && !kind.on.includes('push') ? 'quiet' : 'here';
   }
@@ -87,6 +87,7 @@ export function askOf(moment: Moment, { name }: Device, inside = false, too = fa
     trade: 'when your stop closes the trade or it gets into danger',
     wait: 'about your order',
     danger: 'if this trade gets into danger',
+    leave: 'if your trades are no longer covered',
   }[moment];
   return `${ask} ${of}, also with the app closed?`;
 }
@@ -95,8 +96,8 @@ export function askOf(moment: Moment, { name }: Device, inside = false, too = fa
 export function allowOf({ system, browser }: Device): string {
   if (system === 'iphone' || system === 'ipad') return 'Open Settings, then Notifications, then INTAFACED, and allow them there.';
   if (browser === 'Safari') return 'Open Safari’s Settings, then Websites, then Notifications, and allow this page there.';
-  if (system === 'android') return 'Press the sign beside the address, then Permissions, and allow Notifications.';
-  return 'Press the sign left of the address and turn Notifications on.';
+  if (system === 'android') return 'Select the icon beside the address, then Permissions, and allow notifications.';
+  return 'Select the icon left of the address and allow notifications.';
 }
 /** Our message was taken and yet nobody saw it: then the system keeps it back. */
 export function unseenOf({ system, browser }: Device): string {

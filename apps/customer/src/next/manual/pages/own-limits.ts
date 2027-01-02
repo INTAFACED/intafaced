@@ -8,6 +8,7 @@ export default {
     'day limit',
     'daily loss limit',
     'loss limit',
+    'held back',
     'risk limit',
     'limits',
     'own rules',
@@ -22,7 +23,7 @@ export default {
     'morning',
     'morning routine',
   ],
-  about: ['Own rules', 'Safe money', 'Your morning'],
+  about: ['Own rules', 'Held back by your limit', 'Safe money', 'Your morning'],
   opens:
     'Decide on a calm day how much a bad day may cost. Once you have lost that much, no new trade opens until the next day, and you can always close.',
   parts: [
@@ -34,6 +35,7 @@ export default {
         },
         'The foot of the Desk then shows how much is left. Open trades, fees and funding count too. Our service keeps the limit, so it holds on your phone and in every window.',
         'A lower limit counts at once. A higher one, or none, counts 24 hours later: `day limit 200`, `day limit off`.',
+        'When the limit alone kept an order from going out and the price then went against that order, Home says by how much.',
       ],
     },
     {

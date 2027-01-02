@@ -26,6 +26,14 @@ const defaultLoadViem = once(() => import('./provider-client-viem'));
 const loadSigner = once(() => import('./owner-signer'));
 const loadTestClient = once(() => import('./test-provider-client'));
 
+/** What the wallet that is open here signs with. Null until there is one. */
+let signing: (() => Promise<unknown>) | null = null;
+/** The same for whoever wants all of it here before the press. It fails while no such wallet is open, for one can still come. */
+export const walletSignerHere = async (): Promise<unknown> => {
+  if (!signing) throw new Error('no wallet of ours is open');
+  return Promise.all([signing(), defaultLoadViem(), import('./wallet-door')]);
+};
+
 export type ClientFailure =
   | 'down'
   | 'passkey'
@@ -62,6 +70,8 @@ export type ClientFailure =
   | 'not_as_shown'
   /** They signed out, or the account was frozen or opened again, after they pressed. */
   | 'changed'
+  /** Payments are stopped for everybody. */
+  | 'stopped'
   /** They stopped payments from their wallet. */
   | 'off'
   /** More than their limit for a day lets go now. */
@@ -303,6 +313,7 @@ export function embeddedWalletClient(
   ...[read, door, ticketFor]: WalletWays
 ): EmbeddedWalletClient | null {
   const sends = { wallet, ...(read ? { read } : {}), ...(door ? { door } : {}) };
+  if (provider) signing = provider.test ? loadTestClient : loadSigner;
   if (provider?.id === 'test' && provider.test)
     return testClient({ ...sends, noPasskey: provider.noPasskey === true, ...(ticketFor ? { ticketFor } : {}) });
   if (provider?.id === 'turnkey' && !provider.test) return ownerProviderClient(sends);

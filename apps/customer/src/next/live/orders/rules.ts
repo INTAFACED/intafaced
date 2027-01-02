@@ -47,11 +47,11 @@ import { asideAt, asideBefore, bareMargin, behindTrade, freed, kept, keptBy, onc
 import { endAfterPart } from './end';
 import { inAndOut, taken, type Depth } from './cost';
 import { atLeverage, changed, freeAfter, freeFor, freesIn, keepMore, positionIn, shifted, type Facts, type Frees } from './facts';
-import { guardsOf, metFirst, type Closing } from './guards';
+import { guardsOf, metFirst, type Closing, type Met } from './guards';
 import { aimsOf, allOf, entriesOf, entryTooSmall, inParts, partsOf, sharesWrong, standingShares, tooSmallFor, type Aimed } from './targets';
 import { beginTrail, legWith, sameTrail, trailOf } from './trail';
 import { carriedBy, evenAt, leaves, ourWayOut, stillOf, toStep, up, wayOutBps, wholeAt, type First } from './so-far';
-import { afterClosing, besideStop } from './still-trades';
+import { afterClosing, besideStop, withoutStops } from './still-trades';
 import { paidIn } from './names';
 import { cents, coinOf, feeFirst, feeWords, passedWords, shown, waitsForPrices } from './words';
 
@@ -1507,18 +1507,20 @@ interface Grown {
   /** What is open then by itself, once a part was closed before. */
   readonly rest: Scaled | null;
   readonly carriedByRest?: string;
-  /** Only what they close, with its share of what the trade paid. */
+  /** Only what the stops close, with its share of what the trade paid. */
   readonly part: Scaled | null;
 }
+interface Adds {
+  readonly size: Scaled;
+  readonly price: Scaled;
+}
+/** Whether an order that adds at this price is in before the price gets to a stop. */
+const inBefore = (side: 'long' | 'short', price: Scaled, stop: Scaled): boolean => (side === 'long' ? price > stop : price < stop);
 /**
  * What each stop can still close when the price gets to it. One that is met before a lower buy (a higher sell of a short) fires while that
  * order still waits, so what it has left over never guards it: after "Half" a stop keeps its old size, and is larger than the position.
  */
-function byThen(
-  held: VenuePosition,
-  more: readonly { readonly size: Scaled; readonly price: Scaled }[],
-  stops: readonly Closing[],
-): Closing[] {
+function byThen(held: VenuePosition, more: readonly Adds[], stops: readonly Closing[]): Closing[] {
   const long = held.side === 'long';
   const met = stops
     .flatMap((one) => {
@@ -1527,13 +1529,46 @@ function byThen(
     })
     .sort((a, b) => (a.at === b.at ? 0 : a.at > b.at === long ? -1 : 1));
   let closed = ZERO;
-  return met.map(({ one, at }) => {
-    const inside = add(dec(held.size) ?? ZERO, sumOf(more.filter(({ price }) => (long ? price > at : price < at)).map(({ size }) => size)));
-    const [open, asks] = [sub(inside, closed), dec(one.remaining) ?? ZERO];
-    const closes = open <= ZERO ? ZERO : asks < open ? asks : open;
-    closed = add(closed, closes);
-    return { trigger: one.trigger, remaining: str(closes) };
+  return met.flatMap(({ one, at }) => {
+    const inside = add(dec(held.size) ?? ZERO, sumOf(more.filter(({ price }) => inBefore(held.side, price, at)).map(({ size }) => size)));
+    // One that finds nothing open is left out: a size of 0 is the exchange's stop on the whole position.
+    const [now] = metFirst({ side: held.side, size: str(sub(inside, closed)) }, [one], 'stop', null).parts;
+    if (!now) return [];
+    closed = add(closed, dec(now.size)!);
+    return [{ trigger: one.trigger, remaining: now.size }];
   });
+}
+/**
+ * What went in for what the stops close, and its share of the fees, never rounded in the person's favour. Each closes at the average entry of
+ * when it is met: an order that still waits then has no share in it.
+ */
+function wentIn(
+  held: VenuePosition,
+  more: readonly (Adds & { readonly fee: Scaled })[],
+  carried: Scaled,
+  stops: readonly Met<Closing>[],
+): { readonly paid: Scaled; readonly fees: Scaled } {
+  const long = held.side === 'long';
+  const had = dec(held.size) ?? ZERO;
+  // Both with twice the digits until the end, so that only the sum is rounded.
+  let [open, worth, owed, waiting] = [had, had * (dec(held.entryPrice) ?? ZERO), carried * SCALE, more];
+  let [paid, fees] = [ZERO, ZERO];
+  for (const one of stops) {
+    const [at, closes] = [dec(one.at)!, dec(one.size)!];
+    const filled = waiting.filter(({ price }) => inBefore(held.side, price, at));
+    waiting = waiting.filter((each) => !filled.includes(each));
+    open = add(open, sumOf(filled.map(({ size }) => size)));
+    worth += sumOf(filled.map(({ size, price }) => size * price));
+    owed += sumOf(filled.map(({ fee }) => fee * SCALE));
+    const cost = long ? up(worth * closes, open) : (worth * closes) / open;
+    const share = up(owed * closes, open);
+    open = sub(open, closes);
+    worth -= cost;
+    owed -= share;
+    paid += cost;
+    fees += share;
+  }
+  return { paid: long ? up(paid, SCALE) : paid / SCALE, fees: up(fees, SCALE) };
 }
 /** `added`: each order that adds, at its own price. Their sum is exact, so an average is never rounded on the way. */
 export function onceAdded(
@@ -1564,8 +1599,13 @@ export function onceAdded(
   const paid = long ? up(worth * closes, of * SCALE) : (worth * closes) / (of * SCALE);
   const got = sumOf(parts.map((one) => leaves({ side: held.side, entryPrice: '0' }, one.size, one.at, bps)));
   const alone = long ? sub(got, paid) : add(got, paid);
-  const fee = sumOf(more.map((one) => up(up(one.size * one.price, SCALE) * inBps, dec('10000')!)));
-  if (bare > ZERO) return { closes, of, first, whole: null, rest: null, part: sub(alone, up(add(dec(sum.carried)!, fee) * closes, of)) };
+  const costs = more.map((one) => ({ ...one, fee: up(up(one.size * one.price, SCALE) * inBps, dec('10000')!) }));
+  if (bare > ZERO) {
+    if (role !== 'stop_loss') return { closes, of, first, whole: null, rest: null, part: null };
+    const { paid: cost, fees } = wentIn(held, costs, dec(sum.carried)!, parts);
+    return { closes, of, first, whole: null, rest: null, part: sub(long ? sub(got, cost) : add(got, cost), fees) };
+  }
+  const fee = sumOf(costs.map((one) => one.fee));
   return {
     closes,
     of,
@@ -1772,6 +1812,17 @@ function stoodAt(position: VenuePosition, f: Facts, whole: (makes: Scaled | null
   return { stood: { stop: one.at, makes: whole(guardedAt(position, f, 'stop_loss')) } };
 }
 
+/** The stop or the target whose every new price is an order that moves there. */
+function shiftsIn(changes: readonly ExitChange[]): Pick<Preview, 'shifts'> {
+  const shifts = (['stop_loss', 'take_profit'] as const).flatMap((role) => {
+    const puts = changes.filter((one) => one.role === role && one.kind !== 'drop');
+    return puts.length > 0 && puts.every((one) => one.kind === 'move')
+      ? [role === 'stop_loss' ? ('stop' as const) : ('target' as const)]
+      : [];
+  });
+  return shifts.length > 0 ? { shifts } : {};
+}
+
 export function judgeProtect(asked: Protect, f: Facts): Judged<ProtectOrder> {
   // Whatever is written beside a trail, the stop changes, and where it begins is worked out below.
   const draft: Protect = asked.trail ? { ...asked, stop: '0' } : asked;
@@ -1830,10 +1881,15 @@ export function judgeProtect(asked: Protect, f: Facts): Judged<ProtectOrder> {
   if (problems.length === 0 && changes.length === 0)
     problems.push({ field: 'stop', code: 'next.no_change', words: 'That is where it already is.', weight: 'stops' });
   const refused = problems.length > 0;
-  if (!refused && draft.stop !== 'keep' && draft.stop !== 'none') {
-    const liquidation = endOf(position);
-    if (comesClose({ side: position.side, liquidation }, stopAt)) problems.push(closeToEnd(liquidation!));
-    problems.push(...besideStop(f.overTime, market.symbol, position, f.spreads));
+  if (!refused && draft.stop !== 'keep') {
+    const gone = changes.flatMap((one) => (one.kind !== 'place' && one.role === 'stop_loss' ? [one.order] : []));
+    const changed = { gone, stay: f.orders.filter((one) => !gone.includes(one)) };
+    if (draft.stop === 'none') problems.push(...withoutStops(f.spreads, market.symbol, changed));
+    else {
+      const liquidation = endOf(position);
+      if (comesClose({ side: position.side, liquidation }, stopAt)) problems.push(closeToEnd(liquidation!));
+      problems.push(...besideStop(f.overTime, market.symbol, position, f.spreads, changed));
+    }
   }
   const bps = wayOutBps(f);
   const sum = stillOf(f.soFar, position);
@@ -1887,6 +1943,7 @@ export function judgeProtect(asked: Protect, f: Facts): Judged<ProtectOrder> {
       exits: { stop: stop.at, target: target.at },
       ...(each.length > 0 ? { targets: each.map(({ at, size }) => ({ at, size, ...partMakes(position, bps, at, size) })) } : {}),
       ...(draft.trail && stop.at !== null && draft.stop !== 'keep' ? { trail: draft.trail } : {}),
+      ...(refused ? {} : shiftsIn(changes)),
       ...stoodAt(position, f, whole),
       ifStop: whole(stop.makes),
       ifTarget: whole(target.makes),

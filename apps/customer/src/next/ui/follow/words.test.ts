@@ -1,4 +1,6 @@
 /** The six things that make this answer honest, held on the service's own three examples and on what real traders gave. */
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { EXAMPLES } from '@intafaced/follow-contract/examples';
 import { CENT, noBetter } from '../../base/cents.ts';
@@ -302,7 +304,7 @@ describe('a result nobody can be sure of', () => {
     expect(verdictWords(few)).toMatch(/^2 closed trades may be luck\. Your \$1,000 would have become \$1,014\.03 to/);
     expect(row(few)).toEqual({ says: 'Too few trades', tone: '' });
     expect(wayOf(few, terms).find((one) => one.key === 'yours')?.tone).toBe('');
-    expect(factsOf(few)[1]).toMatchObject({ more: 'days surely ended above $1,000, by the same few trades', heed: true });
+    expect(factsOf(few)[1]).toMatchObject({ more: 'days ended above $1,000, by the same few trades', heed: true });
     // The control: the same with enough trades.
     expect(headOf(strange).tone).toBe('up');
     expect(row(strange)).toEqual({ says: '$1,014.03 to $1,067.26', tone: 'up' });
@@ -366,16 +368,16 @@ describe('a result nobody can be sure of', () => {
     expect(startsWords(unsure)).toEqual(['2 of 3', 'days ended above $1,000 by what is known, none of them surely.']);
     expect(startRests(unsure, open)).toBe(' by what is known');
     expect(startRests(unsure, lost)).toBe(' by what is known');
-    expect(slowerWords(unsure)).toBe('If slower, at worst by what is known');
+    expect(slowerWords(unsure)).toBe('By delay, at worst by what is known');
     // Also where the answer is sure and only this one day isn't.
     expect(startRests(strange, open)).toBe(' by what is known');
     // The control: where all of it is known, the worst is the worst. Few trades make no price less known.
     for (const known of [strange, { ...strange, few: true, unsure: ['few_trades'] as const }]) {
       expect([startRests(known, sure), startRests(known, lost)]).toEqual(['', '']);
-      expect(slowerWords(known)).toBe('If you were slower, at worst');
-      expect(startsWords({ ...known, starts: [sure, lost] })).toEqual(['1 of 2', 'days surely ended above $1,000.']);
+      expect(slowerWords(known)).toBe('By delay, at worst');
+      expect(startsWords({ ...known, starts: [sure, lost] })).toEqual(['1 of 2', 'days ended above $1,000.']);
     }
-    expect(startsWords({ ...strange, starts: [lost] })).toEqual(['None of 1', 'days surely ended above $1,000.']);
+    expect(startsWords({ ...strange, starts: [lost] })).toEqual(['None of 1', 'days ended above $1,000.']);
   });
 });
 
@@ -473,7 +475,7 @@ describe('every sentence says what the figure beside it says', () => {
 it('Bitcoin, other beginnings, the deepest fall and luck stand beside every answer', () => {
   expect(factsOf(scalper)).toEqual([
     { name: 'In Bitcoin return', value: '$1,287.19', more: 'buy and hold', heed: true },
-    { name: 'Other start dates', value: '0 of 12', more: 'days surely ended above $1,000', heed: true },
+    { name: 'Other start dates', value: '0 of 12', more: 'days ended above $1,000', heed: true },
     { name: 'Max drawdown', value: '−17.6%', more: 'from your highest point' },
     expect.objectContaining({ name: 'Closed trades', heed: false }),
   ]);
@@ -627,4 +629,12 @@ it('says what is wrong with what somebody pasted', () => {
 it('passes on the answer without the address', () => {
   expect(toldWords(holder)).toContain('$1,026.29');
   expect(toldWords(holder)).not.toMatch(/0x/);
+});
+
+// Catches: on a laptop the longest line about a random trader runs out of the narrow list and its amount is cut off, as it did (#23106).
+it('lets a long line about a random trader take another line, so that its amount stays whole', () => {
+  const css = readFileSync(path.join(import.meta.dirname, 'follow.css'), 'utf8'),
+    both = /& \.fo-both \{([^{}]*)/.exec(css)?.[1];
+  expect(both).toMatch(/white-space: normal;/);
+  expect(both).toMatch(/min-width: 0;/);
 });

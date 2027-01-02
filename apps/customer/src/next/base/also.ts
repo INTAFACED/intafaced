@@ -87,7 +87,7 @@ export function alsoOf(from: {
   };
 }
 const NONE: Also = { ideas: [], ended: [], ideasUnread: false, ideasRead: 'all', orders: [], pays: [], unread: [], coming: false };
-export const ALL_OF_IT = 'What goes on by itself';
+export const ALL_OF_IT = 'Automated trading';
 /**
  * The one place where "none", "still being read" and "not known" are told apart, for every sentence about what is open, what can be lost and whether they can go.
  * `coming` and `unread` say the last two, so a sentence that says "none" asks for both (`isNone`). Not there at all: this reader knows the account alone.
@@ -110,6 +110,16 @@ export function bareIdea({ ideas }: Pick<Also, 'ideas'>): { readonly run: AlsoRu
 const ofAccount = (line: string): string => line.replace(/^Nothing is open\./, 'Your account has no open trade.');
 /** The verdict about the trades, with what speaks against leaving elsewhere. Undefined: it is still being read, so nobody is told that they can go. */
 export function walkBeside(walk: Walk | undefined, also: Also): Walk | undefined {
+  if (!walk?.ready) return besides(walk, also);
+  const said = besides(walk, also);
+  // What one press would make of the account says nothing of what goes on beside it. Still being read there is no yes either.
+  const made = besides({ ...walk.ready.after, words: '', fix: null }, also);
+  const after = made
+    ? { is: made.is, line: made.line }
+    : ({ is: 'cant tell', line: 'What else trades for you is still being read.' } as const);
+  return said && { ...said, ready: { ...walk.ready, after } };
+}
+function besides(walk: Walk | undefined, also: Also): Walk | undefined {
   if (!walk) return undefined;
   const bare = bareIdea(also);
   // A trade of their own that needs them comes first: this one is said once that is repaired.
@@ -120,17 +130,22 @@ export function walkBeside(walk: Walk | undefined, also: Also): Walk | undefined
   if (also.coming) return undefined;
   const leaves = also.ideas.find(({ run }) => run.leaving);
   if (leaves)
-    return { is: 'cant tell', words: 'I can’t tell', line: `The last order of your ${kindOf(leaves.run)} has no answer yet.`, fix: null };
+    return {
+      is: 'cant tell',
+      words: 'I can’t tell',
+      line: `The last order of your ${kindOf(leaves.run)} is still unconfirmed.`,
+      fix: null,
+    };
   const line = also.ideas.length ? ofAccount(walk.line) : walk.line;
   return line === walk.line ? walk : { ...walk, line };
 }
 const some = (n: number, one: string, more: string): string => (n === 1 ? one : `${n} ${more}`);
 /** What an idea still does that doesn't trade by itself: about one, and about more of them. */
 const STILL = {
-  pauses: ['opens nothing until you let it go on', 'open nothing until you let them go on'],
-  leaves: ['is stopped, and its last order has no answer yet', 'are stopped, and their last orders have no answer yet'],
+  pauses: ['opens nothing until you renew it', 'open nothing until you renew them'],
+  leaves: ['is stopped, but its last order is still unconfirmed', 'are stopped, but their last orders are still unconfirmed'],
   needs: ['is stopped, and only your wallet can close its open trade', 'are stopped, and only your wallet can close their open trades'],
-  closes: ['is stopped, and still closes what it holds', 'are stopped, and still close what they hold'],
+  closes: ['is stopped and still closing its position', 'are stopped and still closing their positions'],
   keeps: ['is stopped, and its trade is still open', 'are stopped, and their trades are still open'],
 } as const;
 const stillOf = (run: AlsoRun): keyof typeof STILL =>
@@ -166,9 +181,9 @@ export function alsoWords(also: Also): string {
     pays.length && some(pays.length, 'a repeated payment', 'repeated payments'),
   ].filter((one): one is string => !!one);
   const all = there.length > 1 ? `${there.slice(0, -1).join(', ')} and ${there.at(-1)!}` : there[0];
-  const goes = ideas.length + orders.length + pays.length === 1 ? 'goes' : 'go';
+  const goes = ideas.length + orders.length + pays.length === 1 ? 'continues' : 'continue';
   return [
-    ...(all ? [`${all[0]!.toUpperCase()}${all.slice(1)} ${goes} on by ${goes === 'goes' ? 'itself' : 'themselves'}.`] : []),
+    ...(all ? [`${all[0]!.toUpperCase()}${all.slice(1)} ${goes}.`] : []),
     ...(Object.keys(STILL) as (keyof typeof STILL)[]).flatMap((still) => {
       return named(others.filter(({ run }) => stillOf(run) === still)).map(
         ({ n, words }) => `${words[0]!.toUpperCase()}${words.slice(1)} ${STILL[still][n === 1 ? 0 : 1]}.`,

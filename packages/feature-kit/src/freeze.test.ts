@@ -3,7 +3,7 @@ import { createServer, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { verifyServiceHeaders } from '@intafaced/contracts/service-auth';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
-import { freezeReader, FreezeUnanswered, patiently } from './freeze.js';
+import { freezeReader, FreezeUnanswered, patiently, stopReader } from './freeze.js';
 
 const SECRET = 'TEST-only-a-word-of-at-least-32-letters';
 const me = randomUUID();
@@ -34,6 +34,24 @@ it('says what svc-identity says about this person, and signs as the service that
   expect(asked).toEqual({ path: `/internal/self-freeze/${me}`, service: 'svc-personal-pay' });
   answer({ userId: me, frozen: false, since: null });
   expect(await reader().frozen(me)).toBe(false);
+});
+
+// Catches: a question that got no clear answer, taken for "payments go".
+it('payments go only where svc-ledger says so clearly', async () => {
+  const stop = stopReader({ url, timeoutMs: 300 });
+  answer({ ok: true, postingEnabled: true });
+  expect(await stop.stopped()).toBe(false);
+  expect(asked.path).toBe('/health');
+  for (const other of [{ postingEnabled: false }, { ok: true }, { postingEnabled: 'true' }, null, [], 'yes']) {
+    answer(other);
+    expect(await stop.stopped(), JSON.stringify(other)).toBe(true);
+  }
+  answer({ postingEnabled: true }, 503);
+  expect(await stop.stopped()).toBe(true);
+  for (const silent of [(res: ServerResponse) => void res.end('<html>'), (res: ServerResponse) => void res.destroy(), () => undefined]) {
+    say = silent;
+    expect(await stop.stopped()).toBe(true);
+  }
 });
 
 // Catches: one of the two questions that everybody still waits for one after the other while svc-identity hangs.

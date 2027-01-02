@@ -45,5 +45,6 @@ export function payLater(pay: Later<Pay>, may: Store<boolean>): Pay {
     leave: (draft) => pay.here()?.leave(draft),
     forget: forgetLink,
     shown: letLinkGo,
+    reread: () => pay.here()?.reread(),
   };
 }

@@ -1,5 +1,6 @@
 /** Which rooms beside the app run now, as the front door says it (`services/svc-edge/src/rooms-door.ts`). Read only while somebody looks. */
 import type { ApiResult } from '../../shared/api';
+import { isLineSilent } from '../../shared/silent-line';
 import type { NextDoor } from '../plug/next-door';
 import { answered, read } from './services';
 import { derive, live, type Store } from './store';
@@ -21,6 +22,7 @@ function roomIn(one: unknown): NextDoor | null {
 
 type Dated = { value: readonly NextDoor[]; away: readonly string[]; asOf: string };
 async function load(signal: AbortSignal): Promise<ApiResult<Dated>> {
+  if (isLineSilent()) return { ok: false, reason: 'error', message: WHY };
   const late = AbortSignal.timeout(ANSWERS_WITHIN_MS);
   try {
     const answer = await fetch('/api/rooms', {

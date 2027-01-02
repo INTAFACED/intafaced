@@ -13,10 +13,10 @@ export function freesOf(all: Ward['frees']): Pick<Today, 'more' | 'later'> {
   const [more = null, ...later] = all.map(({ from, amount }) => ({ from: Date.parse(from), amount }));
   return { more, ...(later.length ? { later } : {}) };
 }
-/** "Your limit lets $300 go now, and $20 more from 14:05. By 4 Jan, 16:54 it is $700.", and why, where that is days away. */
+/** "Your limit lets $300 go now, and $20 more from 14:05. By 4 Jan, 16:54 it is $1,000.", and why, where that is days away. */
 export const limitSays = ({ left, more, later = [] }: Today, at = Date.now()): string => {
   const next = more && `${dollars(more.amount)}${left === '0' ? '' : ' more'} ${fromWhen(more.from, at)}`,
-    rest = more ? theRest([more, ...later], null, dollars, at) : '';
+    rest = more ? theRest([more, ...later], null, dollars, at, left) : '';
   return left === '0'
     ? `Your limit lets nothing more go now.${next ? ` It lets ${next}.${rest}` : ''}`
     : `Your limit lets ${dollars(left)} go now${next ? `, and ${next}.${rest}` : '.'}`;

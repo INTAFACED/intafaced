@@ -191,6 +191,21 @@ export function accountOf(
         }
       : null,
     waiting: view.waiting.map((one) => ({ id: one.id, deed: deed(one.asked), from: ms(one.from), until: ms(one.until) })),
+    ...(view.came && view.block !== undefined
+      ? {
+          came: {
+            since: ms(view.came.since),
+            assets: view.came.tokens.map((token) => amountIn(coins, token, '0').asset),
+            all: view.came.all.map(({ token, from, amount, at, tx, block }) => ({
+              ...amountIn(coins, token, amount),
+              from,
+              at: ms(at),
+              tx,
+              block,
+            })),
+          },
+        }
+      : {}),
     happened: view.changes.map((one) => happenedOf(one, deed)),
     whole: view.whole,
   };

@@ -13,6 +13,7 @@ import { AccountForm } from './form.tsx';
 import { useInTurn } from './in-turn.ts';
 import { isKept, KeptSheet, State } from './kept/index.tsx';
 import { Letter, Letters } from './letters.tsx';
+import { MyData } from './my-data.tsx';
 import { WhatIsLeft } from './left.tsx';
 import { News } from './news.tsx';
 import { In, Keys, Log, Others, Outside, Safe, Stranger, Trouble, useOutside, Way, Ways, You } from './parts.tsx';
@@ -75,7 +76,7 @@ function Account({ go, at }: { go(act: Act): void; at: number }): JSX.Element {
         <>
           <section>
             <header>
-              <h2>How you get in</h2>
+              <h2>Sign-in methods</h2>
             </header>
             <Ways go={go} />
           </section>
@@ -145,6 +146,8 @@ export function AccountSheet({ act, at }: { act: Act | undefined; at: number }):
           <Letters phone go={go} />
         ) : act.do === 'letter' ? (
           <Letter phone id={act.id ?? ''} go={on} />
+        ) : act.do === 'my data' ? (
+          <MyData />
         ) : act.do === 'dollars' ? (
           <Begin />
         ) : isKept(act) || act.do === 'help friend' || act.do === 'helped' || act.do === 'hand over' ? (

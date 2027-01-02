@@ -4,14 +4,16 @@ import { saysOf, WAYS, type SpendState } from '@intafaced/money-contract/ways';
 import type { AbroadPrice, AbroadShop } from '@intafaced/personal-pay-contract';
 import { clockTime, dayDate } from '../../../../shared/time.ts';
 import { nearest, usd } from '../../../base/cents.ts';
-import { cmp, isZero, places, sub } from '../../../base/dec.ts';
+import { add, cmp, isZero, places, sub } from '../../../base/dec.ts';
 import { money } from '../../../base/format.ts';
 import { useFreeze } from '../../../base/frozen.ts';
 import { NOT_YET } from '../../../base/known.ts';
 import { known, useLive } from '../../../base/use-live.ts';
-import type { AbroadCode, AbroadPart, AbroadSaid, PayPart, ShopCode } from '../../../plug/rooms/pay.ts';
+import type { Dec } from '../../../plug.ts';
+import type { AbroadCode, AbroadPaid, AbroadPart, AbroadSaid, PayPart, ShopCode } from '../../../plug/rooms/pay.ts';
 import type { Page } from '../../columns/trail.ts';
 import { HouseIs, Sign, usePlug } from '../../columns/kit.tsx';
+import { HALTED } from '../../../base/stopped.ts';
 import { FROZEN } from '../../pay/words.ts';
 import { Letter, ReceiptNo, Sum, afterSays, canUse, useAsked, useOne } from '../family.tsx';
 import { LoanFor } from '../borrow/to-pay.tsx';
@@ -20,7 +22,7 @@ import { Bring, useTopUp } from './bring.tsx';
 import { localAmount } from './local-amount.ts';
 import { PASSES } from './passes-in.ts';
 import type { HoldOf } from './shop-pay.tsx';
-import { BACK_TO_WALLET, bringFor, FromBoth, partsOf, savingsFirst, shortOf, shortSays, thenSays } from './pay-from.tsx';
+import { BACK_TO_WALLET, bringFor, FromBoth, fromSays, limitNo, partsOf, savingsFirst, shortOf, shortSays, thenSays } from './pay-from.tsx';
 import { Top } from './shop-top.tsx';
 import { codeSays } from './state.ts';
 
@@ -164,11 +166,11 @@ function Ask({ abroad, shop, code, to, hold, bring, back }: Omit<Props, 'engine'
     lacks = price ? shortOf(now, price.amount) : null,
     most = WAYS[wayIn(currency)].most,
     over = !!price && cmp(price.amount, most) > 0,
-    today = now?.today && price && cmp(price.amount, now.today.left) > 0 ? now.today.left : null,
-    stops = frozen ? FROZEN : now?.stopped ? 'You stopped payments, so nothing goes out.' : null,
-    ready = !!price && !busy && frozen === false && !stops && !over && !today && has !== undefined && has !== null && !lacks,
+    limit = price && limitNo(now, price.amount),
+    stops = frozen ? FROZEN : now?.halted ? HALTED : now?.stopped ? 'You stopped payments, so nothing goes out.' : (now?.cant ?? null),
+    ready = !!price && !busy && frozen === false && !stops && !over && !limit && has !== undefined && has !== null && !lacks,
     brings = bringFor(now, lacks),
-    isShort = !!lacks && !stops && !over && !today,
+    isShort = !!lacks && !stops && !over && !limit,
     // Trading goes before a loan, so that one is offered only where Trading hasn't enough either.
     { less } = useTopUp(isShort ? brings : null, wallet.is === 'known' ? wallet.at : null, 'wallet', (arrived) => {
       // The transfer's page lies over this one on the phone. Once the money is here, the payment is next.
@@ -219,7 +221,7 @@ function Ask({ abroad, shop, code, to, hold, bring, back }: Omit<Props, 'engine'
           {both ? (
             <FromBoth of={both} />
           ) : (
-            <Row name="From your wallet">{price && !lacks ? afterSays(has, price.amount).words : canUse(has)}</Row>
+            <Row name={fromSays(now)}>{price && !lacks ? afterSays(has, price.amount).words : canUse(has)}</Row>
           )}
         </dl>
       ) : null}
@@ -228,9 +230,7 @@ function Ask({ abroad, shop, code, to, hold, bring, back }: Omit<Props, 'engine'
       {asked.lost !== null ? <p className="rk-warn">The price can’t be read right now. Nothing was paid.</p> : null}
       {stops ? <p className="rk-warn">{stops}</p> : null}
       {over ? <p className="rk-warn">One payment to a shop can be {dollars(most)} at most.</p> : null}
-      {today && !stops ? (
-        <p className="rk-warn">{isZero(today) ? 'Your daily limit is used up.' : `Your daily limit lets ${canUse(today)} go now.`}</p>
-      ) : null}
+      {limit && !stops ? <p className="rk-warn">{limit}</p> : null}
       {bad ? (
         <p className="rk-warn" role="alert">
           {bad}
@@ -309,6 +309,14 @@ export const STATE: Readonly<Record<SpendState, string>> = {
   missed: 'Not paid',
   unclear: 'Checking',
 };
+/** The same of one payment. Dollars that went straight to the partner can have an end before they are back. */
+export const stateOf = ({ state, straight }: Pick<AbroadPaid, 'state' | 'straight'>): string =>
+  straight && straight.dollars !== 'there' ? (straight.dollars === 'kept' ? 'Not paid' : 'On its way back') : STATE[state];
+/** What came back of a paid one. */
+export const cameBack = ({ amount, refunded, backs }: AbroadPaid): { readonly of: Dec; readonly all: boolean } => {
+  const of = add(refunded, ...(backs ?? []).map((one) => one.amount));
+  return { of, all: cmp(of, amount) >= 0 };
+};
 const isOver = (state: SpendState): boolean => state === 'paid' || state === 'returned' || state === 'missed';
 /** What became of it. While nobody knows, it says so and offers no second payment. */
 export function AbroadReceipt({ abroad, id, done }: { abroad: AbroadPart; id: string; done(): void }): JSX.Element {
@@ -316,7 +324,8 @@ export function AbroadReceipt({ abroad, id, done }: { abroad: AbroadPart; id: st
     asked = useAsked(
       useCallback(async () => {
         const now = await abroad.look(id);
-        set(now && !isOver(now.state) ? 1_500 : now?.final ? null : 10_000);
+        // A shop at our own till can give back long after the payment itself is final.
+        set(now && !isOver(now.state) ? 1_500 : now?.final && (now.backs === undefined || cameBack(now).all) ? null : 10_000);
         return now;
       }, [abroad, id]),
       every,
@@ -329,29 +338,42 @@ export function AbroadReceipt({ abroad, id, done }: { abroad: AbroadPart; id: st
         <p role="status">{one === null ? 'This payment isn’t here. Nothing was paid.' : 'Checking this payment. Don’t pay again.'}</p>
       </>
     );
-  const isPaid = one.state === 'paid';
+  const { way } = one,
+    isTill = way === 'card' || way === 'till',
+    isPaid = one.state === 'paid',
+    isBack = isPaid && cameBack(one).all;
   return (
     <>
       <Top title={one.shop} press={done} words="Done" />
-      <Sum>{one.total}</Sum>
+      <Sum>{isTill ? dollars(one.amount) : one.total}</Sum>
+      {isTill && one.total !== one.shop ? <p className="rk-note">{one.total}</p> : null}
       <p className="py-state" role="status">
-        {isPaid ? (
+        {isPaid && !isBack ? (
           <svg viewBox="0 0 16 16" aria-hidden>
             <path d="M3.400 8.400l3 3 6.200-6.800" />
           </svg>
         ) : null}
-        {STATE[one.state]}
-        {isPaid ? <span>{`${dayDate(one.at)}, ${clockTime(one.at)}`}</span> : null}
+        {isBack ? 'Refunded' : STATE[one.state]}
+        {isPaid && !isBack ? <span>{`${dayDate(one.at)}, ${clockTime(one.at)}`}</span> : null}
       </p>
       <p className="rk-note">
-        {isPaid
-          ? `${dollars(one.amount)} left your wallet${one.ours && !isZero(one.ours) ? `, ${part(one.ours)} of it for us` : ''}.${
-              isZero(one.refunded) ? '' : ` ${dollars(one.refunded)} came back.`
-            }`
-          : `${saysOf(one.way, one.state, one.shop)}${one.state === 'returned' ? ` It is ${dollars(one.amount)}.` : ''}`}
+        {isPaid && one.sharedBy
+          ? `Paid with @${one.sharedBy}’s card. Nothing left your wallet.`
+          : isPaid
+            ? `${dollars(one.amount)} left your wallet${one.ours && !isZero(one.ours) ? `, ${part(one.ours)} of it for us` : ''}.${
+                isZero(one.refunded) ? '' : ` ${dollars(one.refunded)} came back.`
+              }`
+            : // One from the wallet at our till is only known once it is paid.
+              `${way === 'till' ? STATE[one.state] : saysOf(way, one.state, one.shop)}${one.state === 'returned' ? ` It is ${dollars(one.amount)}.` : ''}`}
       </p>
+      {isPaid
+        ? one.backs?.map(({ amount, at }, i) => (
+            <p key={i} className="rk-note">{`${dollars(amount)} came back ${dayDate(at)}, ${clockTime(at)}.`}</p>
+          ))
+        : null}
+      {isPaid && one.backs === null ? <p className="rk-note">Refunds couldn’t be read. Activity may have them.</p> : null}
       {isPaid && one.savings ? <p className="rk-note">{`${dollars(one.savings)} of it came from savings.`}</p> : null}
-      {asked.lost !== null && !isOver(one.state) ? <p className="rk-note">No answer right now. Don’t pay this again.</p> : null}
+      {asked.lost !== null && !isOver(one.state) ? <p className="rk-note">No response right now. Don’t pay this again.</p> : null}
       <ReceiptNo of={id} />
     </>
   );
@@ -365,7 +387,7 @@ export function AbroadLately({ abroad, to }: { abroad: AbroadPart; to: (where: s
   const list = useAsked(
     useCallback(() => abroad.lately(), [abroad]),
     10_000,
-  ).is?.filter((one) => one.way !== 'bill');
+  ).is?.paid.filter((one) => one.way !== 'bill' && one.way !== 'card' && one.way !== 'till');
   return list?.length ? (
     <section className="py-tries">
       <h3>Paid lately</h3>
@@ -374,7 +396,7 @@ export function AbroadLately({ abroad, to }: { abroad: AbroadPart; to: (where: s
           <Letter of={one.shop} />
           <span>
             <b>{`${one.shop} · ${one.total}`}</b>
-            <small>{one.state === 'paid' ? `${dayDate(one.at)}, ${clockTime(one.at)}` : STATE[one.state]}</small>
+            <small>{one.state === 'paid' ? `${dayDate(one.at)}, ${clockTime(one.at)}` : stateOf(one)}</small>
           </span>
           <Sign of="go" />
         </button>

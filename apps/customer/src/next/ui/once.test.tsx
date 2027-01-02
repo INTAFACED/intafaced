@@ -75,6 +75,7 @@ const plug = partial<Plug>({
   markets: live([]),
   positions: live([]),
   orders: live([]),
+  fills: live([]),
   holds: live([]),
   told: live([]),
   holdings: live([]),
@@ -197,6 +198,35 @@ test.each<[string, JSX.Element]>([
   await pass(1_000);
   await press();
   await pass(35_000);
+  await press();
+  expect(sent).toHaveLength(1);
+});
+
+// Catches: a review whose time runs out under the thumb, as on a phone that wakes: nothing goes out and nobody is told, or the next hold sends twice.
+test.each<[string, (source: Plug) => JSX.Element]>([
+  ['an order on the Mac', (source) => inHouse(<MacOrder draft={close} />, source)],
+  ['an order on the phone', (source) => inHouse(<PhoneSure draft={close} at={0} />, source)],
+  ['money on the phone', (source) => inHouse(<PhoneSureMoney draft={move} at={0} />, source)],
+  ['a sale on the phone', (source) => inHouse(<PhoneSureSell ask={ask} at={0} />, source)],
+])('%s: a hold that its review ended says that nothing was sent, and the next one sends once', async (_, page) => {
+  await act(async () => root.render(page(plug)));
+  await pass(700);
+  const hold = () => box.querySelector('button.hold')!;
+  // Nobody answers until its time is over, and then the answer is there at once.
+  away = true;
+  await pass(29_000);
+  await hand(hold(), 'pointerdown');
+  await pass(200);
+  await act(async () => vi.setSystemTime(Date.now() + 5_000));
+  away = false;
+  await pass(3_000);
+  await hand(hold(), 'pointerup');
+  await pass(3_000);
+  expect(sent).toHaveLength(0);
+  expect(hold().textContent).toContain('Not sent. Hold to');
+  await press();
+  expect(sent).toHaveLength(1);
+  expect(box.textContent).not.toContain('Not sent.');
   await press();
   expect(sent).toHaveLength(1);
 });
@@ -327,6 +357,46 @@ const PAGES: readonly [string, (draft: Draft, source?: Plug) => JSX.Element][] =
   ['beside another page', (draft, source) => inHouse(<Sure draft={draft} />, source)],
   ['the phone', (draft, source) => inHouse(<PhoneSure draft={draft} at={0} />, source)],
 ];
+// Catches: "Set stop loss" and "Not set yet" over "Move the stop loss from … to …", on a spread that had filled in part.
+test.each<(typeof PAGES)[number]>([
+  ...PAGES,
+  [
+    'the desk',
+    (draft, source) => (
+      <Engine.Provider value={source!}>
+        <Shell.Provider value={{} as never}>
+          <DeskReview draft={draft} close={() => undefined} accepted={() => undefined} />
+        </Shell.Provider>
+      </Engine.Provider>
+    ),
+  ],
+])('%s: a stop that is moved is never called set, before its review and in it', async (where, page) => {
+  const moves = (shifts?: readonly ['stop']) =>
+    ({
+      ...plug,
+      preview: () => ({ ...order, shifts }) as never,
+      review: (async (draft: Draft) => review({ draft, preview: { ...order, shifts } })) as never,
+    }) as Plug;
+  for (const [shifts, does, not] of [
+    [['stop'], 'Move', 'moved'],
+    [undefined, 'Set', 'set'],
+  ] as const) {
+    const title = where === 'the desk' ? `${does} ETH stop to 2,900` : `${does} stop loss`;
+    await act(async () => root.render(<div />));
+    away = true;
+    await act(async () => root.render(page(stop, moves(shifts))));
+    await pass(700);
+    expect(box.textContent).toContain(`Stop loss not ${not} yet. Trying again…`);
+    expect(box.textContent).toContain(title);
+    away = false;
+    await pass(5_000);
+    expect(box.textContent).toContain('TEST');
+    expect(box.textContent).toContain(title);
+    if (where !== 'the Mac') expect(box.textContent).toContain(`Not ${not} yet`);
+    expect(box.textContent).not.toMatch(shifts ? /\bset\b/i : /\bmoved?\b/i);
+  }
+});
+
 // Catches a stop entry presented as a market fill while permission to trade is still pending.
 for (const [terms, title, lead, label] of [
   [
@@ -752,7 +822,7 @@ test.each<[string, JSX.Element]>([
     };
   await act(async () => root.render(inHouse(page, { ...plug, money })));
   await pass(200);
-  expect(box.textContent).toContain('You never sent to this address before.');
+  expect(box.textContent).toContain('New address.');
   expect(box.textContent).toContain('It waits for the last four characters.');
   expect(box.querySelectorAll('input[type="checkbox"]')).toHaveLength(1);
   await hold();
@@ -778,6 +848,8 @@ test.each<[string, JSX.Element]>([
   expect(box.textContent).toContain('We couldn’t check whether this address is a contract.');
   act(() => warning().click());
   expect(button()!.hasAttribute('aria-disabled')).toBe(false);
+  // Catches: a hold before everything was done, told as an order that got lost (#23023).
+  expect(button()!.textContent).not.toContain('Not sent.');
 
   // The recipient stays the same. The renewed review has a different warning with the same id.
   contract = true;
@@ -1028,7 +1100,7 @@ test.each(screens)('%s keeps a late read but never renews an unsent review for a
 });
 
 // Catches: the review of "close everything" on a borrowed account, dead over the new account that was made from it ("The account changed").
-test.each(screens)('%s goes on by itself for whoever signed in from it, and sends nothing before it is confirmed', async (_, page) => {
+test.each(screens)('%s continues for whoever signed in from it, and sends nothing before it is confirmed', async (_, page) => {
   const none = async () => ({ refused: 'next.nothing', words: 'Nothing here yet.' }) as never,
     money = plug.money!,
     empty: Partial<Plug> = { review: none, money: { ...money, review: none, sale: { ...money.sale!, review: none } } };

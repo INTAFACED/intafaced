@@ -29,7 +29,7 @@ const market: Market = {
 
 // Catches: guessing a new trader from missing history, changing a size into a loss mid-edit,
 // dropping a stop on the way to Review, or overriding the unit the person picked.
-it('only offers loss first on a confirmed empty history and keeps the chosen unit', async () => {
+it('asks what a first order buys only on a confirmed empty history, and keeps the chosen unit', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const box = document.body.appendChild(document.createElement('div')),
     root = createRoot(box);
@@ -97,11 +97,13 @@ it('only offers loss first on a confirmed empty history and keeps the chosen uni
     const inherited = live([{ ended: 'filled' } as Past]);
     Object.assign(plug, { mode: 'practice', account: live(borrowed), money: { ...plug.money, hasTraded: live(true) } });
     await draw('borrowed', inherited);
-    expect(box.querySelector('[data-label="Risk"]')).toBeTruthy();
+    const asks = () => box.querySelector('.firstQuestion')?.textContent;
+    expect([asks(), unit()]).toEqual(['How much to buy', 'Dollars']);
+    // Dollars stand there already, and choosing them by hand is a choice too: then it is the ordinary ticket.
     await press('.unitNow');
     await press('[data-unit="quote"]');
     await draw('chose-size', inherited);
-    expect(unit()).toBe('USDC');
+    expect([asks(), unit()]).toEqual([undefined, 'USDC']);
     saved.clear();
     plug.account = still({ is: 'old', value: borrowed, at: 1 });
     await draw('stale', inherited);
@@ -155,6 +157,19 @@ it('only offers loss first on a confirmed empty history and keeps the chosen uni
       ifTarget: '23.76',
       filled: { ifStop: '-40.8', ifTarget: '35' },
     });
+    // Catches: a first $100 that means what may be lost, more on offer than they can pay, and an order that goes to the review without its stop.
+    await draw('first', live([]));
+    const offered = () => [...box.querySelectorAll('[data-size-chips] button')].map((one) => one.textContent);
+    expect([asks(), offered()]).toEqual(['How much to buy', ['$100', '$500', '$1,000']]);
+    await act(async () => [...box.querySelectorAll<HTMLButtonElement>('[data-size-chips] button')][0]!.click());
+    expect(box.querySelector('.orderAction small')?.textContent).toBe(
+      'Buys 16 SOL. If SOL falls to 98.00, it sells for a loss of about $40.80, fees included.',
+    );
+    await press('.orderAction .cta');
+    expect(review.mock.lastCall![0]).toMatchObject({ do: 'open', side: 'long', size: { in: 'quote', amount: '100' }, stop: '98' });
+    review.mockClear();
+    // With Loss chosen, as before.
+    saved.set('desk:order-unit', 'loss');
     await draw('new', live([]), 'Daily limit reached');
     expect(unit()).toBe('Loss');
     expect(box.querySelector('.orderAction small')?.textContent).toBe('Daily limit reached');

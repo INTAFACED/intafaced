@@ -16,6 +16,8 @@ import type { Pocket, SpendNow } from '../plug/spend.ts';
 interface Limited {
   /** What there is, and what of it can go now. */
   readonly all: Dec;
+  /** What there is in the cents that Home writes for it. Left out: the same. */
+  readonly there?: Dec | undefined;
   readonly now: Dec;
   /** When more of it can go, and how much more. Null: nobody can say. */
   readonly more: Frees | null;
@@ -25,16 +27,22 @@ interface Limited {
   readonly unused?: Dec | undefined;
 }
 /** `shown`: an amount as the screen writes it. */
-export function limitSays({ all, now, more, later = [], unused }: Limited, shown: (amount: Dec) => string, at = Date.now()): string {
-  const there = `${shown(all)} is there in all.`,
+export function limitSays(
+  { all, there: home = all, now, more, later = [], unused }: Limited,
+  shown: (amount: Dec) => string,
+  at = Date.now(),
+): string {
+  const there = `${shown(home)} is there in all.`,
+    waits = sub(all, now),
     // From the two sums as they stand on the page, so that the three add up there.
-    held = shown(sub(noBetter(all), noBetter(now)));
+    held = shown(sub(noBetter(home), noBetter(now)));
   if (more === null)
     return unused
-      ? `${there} Your limit is ${shown(unused)} in 24 hours, so ${held} has to wait.`
+      ? `${there} At most ${shown(unused)} can leave in 24 hours, so ${held} has to wait.`
       : `${there} Your limit for 24 hours holds back ${held} for now.`;
-  const rest = theRest([more, ...later], sub(all, now), shown, at);
-  return cmp(more.amount, sub(all, now)) < 0
+  // All that waits is one amount, also where it is said a second time.
+  const rest = theRest([more, ...later], waits, (amount) => (cmp(amount, waits) === 0 ? held : shown(amount)), at);
+  return cmp(more.amount, waits) < 0
     ? `${there} Your limit for 24 hours holds back ${held}. ${shown(more.amount)} of it can go ${fromWhen(more.from, at)}.${rest}`
     : `${there} Your limit for 24 hours holds back ${held} ${untilWhen(more.from, at)}.${rest}`;
 }
@@ -43,28 +51,34 @@ export interface Goes {
   readonly sum: Dec;
   readonly held: 'frozen' | 'stopped' | 'limit' | null;
   says(shown: (amount: Dec) => string): string | null;
+  /** Where all of it lies, in the cents that come to what `says` names. */
+  readonly parts: SpendNow['parts'];
 }
 /** `then`: it is an earlier reading, and its words say what was. */
 export function goesNow(of: SpendNow, pay: PayNow | null, frozen: boolean, then = false): Goes {
-  if (frozen) return { sum: '0', held: 'frozen', says: () => FROZEN };
+  const parts = of.split ?? of.parts;
+  if (frozen) return { sum: '0', held: 'frozen', says: () => FROZEN, parts };
   const some = of.today ?? of.now,
     stopped = of.stopped ?? pay?.stopped ?? false,
     /** The wallet pays nobody. A stop that was just pressed is known here before the sum is. */ only = stopped || !!pay?.off,
     sum = only && !of.stopped ? min(some, of.atShop ?? '0') : some,
     day = pay?.today,
     whole = day?.limit;
-  if (cmp(sum, of.now) >= 0) return { sum, held: null, says: () => null };
+  if (cmp(sum, of.now) >= 0) return { sum, held: null, says: () => null, parts };
+  const there = of.there ?? { all: of.now, parts };
   if (!only)
     return {
       sum,
       held: 'limit',
+      parts: there.parts,
       // The wallet's own limit knows when more fits. Where Spending has one of its own, nobody says when.
       says: (shown) => {
-        if (then) return `${shown(of.now)} was there in all. Your limit for 24 hours ${isZero(sum) ? 'was used up' : 'kept the rest'}.`;
-        const its = day && shown(day.left) === shown(sum) ? day : null;
+        if (then) return `${shown(there.all)} was there in all. Your limit for 24 hours ${isZero(sum) ? 'was used up' : 'kept the rest'}.`;
+        const its = day && cmp(noBetter(day.left), sum) === 0 ? day : null;
         return limitSays(
           {
             all: of.now,
+            there: there.all,
             now: sum,
             more: its?.more ?? null,
             later: its?.later,
@@ -75,7 +89,7 @@ export function goesNow(of: SpendNow, pay: PayNow | null, frozen: boolean, then 
       },
     };
   const why = !stopped ? pay!.off! : isZero(sum) ? STOPPED : 'You stopped payments from your wallet, so only Spending pays.';
-  return { sum, held: 'stopped', says: (shown) => `${shown(of.now)} ${then ? 'was' : 'is'} there in all. ${why}` };
+  return { sum, held: 'stopped', parts: there.parts, says: (shown) => `${shown(there.all)} ${then ? 'was' : 'is'} there in all. ${why}` };
 }
 
 /** An older reading says nothing about what can go at this moment. */
@@ -88,8 +102,8 @@ export type CanSpendNow =
   | ({ readonly is: 'now'; readonly of: SpendNow } & Goes);
 const NAMED: Readonly<Record<Pocket, string>> = { spending: 'Spending', savings: 'Your savings', wallet: 'Your wallet' };
 /** Places that nobody could read, in a sentence. */
-function silentSays(of: readonly Pocket[]): string {
-  const [first, ...more] = of.map((one) => NAMED[one]);
+function silentSays(of: readonly Pocket[], brought?: string): string {
+  const [first, ...more] = of.map((one) => (one === 'wallet' && brought) || NAMED[one]);
   return `${[first, ...more.map((one) => one.replace(/^Your/, 'your'))].join(' and ')} can’t be read right now`;
 }
 /** Null: whoever looks has no account of their own here. */
@@ -124,7 +138,7 @@ export function spendNow(
     // Dollars that only a payment by name can take, and nobody can say whether one goes.
     if (paying?.off && of.noFee) return { is: 'unknown', why: paying.off };
   }
-  if (!frozen && isZero(of.now) && silent.length) return { is: 'unknown', why: silentSays(silent) };
+  if (!frozen && isZero(of.now) && silent.length) return { is: 'unknown', why: silentSays(silent, of.brought?.name) };
   const goes = goesNow(of, paying, frozen);
   // Dollars lie there and payments can't be reached for a moment, as while a new version comes in. Nobody stopped them, so that is no zero either.
   if (!frozen && paying?.away && !(of.stopped ?? paying.stopped) && isZero(goes.sum) && !isZero(of.today ?? of.now))

@@ -3,7 +3,7 @@ import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { lowerHex } from '@intafaced/feature-kit';
 import { leavesDoor, toAmount, toInstant, type Leaves, type LeavesDoor } from '@intafaced/money-contract';
 import { NETWORK } from '@intafaced/onchain-desk-contract';
-import { payOnceAddress, payTogetherAddress } from '@intafaced/personal-pay-vault';
+import { moreCardsAddress, payOnceAddress, payTogetherAddress } from '@intafaced/personal-pay-vault';
 import { practiceKey, practicePoolPlace, practiceRunner, savingsPlace } from '@intafaced/savings-pool';
 import { decodeFunctionData, erc20Abi, parseAbi, zeroAddress, type Abi } from 'viem';
 import { privateKeyToAddress } from 'viem/accounts';
@@ -33,6 +33,11 @@ export interface OwnPlaces {
     readonly together: string;
     readonly poolOf: (userId: string) => string;
   } | null;
+  /**
+   * The contract of the cards that somebody shares, and the one that every card pays through. It takes dollars only for a card that their owner signed, up to
+   * that card's own limit for a day. Both addresses follow from their code. Left out: nobody here knows them.
+   */
+  readonly cards?: { readonly at: string; readonly pay: string } | undefined;
 }
 /** Where the TEST partner of svc-bank takes in this person's dollars, as `partner/pay_in.rs` there makes it. */
 export const testSpending = (userId: string): string =>
@@ -45,7 +50,13 @@ interface Payment {
   readonly by:
     | { readonly from: 'wallet'; readonly nonce: number }
     | { readonly from: 'trading'; readonly nonce: number; readonly validFrom: string | null; readonly diesAt: string }
-    | { readonly from: 'signature'; readonly nonce: string; readonly validFrom: string | null; readonly diesAt: string };
+    | {
+        readonly from: 'signature';
+        readonly nonce: string;
+        readonly validFrom: string | null;
+        readonly diesAt: string;
+        readonly yes?: true;
+      };
   readonly to: string;
   /** `usd`: what the exchange counts in. */
   readonly coin: { readonly chainId: number; readonly token: string | null } | 'usd' | null;
@@ -123,6 +134,7 @@ interface Known {
   /** Those of this text that are dollars on some network, or their savings: some name the coin and not where it is. */
   readonly named: (text: string) => Dollars | null;
   readonly savings: { readonly at: string; readonly runner: string; readonly together: string } | null;
+  readonly cards: OwnPlaces['cards'];
   /** Their part of their savings pool. Whoever has it takes the dollars out there, so it is held like dollars. It isn't worth one each, so no limit can count it. */
   readonly shares: Dollars | null;
 }
@@ -131,8 +143,10 @@ const isSame = (one: Dollars | null, coin: Payment['coin']): boolean =>
 const isWorthDollars = ({ isDollars, shares }: Known, coin: Payment['coin']): boolean => isDollars(coin) || isSame(shares, coin);
 /** Null: another coin, or nobody. */
 const fetches = (known: Known, coin: Payment['coin'], who: string): Pays => {
-  const { savings, dollars, shares } = known;
-  const isOurs = who.toLowerCase() === savings?.at.toLowerCase() && (isSame(dollars, coin) || isSame(shares, coin));
+  const { savings, dollars, shares, cards } = known;
+  const isOurs =
+    (who.toLowerCase() === savings?.at.toLowerCase() && (isSame(dollars, coin) || isSame(shares, coin))) ||
+    (who.toLowerCase() === cards?.at.toLowerCase() && isSame(dollars, coin));
   // It takes their part of the pool and never their dollars, and only with their word for that very payment, which is counted by its own signature.
   const paysTogether = who.toLowerCase() === savings?.together.toLowerCase() && isSame(shares, coin);
   return !isWorthDollars(known, coin) || isOurs || paysTogether ? 'lets fetch' : 'lets anybody fetch';
@@ -354,6 +368,26 @@ function paidBySignature(act: Typed, { keeper, known }: { keeper: string | undef
     // What a contract of ours may take by a permit, it isn't meant to receive from a swap.
     return isOthers && isWorthDollars(known, known.named(text(message.sellToken))) ? 'lets anybody fetch' : 'lets fetch';
   }
+  const shared = known.cards;
+  if (shared && dollars !== null && text(act.domain.verifyingContract).toLowerCase() === shared.at.toLowerCase()) {
+    const diesAt = () => {
+      const at = whole(message.deadline);
+      return toInstant(at > LAST ? LAST : at);
+    };
+    const by = (nonce: unknown) => ({ from: 'signature', nonce: text(nonce).toLowerCase(), validFrom: null, diesAt: diesAt() }) as const;
+    // So much can leave in a day with it from now on, so it has to fit into what may leave today.
+    if (primaryType === 'CardTerms' && text(message.holder).toLowerCase() !== wallet)
+      return { wallet, by: by(message.slot), to: shared.at.toLowerCase(), coin: dollars, amount: whole(message.limit) };
+    // A yes to one payment of somebody else, out of this wallet. It counts under that payment's own number.
+    if (primaryType === 'ApproveCardPayment')
+      return {
+        wallet,
+        by: { ...by(message.paymentId), yes: true },
+        to: shared.pay.toLowerCase(),
+        coin: dollars,
+        amount: whole(message.amount),
+      };
+  }
   const pays = (at: keyof typeof takenBy, nonce: unknown, what: { coin: unknown; to: unknown; amount: unknown }): Payment => ({
     wallet,
     by: { from: 'trading', nonce: Number(nonce), ...takenBy[at](Number(nonce)) },
@@ -413,7 +447,7 @@ export function whatLeaves(deps: {
   const knownOf = (userId: string): Known => {
     const shares = own.savings && dollars && { chainId: dollars.chainId, token: own.savings.poolOf(userId.toLowerCase()).toLowerCase() };
     const named = (words: string) => [...all, ...(shares ? [shares] : [])].find(({ token }) => words.toLowerCase().includes(token)) ?? null;
-    return { dollars, isDollars, named, savings: own.savings, shares };
+    return { dollars, isDollars, named, savings: own.savings, cards: own.cards, shares };
   };
   const staysTheirs = (userId: string, { by, wallet, to, coin, uncounted }: Payment): boolean =>
     ((by.from === 'trading' || uncounted === true) && to === wallet) ||
@@ -528,6 +562,7 @@ export function leavesFromSetting(at: {
       'protocol.dollars_invalid: PROTOCOL_DOLLARS is {"chainId", "token", "trading": [{"chainId", "token", "to"}], "spending": "TEST" or null, "savings": "TEST" or null}',
     );
   const { chainId, token, trading, spending, savings } = places.data;
+  const pay = payOnceAddress(lowerHex(token));
   const inPractice = () => {
     const borrower = privateKeyToAddress(practiceKey('borrower', secret));
     return {
@@ -545,6 +580,7 @@ export function leavesFromSetting(at: {
       trading,
       spending: spending === null ? null : testSpending,
       savings: savings === null ? null : inPractice(),
+      cards: { at: moreCardsAddress(pay).toLowerCase(), pay: pay.toLowerCase() },
     },
   };
 }

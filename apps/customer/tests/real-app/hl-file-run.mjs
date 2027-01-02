@@ -44,6 +44,9 @@ export function hlLiveKey(env = process.env) {
   return ofWallet(`0x${hex.toLowerCase()}`, (env[HL_WALLET_ENV] ?? '').trim());
 }
 
+/** TEST: the daily run's "somebody else" on Arbitrum Sepolia. It only gets paid, and what it got goes back by hand (hl-test-purse.mjs, `fetched`). */
+export const SOMEBODY = '9';
+
 /** Which of the daily run's TEST wallets signs. The others' keys follow from the stored one, so there is one secret to keep. */
 const HL_WALLET_ENV = 'HL_DAILY_WALLET';
 function ofWallet(key, wallet) {

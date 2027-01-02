@@ -1,4 +1,5 @@
 /** The way to money where the wallet is empty: how much of what lies in Spending or in trading comes here, what that costs and when it is here, all of it said before anything is agreed to. */
+import { canGo } from '../../../base/can-go.ts';
 import { noBetter, noLess } from '../../../base/cents.ts';
 import { NOT_YET } from '../../../base/known.ts';
 import { known, useLive, useNow } from '../../../base/use-live.ts';
@@ -24,8 +25,8 @@ export interface Source {
 export function sourceOf(ways: readonly Way[] | null): Source | null {
   for (const [from, name] of SOURCES) {
     const way = ways?.find((one) => one.from === from && one.to === 'wallet' && one.asset === 'USDC');
-    if (way && !way.off && way.most !== null && way.fee !== null && cmp(noBetter(way.most), noLess(way.fee)) > 0)
-      return { from, name, most: noBetter(way.most), fee: noLess(way.fee) };
+    if (way && !way.off && way.most !== null && way.fee !== null && cmp(noBetter(canGo(way) ?? '0'), noLess(way.fee)) > 0)
+      return { from, name, most: noBetter(canGo(way) ?? '0'), fee: noLess(way.fee) };
   }
   return null;
 }

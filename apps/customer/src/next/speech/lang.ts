@@ -1,4 +1,4 @@
-/** Which language the app and the dollar shop speak on this device: the one that was chosen on it, else the browser's. The head script asks the same (`app/boot.ts`). */
+/** Which language the app and its shops speak on this device: the one that was chosen on it, else the browser's. The head script asks the same (`app/boot.ts`). */
 import { useSyncExternalStore } from 'react';
 import { chosen, isLang, onChoice } from './chosen.ts';
 import type { Lang } from './speech.ts';

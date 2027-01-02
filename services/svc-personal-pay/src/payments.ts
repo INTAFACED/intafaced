@@ -4,13 +4,13 @@ import { isAddress, zeroAddress, type Address } from 'viem';
 import type { App } from './app.js';
 import { sees } from './app.js';
 import { transact, type Db } from './db.js';
-import { awake, FROZEN, heldBack } from './freeze.js';
+import { awake, FROZEN, heldBack, paysSomebody } from './freeze.js';
 import { hashOf, idFrom, nonceOf, ownId } from './ids.js';
 import { sumOf, toUnits } from './money.js';
 import { signedBy } from './network.js';
-import { askee, nameChanged, otherPerson, payee, payerOf, remember, walletOf, type Row, type Who } from './people.js';
+import { askee, nameChanged, otherPerson, payee, payerOf, remember, walletOf, type From, type Row, type Who } from './people.js';
 import { onePersonAtATime, seenNow, withMoney } from './purse.js';
-import { FEE, isHeld, isStill, paymentId, paymentsWhere, termsOf, type PaymentRow, type PaymentView } from './rows.js';
+import { FEE, isAnew, isHeld, isStill, paymentId, paymentsWhere, termsOf, type PaymentRow, type PaymentView } from './rows.js';
 import { billOf, DAY_MS, MOST_REMINDERS, nextReminder, paymentOf, readBy, type BillRow } from './views.js';
 
 export type Wallet = Row & { readonly wallet: Address };
@@ -55,7 +55,7 @@ interface Making {
   /** The id its creator chose, where they chose one. */
   readonly given?: string;
   readonly kind: PaymentRow['kind'];
-  readonly from: Wallet;
+  readonly from: Wallet & Partial<From>;
   readonly to: Payee;
   readonly creator: string;
   readonly units: bigint;
@@ -71,11 +71,11 @@ interface Making {
 }
 export async function addPayment(tx: Db, m: Making): Promise<void> {
   // Two accounts with one wallet would pay themselves.
-  if (m.from.wallet === m.to.wallet) throw new Refusal('personal_pay.yourself', 'This is your own wallet.');
+  if (m.from.wallet === m.to.wallet) throw yourself();
   await tx`
-    INSERT INTO payments (id, given, kind, creator, from_user, to_user, from_wallet, to_wallet, from_handle, to_handle, units, note, supplier, bill_id, repeat_id, place,
+    INSERT INTO payments (id, given, kind, creator, from_user, to_user, from_wallet, brought, brought_since, to_wallet, from_handle, to_handle, units, note, supplier, bill_id, repeat_id, place,
       valid_after, valid_before, nonce, request_hash)
-    VALUES (${m.id}, ${m.given ?? null}, ${m.kind}, ${m.creator}, ${m.from.user_id}, ${m.to.user_id}, ${m.from.wallet}, ${m.to.wallet}, ${m.from.handle}, ${m.to.handle},
+    VALUES (${m.id}, ${m.given ?? null}, ${m.kind}, ${m.creator}, ${m.from.user_id}, ${m.to.user_id}, ${m.from.wallet}, ${m.from.brought ?? false}, ${m.from.since ?? null}, ${m.to.wallet}, ${m.from.handle}, ${m.to.handle},
       ${m.units.toString()}, ${m.note}, ${m.supplier ?? false}, ${m.bill ?? null}, ${m.repeat ?? null}, ${m.place ?? null}, ${m.validAfter}, ${m.validBefore},
       ${nonceOf(m.id)}, ${m.hash})`;
 }
@@ -98,16 +98,31 @@ export async function mine(app: App, who: Who, id: string): Promise<PaymentView>
   if (!row) throw notFound();
   return row;
 }
+const otherWallet = () =>
+  new Refusal('personal_pay.other_wallet', 'This is paid from a different wallet. Open that one, then review it again. Nothing was sent.');
+const readAgain = () => over('The wallet was connected again since you read this. Nothing was sent. Look at it again.');
+const yourself = () => new Refusal('personal_pay.yourself', 'This is your own wallet.');
 /**
- * A request is for the person. When the app has given them another wallet since, they pay from that one: nobody has signed anything, and nothing has
- * moved, so its number is still free.
+ * The words are for the wallet that is open: `from`, or the one the app made for them, which can be another one than when they were asked. The token takes a
+ * number once from each wallet, so the same payment signed by two of them could be taken twice. So a request goes to another wallet only while nobody ever
+ * signed it, and in the same turn in which a signature is taken. Everything else stays with its wallet.
  */
-async function fromTheirWallet(app: App, who: Who, row: PaymentView): Promise<PaymentView> {
-  if ((row.kind !== 'ask' && row.kind !== 'share') || row.is_signed || row.seen !== null || row.outcome !== null) return row;
-  const { wallet } = await walletOf(app, who);
-  if (wallet === row.from_wallet) return row;
-  await app.sql`UPDATE payments SET from_wallet = ${wallet} WHERE id = ${row.id} AND NOT is_signed AND seen IS NULL AND outcome IS NULL AND to_wallet <> ${wallet}`;
-  return iPay(app, who, paymentId(row, who.id));
+async function fromTheirWallet(app: App, who: Who, row: PaymentView, from: string | undefined): Promise<PaymentView> {
+  if (row.is_signed || row.seen !== null || row.outcome !== null) return row;
+  if (isHeld(row) && row.kept_back_why !== null) throw heldBack(row.kept_back_why);
+  const { wallet, brought, since } = await payerOf(app, who, from);
+  if (wallet === row.to_wallet) throw yourself();
+  if (wallet !== row.from_wallet || brought !== row.brought || since?.getTime() !== row.brought_since?.getTime())
+    await transact(app.sql, async (tx) => {
+      await onePersonAtATime(tx, who.id);
+      await tx`
+        UPDATE payments SET from_wallet = ${wallet}, brought = ${brought}, brought_since = ${since}
+        WHERE id = ${row.id} AND NOT is_signed AND seen IS NULL AND outcome IS NULL AND kept_back_why IS NULL
+          AND (from_wallet = ${wallet} OR (kind IN ('ask', 'share') AND NOT signed_once))`;
+    });
+  const now = await iPay(app, who, paymentId(row, who.id));
+  if (now.from_wallet !== wallet && !now.is_signed) throw otherWallet();
+  return now;
 }
 /** One time of a repeat isn't theirs to pay alone, until a freeze kept it back. */
 async function iPay(app: App, who: Who, id: string): Promise<PaymentView> {
@@ -167,8 +182,9 @@ export async function createSend(
     // Only for a new one: what was made before is told whatever became of that wallet since.
     const me = await payerOf(app, who, input.from);
     const { time } = seenNow(app);
-    await awake(app, who.id);
-    const to = addressee(app, input.to) ?? (await payee(app, who, { typed: input.to, saw: input.sawChange }));
+    const address = addressee(app, input.to);
+    await awake(app, who.id, { pays: address === null });
+    const to = address ?? (await payee(app, who, { typed: input.to, saw: input.sawChange }));
     await withMoney(app, { id: who.id, wallet: me.wallet }, async (tx, enough) => {
       if (await known(tx)) return;
       await room(tx, who.id);
@@ -189,21 +205,27 @@ export async function createSend(
       });
     });
   }
-  return wordsFor(app, who, { id: input.id, again: true, saw: input.sawChange, savingsFirst: input.savingsFirst });
+  return wordsFor(app, who, { id: input.id, from: input.from, again: true, saw: input.sawChange, savingsFirst: input.savingsFirst });
 }
 
 /** What to sign. Nothing when it is signed already. `savingsFirst`: the wallet has it only when they sign, and then it is looked at in any case. */
 export async function wordsFor(
   app: App,
   who: Who,
-  { id, again = false, saw, savingsFirst }: { id: string; again?: boolean; saw?: string | undefined; savingsFirst?: boolean | undefined },
+  {
+    id,
+    from,
+    again = false,
+    saw,
+    savingsFirst,
+  }: { id: string; from?: string | undefined; again?: boolean; saw?: string | undefined; savingsFirst?: boolean | undefined },
 ): Promise<Words> {
-  const row = await fromTheirWallet(app, who, await iPay(app, who, id));
+  const row = await fromTheirWallet(app, who, await iPay(app, who, id), from);
   const [payment, paidTo] = [await seen(app, who, row), row.to_wallet];
   // Made before, and signed or over by now: the answer to the same call again is what became of it.
   if (row.is_signed || (again && row.outcome !== null)) return { payment, paidTo, toSign: [] };
   open(app, row);
-  await awake(app, who.id);
+  await awake(app, who.id, { pays: paysSomebody(row) });
   await lookedAt(app, [row], saw);
   if (!savingsFirst)
     await withMoney(app, { id: who.id, wallet: row.from_wallet }, (_, enough) => enough(BigInt(row.units), keptFor([row])));
@@ -275,10 +297,15 @@ async function writeDown(
   const [first] = fresh;
   const { promises } = app;
   // The words are the same as before the freeze, so the same signature fits. That they want it now has to be said beside it.
-  if (!payNow && fresh.some(isHeld)) throw heldBack();
+  // And of a wallet that isn't connected as it was then, it doesn't go at all: an old page can still have that first signature.
+  const held = (p: PaymentRow): boolean => isHeld(p) && (!payNow || p.kept_back_why !== null);
+  const kept = fresh.find(held);
+  if (kept) throw heldBack(kept.kept_back_why);
   for (const row of fresh) open(app, row);
   const good = await fitting(who, fresh, { signatures, data: (p) => app.network.payData(termsOf(p)) });
-  await awake(app, who.id);
+  await awake(app, who.id, { pays: fresh.some(paysSomebody) });
+  // Disconnected since they read it, or connected anew.
+  for (const row of fresh) if (row.brought && isAnew(row, (await payerOf(app, who, row.from_wallet)).since)) throw readAgain();
   return withMoney(app, { id: who.id, wallet: first.from_wallet }, async (tx, enough) => {
     // All of it is looked at again in here: whoever was a moment faster may have signed the very same, or something else, or taken this back.
     const now = new Map((await paymentsWhere(tx, tx`p.id IN ${tx(fresh.map((p) => p.id))}`)).map((p) => [p.id, p]));
@@ -288,9 +315,11 @@ async function writeDown(
     if (left.length === 0) return waitsAs([...now.values()]);
     for (const row of left) {
       if (row.outcome !== null || row.stop_asked_at !== null) throw takenBack();
-      if (!payNow && isHeld(row)) throw heldBack();
+      if (held(row)) throw heldBack(row.kept_back_why);
       open(app, row);
       if (row.from_wallet !== first.from_wallet) throw wrongSignature();
+      // Another page of theirs got its words under another connection meanwhile.
+      if (isAnew(row, fresh.find((p) => p.id === row.id)?.brought_since ?? null)) throw readAgain();
       const change = otherPerson(row.to_user, row.others);
       if (change !== null && change.sawChange !== row.saw_change) throw nameChanged(change, row.to_now);
     }
@@ -301,8 +330,8 @@ async function writeDown(
     for (const row of left) {
       const signature = good.get(row.id) ?? null;
       const [done] = await tx`
-        UPDATE payments SET ${no === null ? tx`signature = ${signature}` : tx`asked_signature = ${signature}, take_no = ${no}`}, signed_at = now(), said_no = NULL
-        WHERE id = ${row.id} AND NOT is_signed AND outcome IS NULL AND stop_asked_at IS NULL RETURNING id`;
+        UPDATE payments SET ${no === null ? tx`signature = ${signature}` : tx`asked_signature = ${signature}, take_no = ${no}`}, signed_at = now(), signed_once = true, said_no = NULL
+        WHERE id = ${row.id} AND from_wallet = ${row.from_wallet} AND NOT is_signed AND outcome IS NULL AND stop_asked_at IS NULL RETURNING id`;
       if (!done) throw takenBack();
       // Only now, when it is the person they know or they saw that it is another one.
       if (row.to_user !== null)

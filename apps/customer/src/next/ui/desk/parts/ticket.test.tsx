@@ -167,6 +167,7 @@ async function showTicket(
   next?: Who['next'],
   previewChanges?: Live<number>,
   ownRules?: Live<Rules>,
+  more?: Partial<Plug>,
 ) {
   const m = { ...market, ...rules };
   const now = set;
@@ -185,6 +186,7 @@ async function showTicket(
     ...(now ? { setting: () => now } : {}),
     stopEntries: live(true),
     ...left,
+    ...more,
     kept: keeps as NonNullable<Plug['kept']>,
     send: sendToExchange,
     preview: (draft: Draft) => {
@@ -248,6 +250,7 @@ test.each(['12', ''])('a fresh ticket offers a spread under Details with loss "%
     account: live({ ...account, hasPlacedOrder: false }),
   };
   await showTicket();
+  await slideTo('Loss');
   expect(sizeIn().textContent).toBe('Loss');
   await press('Details');
   const field = document.querySelector<HTMLInputElement>('.field:has(.unitNow) input')!;
@@ -267,6 +270,27 @@ test.each(['12', ''])('a fresh ticket offers a spread under Details with loss "%
   expect(review).not.toHaveBeenCalled();
 });
 
+// Catches: "% of equity" over buttons that are dollars, and dollars promised over percentages where the account's worth isn't known.
+test.each([
+  ['10000', 'Risk amount', ['$50.00', '$100.00', '$200.00']],
+  [null, 'Risk · % of equity', ['0.5%', '1%', '2%']],
+] as const)('the heading over the quick losses says what they are, with equity %s', async (equity, heading, choices) => {
+  document.getElementById('root')!.dataset.moneyMode = 'test';
+  left = {
+    mode: 'practice',
+    book: () => NOT_YET,
+    quote: () => live({ ...quote, high24h: '104', low24h: '96' }),
+    account: live({ ...account, equity, hasPlacedOrder: false }),
+  };
+  await showTicket();
+  await slideTo('Loss');
+  expect(sizeIn().textContent).toBe('Loss');
+  await press('Details');
+  const chips = document.querySelector('[data-size-chips]')!;
+  expect([...chips.querySelectorAll('button')].slice(0, 3).map((one) => one.textContent)).toEqual(choices);
+  expect(chips.previousElementSibling?.textContent).toBe(heading);
+});
+
 // Catches: an order that pays more to the book than in fees, with the one thing that helps hidden under Details, and a line that flickers with the book.
 test('a ticket says what the whole order slips at once, beside the spread, where that is more than its fee', async () => {
   document.getElementById('root')!.dataset.moneyMode = 'test';
@@ -278,6 +302,7 @@ test('a ticket says what the whole order slips at once, beside the spread, where
     account: live({ ...account, hasPlacedOrder: false }),
   };
   await showTicket();
+  await slideTo('Loss');
   const field = document.querySelector<HTMLInputElement>('.field:has(.unitNow) input')!,
     said = () => document.querySelector('.spreadField')?.textContent;
   act(() => field.focus());
@@ -348,10 +373,10 @@ test('a fresh practice ticket waits for a size after the first order and remembe
     expect(review).not.toHaveBeenCalled();
   };
   await page(false);
-  expect(pair()).toEqual(['Loss', '']);
+  expect(pair()).toEqual(['Dollars', '']);
   await type('2');
   const render = await page(false);
-  expect(pair()).toEqual(['Loss', '']);
+  expect(pair()).toEqual(['Dollars', '']);
   await type('2');
   await render({
     accepted: {
@@ -364,7 +389,7 @@ test('a fresh practice ticket waits for a size after the first order and remembe
       target: 'none',
     },
   });
-  expect(pair()).toEqual(['Loss', '2']);
+  expect(pair()).toEqual(['Dollars', '2']);
   await page(true);
   expect(pair()).toEqual(['USDC', '']);
   await empty();
@@ -514,6 +539,20 @@ test('a personal rule taking hold disables an enabled Review immediately without
   expect(action().disabled).toBe(true);
   expect(status()).toContain(words);
   await send();
+  expect(review).not.toHaveBeenCalled();
+});
+
+// Catches: an order that their own limit holds back going to its review, and a press on it that nobody hears.
+test('a button that their own day limit holds stays off and only takes note of the press', async () => {
+  const tried = vi.fn();
+  const code = 'trade.daily_loss_limit_reached';
+  says = { problems: [{ field: 'account', weight: 'stops', words: 'Your own limit is $50.', code }] };
+  await showTicket([], [], undefined, undefined, undefined, { tried });
+  const action = document.querySelector<HTMLButtonElement>('.orderAction button[type=submit]')!;
+  expect(action.getAttribute('aria-disabled')).toBe('true');
+  await act(async () => action.click());
+  expect(tried).toHaveBeenCalledTimes(1);
+  expect(tried.mock.calls[0]![0]).toMatchObject({ do: 'open', market: market.id });
   expect(review).not.toHaveBeenCalled();
 });
 

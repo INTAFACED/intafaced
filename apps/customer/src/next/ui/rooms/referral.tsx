@@ -1,6 +1,7 @@
 /** One question, once: whether we may be named as the one who brought them to the exchange. A no is kept, and nobody asks again. */
 import { useMemo, useState, type ComponentType, type JSX, type ReactNode } from 'react';
-import { pct } from '../columns/kit.tsx';
+import { cash, pct } from '../columns/kit.tsx';
+import { mul, sub } from '../../base/dec.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Plug } from '../../plug.ts';
@@ -26,7 +27,7 @@ export function AskReferral({
     set('asking');
     void refer().then(
       (no) => set(no ? { no: no.words } : 'ask'),
-      () => set({ no: 'No answer. Try again.' }),
+      () => set({ no: 'No response. Try again.' }),
     );
   };
   return (
@@ -35,8 +36,14 @@ export function AskReferral({
         <div className="tellme-said">
           <p>
             <span>
-              Name INTAFACED as your referral: the exchange takes {pct(takesOff, 0, false)} off its fees for you, and pays us{' '}
-              {pct(bringsUs, 0, false)} of what you pay there. You can do this once, and not change it later.
+              Set INTAFACED as your referrer: the exchange takes {pct(takesOff, 0, false)} off its fees for you, and pays us{' '}
+              {pct(bringsUs, 0, false)} of the fees you pay there. This can be set only once and can’t be changed later.
+            </span>
+          </p>
+          <p>
+            <span>
+              What changes: of every $100 in exchange fees you pay {cash(mul(sub('1', takesOff), '100', 'half-up'))}. Your trades, your
+              money and our own fee stay the same.
             </span>
           </p>
           {typeof is === 'object' ? <p role="status">{is.no}</p> : null}

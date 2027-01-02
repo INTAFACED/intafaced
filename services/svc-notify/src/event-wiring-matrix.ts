@@ -68,6 +68,12 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
       'Inbox row bank.shop.other_number for the owner of a shop whose name stands in a code that pays another number, once per number',
   },
   {
+    event: 'shopRefundAsked',
+    durable: 'notify-shop-refund-asked',
+    subject: 'intafaced.bank.shop_refund.requested',
+    effect: 'Inbox row bank.shop.refund_asked for the owner of a shop whose cashier asks for a refund, once per ask',
+  },
+  {
     event: 'billExpired',
     durable: 'notify-bill-expired',
     subject: 'intafaced.bank.bill.expired',
@@ -78,7 +84,7 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
     durable: 'notify-money-notice',
     subject: 'intafaced.money.notice.created',
     effect:
-      'Inbox row for whoever got money in their wallet or had some come back, and for the owner when a higher limit was asked for or stopped payments go again, once per notice. No phone is told',
+      'Inbox row for whoever got money in their wallet or had some come back, and for the owner when a higher limit was asked for, stopped payments go again or a payment with a card they shared waits for their yes, once per notice. Only the last one reaches a phone',
   },
   {
     event: 'payDepositCreditPosted',
@@ -178,7 +184,27 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
     event: 'venueUnwatched',
     durable: 'notify-venue-unwatched',
     subject: 'intafaced.trade.venue_unwatched.triggered',
-    effect: 'Urgent notice (push) that an account with an open trade can’t be read, once until it can again',
+    effect: 'Urgent notice (push) that an account with an open trade or a loan can’t be read, once until it can again',
+  },
+  {
+    event: 'venueWalkAwayBroken',
+    durable: 'notify-venue-walk-away',
+    subject: 'intafaced.trade.venue_walk_away.triggered',
+    effect: 'Urgent notice (push) that trades somebody walked away from aren’t covered as they were then, once for each time they left',
+  },
+  {
+    event: 'venueLoanSold',
+    durable: 'notify-venue-loan-sold',
+    subject: 'intafaced.trade.venue_loan_sold.triggered',
+    effect:
+      'One inbox row and push for each sale of the coins behind a loan: what was sold, what is owed less for it, and what is still owed',
+  },
+  {
+    event: 'venueLoanNear',
+    durable: 'notify-venue-loan-near',
+    subject: 'intafaced.trade.venue_loan_near.triggered',
+    effect:
+      'Urgent notice (push) that the coins behind a loan are near liquidation, once under 10%, 5% and 2% each until they are well away again',
   },
   {
     event: 'venueOrderStays',

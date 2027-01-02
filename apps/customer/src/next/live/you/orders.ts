@@ -64,7 +64,7 @@ import { lockEnds, lockWay, lockWords } from '../../base/sign-in-lock';
 import { PUSH_NEEDS_CODE } from '../../plug/person';
 import type { Answer, Ask, Before, Person, PersonOrder, Proof, Settings, Standing } from '../../plug/person';
 import { has, type Answer as Reading } from '../store';
-import { endedAt, hiddenMail, lockOf, secondStep, type Facts } from './facts';
+import { canUnfreeze, endedAt, hiddenMail, lockOf, ONLY_SUPPORT, secondStep, type Facts } from './facts';
 import { CAN } from './can';
 import { addPasskey, alone, needsProof, settle, startAuthenticator, type Approved, type OrProof } from './lock';
 import { approval, badCode, done, failed, mayHaveHappened, notYet, SIGN_IN_COPY, refused, secret, UNANSWERED, wordsOf } from './parts';
@@ -200,8 +200,8 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
           {
             because:
               answer.code === 'auth.mfa_invalid'
-                ? 'That code didn’t match. Show once more that it’s you, then type the newest one.'
-                : 'That took a while. Show once more that it’s you, then type the newest code.',
+                ? 'Wrong code. Confirm it’s you again, then enter the newest code.'
+                : 'Timed out. Confirm it’s you again, then enter the newest code.',
           },
           over,
         );
@@ -872,10 +872,10 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
           takes.push(
             'INTAFACED places no orders for you. Only a stop loss on a coin set or moved more than a day ago stays active. It sells that coin into your trading account.',
           );
+          takes.push('Copies and ideas that trade for you stop for good. What they hold stays open, with the stop loss it has.');
           takes.push('Your money stays in your own wallet and in your trading account.');
           if (order.do !== 'freeze' || order.why !== 'a break') takes.push(...(stopsToo?.says() ?? []));
-          if (f && f.passkeys.count === 0 && !f.authenticator.on)
-            takes.push('You have no passkey or authenticator. Without one, only Support can unfreeze your account.');
+          if (f && !canUnfreeze(f)) takes.push(ONLY_SUPPORT);
           break;
         case 'sign out the others':
           if (others === 0) no = 'Nobody else is signed in.';

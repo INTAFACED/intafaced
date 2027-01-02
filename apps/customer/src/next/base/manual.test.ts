@@ -35,8 +35,43 @@ it('answers anew when the pages come after the words', async () => {
   c.open();
   c.type('what is a trailing stop');
   expect(c.read().rows[0]?.note ?? '').not.toContain('A trailing stop does the same');
+  const { c: named } = box(true);
+  named.open();
+  named.type('What is your money doing?');
+  // Catches: the pages closing the actions somebody has just opened, or taking them back to the first row.
+  const { c: acting } = box(true);
+  acting.open();
+  acting.type('settings');
+  acting.toggle();
+  const acts = acting.read().menu!.acts;
+  expect(acts.length).toBeGreaterThan(0);
+  const { c: chosen } = box(true);
+  chosen.open();
+  chosen.type('settings');
+  chosen.choose(1);
+  const second = chosen.read().rows[1]!.id;
+  // A manual keyword can also be the name of a saved scan removed in another tab.
+  const { c: search } = box(false);
+  const scans = [{ id: 'scan-1', title: 'Morning', kind: 'scan' as const, go: vi.fn() }];
+  search.around({ here: () => null, open: vi.fn(), places: () => scans });
+  search.open('morning');
+  const selected = search.read().rows[0]!;
+  expect(selected.id).toBe('place:scan-1');
+  scans.pop();
+  search.run(selected);
+  expect(search.read().hint).toBe('It isn’t there any more.');
   await bringManual();
+  expect(search.read().hint).toBe('It isn’t there any more.');
+  expect(search.read().rows[0]).toMatchObject({ id: selected.id, gone: true });
   await vi.waitFor(() => expect(c.read().rows[0]!.note).toContain('A trailing stop does the same'));
+  await vi.waitFor(() => expect(named.read().rows[0]!.id).toBe('place:manual-money'));
+  expect(acting.read().menu?.acts).toEqual(acts);
+  expect(chosen.read().at).toBe(1);
+  expect(chosen.read().rows[1]!.id).toBe(second);
+  // An Enter that was on its way to the row before doesn't open the page that took its place.
+  named.run(named.read().rows[0]);
+  expect(named.read().hint).toContain('just changed');
+  expect(manual.read()).toBeNull();
 });
 
 // Catches: a question about a word that Search leaves without an answer, or whose answer doesn't lead on to the page.
@@ -154,4 +189,20 @@ it('finds the page about safe money by that name, and still answers whether it i
   expect(questionOf('safe money')).toBeNull();
   expect(questionOf('is my money safe')?.intent).toBe('safety');
   expect(questionOf('is my safe money ok')?.intent).toBe('safety');
+});
+
+// Catches: "What is your money doing?" answered with the week's result, and "how do I borrow" without the page that says how.
+it.each([false, true])('opens a page by its whole title, and puts it under how to do the same thing (phone: %s)', async (phone) => {
+  const { c } = box(phone);
+  await bringManual();
+  c.open();
+  const wrong: string[] = [];
+  for (const { id, title, asked } of manual.heads()) {
+    c.type(title);
+    const rows = c.read().rows.map((one) => one.id);
+    if (asked.includes(title.toLowerCase()) ? !rows.includes(`place:manual-${id}`) : rows[0] !== `place:manual-${id}`) wrong.push(title);
+  }
+  expect(wrong).toEqual([]);
+  c.type('how do I borrow');
+  expect(c.read().rows.at(-1)?.id).toBe('place:manual-borrow');
 });

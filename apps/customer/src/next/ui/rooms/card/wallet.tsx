@@ -19,13 +19,19 @@ type PaneOf = ComponentType<{ className: string; label: string; children: ReactN
 export function WalletRoom({
   engine,
   back,
+  others,
   Pane,
   phone,
+  shares = false,
 }: {
   engine: CardPart;
-  back: (() => void) | undefined;
+  back?: (() => void) | undefined;
+  /** Their older cards, a line each. Without one, `back` alone leads away from here. */
+  others?: ReactNode;
   Pane: PaneOf;
   phone?: boolean;
+  /** They came to share a card: its form is open, and on the phone it stands first. */
+  shares?: boolean;
 }) {
   const wallet = engine.walletCard!;
   const [view, show] = useState<WalletCardView | null>(null);
@@ -69,6 +75,7 @@ export function WalletRoom({
 
   return (
     <div className={phone ? 'cdp' : engine.moreCards ? 'cd three' : 'cd first'}>
+      {phone && shares ? <More engine={engine} Pane={Pane} shares /> : null}
       <Pane className="cd-card" label="Wallet card">
         <Plate
           engine={engine}
@@ -117,13 +124,18 @@ export function WalletRoom({
             {busy ? 'Waiting for your wallet' : view?.pending ? 'Waiting for confirmation' : 'Reading your card'}
           </p>
         ) : null}
-        {back ? (
+        {others ? (
+          <>
+            <h2>Other cards</h2>
+            {others}
+          </>
+        ) : back ? (
           <button type="button" className="m-copy" onClick={back}>
             Other cards
           </button>
         ) : null}
       </Pane>
-      <More engine={engine} Pane={Pane} />
+      {phone && shares ? null : <More engine={engine} Pane={Pane} shares={shares} />}
     </div>
   );
 }

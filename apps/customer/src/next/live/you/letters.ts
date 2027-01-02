@@ -8,6 +8,8 @@ import {
   SUPPORT_CREATE,
   SUPPORT_LIST_COMMENTS,
   SUPPORT_LIST_MINE,
+  SUPPORT_RATE,
+  SUPPORT_RATING,
 } from '@intafaced/contracts/support-customer-procedures';
 import type { SupportComment, SupportTicket } from '@intafaced/contracts/support';
 import type { ApiClient } from '../../../shared/api';
@@ -33,6 +35,8 @@ const WORDS: Readonly<Record<string, string>> = {
   'support.not_found': 'This message isn’t on your account.',
   'support.settle.refused': 'Our team is working on it, so it can’t be closed yet. Reply if it is resolved.',
   'support.transition_same_status': 'It is already closed.',
+  'support.already_rated': 'You already told us how this went.',
+  'support.rate_status_refused': 'This message is open again. Tell us once it is resolved.',
   'support.transition_illegal': 'It can’t be closed right now. Tell us in a reply.',
 };
 const CODE = /\bsupport(?:\.[a-z0-9_]+)+/;
@@ -44,6 +48,11 @@ export function notSent(one: Failed): Answer {
   if (code) return refused(code, WORDS[code] ?? 'That can’t be done right now. Nothing was sent. Try again in a minute.');
   return refused('letter', wordsOf(one));
 }
+
+/** Our service counts from one to five. They are asked for a yes or a no, so the ends of it are sent, and the middle counts as a yes. */
+const SCORE = { yes: 5, no: 1, least: 3 } as const;
+type Said = 'helped' | 'did not help' | 'not said';
+const saidOf = (row: { score: number } | null): Said => (row === null ? 'not said' : row.score >= SCORE.least ? 'helped' : 'did not help');
 
 const TITLE = 80;
 /** What a letter is called: its first line, or as many whole words of it as fit. */
@@ -119,6 +128,27 @@ export function createLetters({ api, userId, own }: { api: () => ApiClient; user
     );
     return { read: lines.read, watch: lines.watch, again: read.again };
   });
+  const rating = perKeyLately((id: string) => {
+    const read = own<{ said: Said }>(
+      `letter-rated-${id}`,
+      async (signal) => {
+        const now = await api().call(
+          SUPPORT_RATING,
+          { ticketId: id },
+          { signal, accept: (row) => row === null || (row.ticketId === id && row.userId === who()) },
+        );
+        // An answer that is empty counts as none, so "nothing yet" has a word of its own from here on.
+        return now.ok ? { ok: true, data: { said: saidOf(now.data) } } : now;
+      },
+      LIST_MS,
+      'What you said of it can’t be read right now.',
+    );
+    const said = live<Said>(
+      (get) => get(userId) ?? '',
+      (get) => map(get(read.now), (now) => now.said),
+    );
+    return { read: said.read, watch: said.watch, again: read.again };
+  });
   /** The name each text goes out under, until it has arrived. */
   const names = new Map<string, string>();
   const nameOf = (text: string): string => {
@@ -168,6 +198,17 @@ export function createLetters({ api, userId, own }: { api: () => ApiClient; user
       const answer = await api().call(SUPPORT_CLOSE, { ticketId: id, clientRequestId: `close:${id}` }, { accept: (row) => row.id === id });
       mine.again();
       return answer.ok ? done('Closed.') : notSent(answer);
+    },
+    rated: (id) => rating(id),
+    async rate(id, helped) {
+      const user = who(),
+        answer = await api().call(
+          SUPPORT_RATE,
+          { ticketId: id, score: helped ? SCORE.yes : SCORE.no, clientRequestId: `rate:${id}:${helped ? 'yes' : 'no'}` },
+          { accept: (row) => row.ticketId === id && row.userId === user },
+        );
+      rating(id).again();
+      return answer.ok ? done('Sent.') : notSent(answer);
     },
   };
 }

@@ -8,13 +8,14 @@ import { pretendFrontDoor } from '@intafaced/feature-test-kit';
 import { Dice } from '@intafaced/pretend-chain';
 import postgres from 'postgres';
 import { A_DAY, GONE } from './allowance.js';
-import { opensTransfers, saysWhy, settles, type BankDay, type BankDayOptions } from './day.js';
+import { PATIENT_MS, opensTransfers, saysWhy, settles, type BankDay, type BankDayOptions } from './day.js';
 import { amountOf, Look, OURS } from './look.js';
 import { centsOf, dollars, strangers, type Card, type Somebody } from './people.js';
 import { Paydays } from './paydays.js';
 import { Shops } from './shops.js';
 import { DAY_MS, fewest, pause, Story } from './story.js';
 import { BankTown } from './town.js';
+import type { Station } from '../power.js';
 import { Clock } from './year.js';
 
 export interface MonthOptions extends BankDayOptions {
@@ -77,10 +78,6 @@ async function each<T>(all: readonly T[], most: number, does: (one: T) => Promis
   };
   await Promise.all(Array.from({ length: most }, worker));
 }
-/**
- * After a try that broke off the bank keeps its place in the day until it has looked, for a minute at most, and says so: "try again in a minute".
- */
-const PATIENT_MS = 90_000;
 /** Whoever has so much unclear puts the phone away for today. */
 const PATIENCE = 4;
 const HOUR = 3_600_000;
@@ -96,7 +93,6 @@ class Town {
   private day = 0;
   private readonly clock: Clock;
   private isOpen = false;
-  private starting: Promise<void> | null = null;
   constructor(
     private readonly story: Story,
     private readonly look: Look,
@@ -317,11 +313,21 @@ class Town {
   }
   private async holdsUp(away: ReturnType<Town['weather']>['away']): Promise<void> {
     const { at: town } = this.story;
-    while (this.isOpen) {
-      if (!town.bank.on && away !== 'bank') this.starting ??= town.bank.start().finally(() => (this.starting = null));
-      if (away !== 'money') for (const station of town.wallets?.stations ?? []) if (!station.on) await station.start();
+    // Each by itself: whoever isn't ready because another one is away would wait for it for ever, if that one only came after it.
+    const starting = new Map<Station, Promise<void>>();
+    let failed: unknown = null;
+    while (this.isOpen || starting.size > 0) {
+      for (const station of [...(away === 'bank' ? [] : [town.bank]), ...(away === 'money' ? [] : (town.wallets?.stations ?? []))])
+        if (!station.on && !starting.has(station))
+          starting.set(
+            station,
+            station
+              .start()
+              .catch((err: unknown) => void (failed ??= err))
+              .finally(() => starting.delete(station)),
+          );
+      if (failed !== null) throw failed;
       if (town.wallets !== null) await town.wallets.grows();
-      await this.starting;
       await pause(300);
     }
   }
@@ -640,18 +646,25 @@ class Town {
           }
         });
         const came = story.people.flatMap((one) => [...one.funds, ...one.arrivals]);
-        const sure = sumOf(came.filter(({ took }) => took === true).map(({ cents }) => cents));
-        const open = sumOf(came.filter(({ took }) => took === null).map(({ cents }) => cents));
-        sums.came = sure;
+        sums.came = sumOf(came.filter(({ took }) => took === true).map(({ cents }) => cents));
+        // Whoever locked their phone before they heard of a top-up can't ask. The partner has it in its own list, under its name, or it never came.
+        for (const who of story.people) {
+          const unheard = who.funds.filter(({ took }) => took === null);
+          if (unheard.length === 0) continue;
+          const moves = await story.at.partner('/moves', who.id);
+          if (moves === null) isRead = false;
+          for (const one of unheard) if (moves?.some(({ key }) => key === `pay-in:${who.id}|${one.key}`) === true) sums.came += one.cents;
+        }
         // What went home is looked for on the network, and not in what the bank says about it.
         if (wallets !== null && wallets.pay !== null) {
           for (const who of story.people) sums.home += wallets.hasMore(who);
-          sums.paid += wallets.inContract + wallets.withPartners(story.people);
+          sums.paid += wallets.elsewhere(story.people);
         }
-        return isRead && (open === 0n ? all() === sure : all() >= sure && all() <= sure + open);
+        return isRead && all() === sums.came;
       },
       30_000,
     );
+    for (const text of wallets?.strange.splice(0) ?? []) story.wrong('1 every cent', text, text);
     if (all() !== sums.came)
       story.wrong(
         '1 every cent',
@@ -718,6 +731,7 @@ export async function playMonth(options: MonthOptions): Promise<Month> {
     story.step = days + 1;
     story.opensAll();
     await story.starts();
+    await town.shops.allBack();
     await town.allHome();
     await settles(story, { look, night: town.night }, saysWhy(book));
   } catch (err) {

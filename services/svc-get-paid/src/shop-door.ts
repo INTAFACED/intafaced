@@ -15,15 +15,16 @@ import {
 } from '@intafaced/get-paid-contract';
 import type { Address } from 'viem';
 import type { App } from './app.js';
-import { takenBy } from './buys.js';
 import { transact, type Db } from './db.js';
 import type { Settings } from './env.js';
 import { hashOf, idFrom, newCode, ownId } from './ids.js';
 import { sumOf, toAmount } from './money.js';
 import { madeBefore, notFound, positive } from './offers.js';
-import { ownersOf, walletOf, type Who } from './people.js';
+import { isPaidNow, isStillPaid, paidWallet } from './paid-into.js';
+import type { Who } from './people.js';
 import { oneAtATime } from './purse.js';
 import { cameUnits, isSold, wholes, type OfferRow, type Whole } from './rows.js';
+import { takenBy, type Taken } from './taken.js';
 import { cameTo, iso, transactionOf } from './views.js';
 
 interface ShopRow {
@@ -93,7 +94,7 @@ export async function createShop(
   { id, ...asked }: { id: string; name: string; site: string; hook?: string | undefined },
 ): Promise<{ shop: Shop; key: string | null }> {
   // All of its money goes there for as long as the key stands.
-  const { wallet } = await walletOf(app, who, true);
+  const { into: wallet } = await paidWallet(app, who, true);
   const site = siteFrom(asked.site);
   const hook = asked.hook ?? null;
   if (hook !== null && !mayBeSent(app.settings, hook))
@@ -104,6 +105,8 @@ export async function createShop(
     await oneAtATime(tx, `leader:${who.id}`);
     const [known] = await tx<ShopRow[]>`SELECT * FROM shops WHERE given = ${id} AND owner = ${who.id}`;
     if (madeBefore(known, hash)) return false;
+    if (!(await isStillPaid(tx, who.id, wallet)))
+      throw new Refusal('get_paid.over', 'You just changed the wallet you’re paid into. Try again.');
     const [{ n } = { n: 0 }] = await tx<{ n: number }[]>`SELECT count(*)::int AS n FROM shops WHERE owner = ${who.id} AND ended_at IS NULL`;
     if (n >= MOST_SHOPS) throw new Refusal('get_paid.too_many', 'You have a lot of shops connected. End one of them first.');
     await tx`
@@ -151,12 +154,14 @@ export async function createOrder(app: App, shop: ShopRow, { order: ref, ...aske
   const [before] = await known(app.sql);
   if (madeBefore(before, hash)) return orderNow(app, before?.offer_id ?? '');
   // The key is older than this moment, and nobody is signed in who could be asked.
-  if (!(await ownersOf(app, shop.to_wallet)).includes(shop.owner))
-    throw new Refusal('get_paid.no_wallet', 'The seller has another wallet now. Connect the shop again.');
+  const elsewhere = () => new Refusal('get_paid.no_wallet', 'The seller has another wallet now. Connect the shop again.');
+  if (!(await isPaidNow(app, shop.owner, shop.to_wallet))) throw elsewhere();
   const id = await transact(app.sql, async (tx) => {
     await oneAtATime(tx, `shop:${shop.id}`);
     const [theirs] = await known(tx);
     if (theirs && madeBefore(theirs, hash)) return theirs.offer_id;
+    await oneAtATime(tx, `leader:${shop.owner}`);
+    if (!(await isStillPaid(tx, shop.owner, shop.to_wallet))) throw elsewhere();
     const [{ n } = { n: 0 }] = await tx<{ n: number }[]>`
       SELECT count(*)::int AS n FROM shop_orders s JOIN offers o ON o.id = s.offer_id
       WHERE s.shop_id = ${shop.id} AND NOT s.quiet AND o.state = 'open' AND o.due_at > now()`;
@@ -189,7 +194,7 @@ export async function endOrder(app: App, shop: ShopRow, ref: string): Promise<Sh
     if (!offer) throw notFound();
     if (offer.state === 'ended') return;
     const taken = await takenBy(tx, offer);
-    if (taken !== null)
+    if (taken === 'paid' || taken === 'busy')
       throw new Refusal('get_paid.over', taken === 'paid' ? 'This is paid already.' : 'Somebody is paying this at this moment.');
     await tx`UPDATE offers SET state = 'ended' WHERE id = ${id}`;
   });
@@ -206,7 +211,7 @@ export async function ordersOf({ sql }: App, who: Who) {
 /** What there is to say about it, out of its payments alone. */
 function standingOf(
   app: App,
-  { ref, offer, all, taken }: { ref: string; offer: OfferRow; all: readonly Whole[]; taken: 'paid' | 'busy' | null },
+  { ref, offer, all, taken }: { ref: string; offer: OfferRow; all: readonly Whole[]; taken: Taken },
 ): Omit<ShopOrder, 'version' | 'at'> {
   const lines = all
     .flatMap(cameTo)

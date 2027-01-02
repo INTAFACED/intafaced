@@ -139,6 +139,7 @@ it('a supplier that stays silent keeps nothing, and its late code changes nothin
       address: supplier.address,
       shops: supplier.shops,
       make: async (order) => (asked.push(order), Promise.reject(new Error('asked again'))),
+      found: async (order) => (asked.push(order), Promise.reject(new Error('asked again'))),
     },
     new Box('x'),
   );
@@ -225,6 +226,56 @@ it('a freeze after the signature asks no supplier, and the dollars go back once'
     w.thawed.delete(lea.id);
   }
 });
+
+// Catches: the supplier has done it, its answer got lost, and a freeze then lets the dollars go back.
+it.each(['frozen now', 'frozen and open again', 'nobody can say', 'stopped for everybody', 'past the time for asking'] as const)(
+  'what the supplier did before its answer got lost stays paid, once: %s',
+  async (then) => {
+    const may = await w.person('may', { dollars: 30 });
+    const supplier = passes().supplier;
+    const [tell, found] = [supplier.make.bind(supplier), supplier.found.bind(supplier)];
+    const told: string[] = [];
+    let isSilent = true;
+    supplier.make = async (order) => {
+      told.push(order.id);
+      await tell(order);
+      throw new Error('the answer got lost');
+    };
+    supplier.found = (order) => (isSilent ? Promise.reject(new Error('not now')) : found(order));
+    const turns = async (id: string) => {
+      await w.app.sql`UPDATE shop_passes SET asked_at = NULL WHERE id = ${id}`;
+      await w.rounds(4);
+    };
+    try {
+      const id = await buys(may, chosen('coffee-two', '10'));
+      await until('the supplier to have done it', async () => told.length, { good: (n) => n === 1 });
+      if (then === 'nobody can say') w.freezeSilent = true;
+      else if (then === 'stopped for everybody') w.halted = true;
+      else if (then !== 'past the time for asking') w.frozen.add(may.id);
+      if (then === 'frozen and open again') {
+        w.frozen.delete(may.id);
+        w.thawed.set(may.id, new Date());
+      }
+      // While they don't answer it is open, and nobody says that it is paid or back.
+      await turns(id);
+      if (then === 'past the time for asking') await w.app.sql`UPDATE spends SET open_for = open_for * 3 WHERE id = ${id}`;
+      await turns(id);
+      expect([(await w.ok(may, call.SPEND_READ, { at: { id } })).state, told]).toEqual(['held', [id]]);
+      isSilent = false;
+      await turns(id);
+      await is(may, id, 'paid');
+      await w.wait(301n);
+      await w.rounds(3);
+      expect([(await w.ok(may, call.SPEND_READ, { at: { id } })).state, told, await w.balance(may)]).toEqual(['paid', [id], usd(20)]);
+    } finally {
+      Object.assign(supplier, { make: tell, found });
+      w.frozen.delete(may.id);
+      w.freezeSilent = false;
+      w.halted = false;
+      w.thawed.delete(may.id);
+    }
+  },
+);
 
 it('two servers that ask for the same pass at once get one, with one code', async () => {
   const fay = await w.person('fay', { dollars: 30 });

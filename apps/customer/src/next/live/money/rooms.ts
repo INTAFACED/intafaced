@@ -33,6 +33,7 @@ import { ownFee } from '../moves/sending/own-fee';
 import { soonOf } from '../moves/sending/pace';
 import { ownRate } from '../moves/coin-figures';
 import { costOf, keeperOf, stays } from '../moves/sending/ways';
+import { asKnown } from '../market';
 import { answered, api, firstStep, owner, read, venueSays, venueStatus } from '../services';
 import { all, derive, has, kept, lazyLive, live, LOADING, map, perKey, perKeyLately, perObject, type Answer, type Get } from '../store';
 import { walked, type Ended, type Unshared, type Untold } from '../trades-of';
@@ -52,8 +53,8 @@ import {
 } from './activity';
 import { COPY_UNREAD, copyStands } from './copied';
 import { unexplained } from './coins';
-import { becauseOf, flying, gaps, holdings, mayLeave, places } from './index';
-import { listed, passing, type Listed } from './lists';
+import { becauseOf, elsewhere, flying, gaps, holdings, landed, mayLeave, places } from './index';
+import { feeCoinFrom, listed, passing, type Listed } from './lists';
 import { recalled } from './recalled';
 import { isFlying, movesOf, peopleOf } from './moves';
 import type { Moved } from './moved';
@@ -334,6 +335,11 @@ const resultsFor = perKey((range) => {
     });
   });
 });
+/**
+ * Why no calendar can be made of these lines. An unknown wallet charge affects only its own period (`Day.missingFees`); every other missing input still blocks
+ * it. One place for Activity and for Search: one old charge emptied Search for good while Activity went on (#23192).
+ */
+const uncountable = (rows: readonly Row[]): string | null => uncounted(rows.filter((one) => !one.missingFee));
 const daysFor = perKey((key) => {
   const [range, by] = key.split(' ') as [Range, 'day' | 'week' | 'month'];
   const days = kept(({ rows, trades, since, today }: Pick<Told, 'rows' | 'trades'> & { since: Time; today: Time }) =>
@@ -353,9 +359,9 @@ const daysFor = perKey((key) => {
     const first = Math.max(earliest - 1, time - LONG[range] * 86_400_000);
     // the first day is a whole one, like all the others: it says so, and every list of days then has the same sum for it
     const since = begins(has(past) ? Math.min(first, within(past.value, range)[0]!.t) : first, by);
-    const why = uncounted(now.value.rows.filter((one) => one.at >= since));
-    if (why !== null) return { missing: 'unread', why };
     const { rows, trades } = now.value;
+    const why = uncountable(rows.filter((one) => one.at >= since));
+    if (why !== null) return { missing: 'unread', why };
     return { ...now, value: days({ rows, trades, since, today: begins(time, 'day') }) };
   });
 });
@@ -367,9 +373,8 @@ const daysFor = perKey((key) => {
 const drawnOf = kept(
   ({ rows, trades, untold, gaps, today }: Pick<Told, 'rows' | 'trades' | 'untold' | 'gaps'> & { today: Time }): Drawn => {
     const { lines, more } = activityOf(rows, {}, PAGE, gaps, today);
-    // An unknown wallet charge affects only its period. Other missing inputs still block a complete reading.
-    const why = rows.find((row) => row.uncounted && !row.missingFee)?.uncounted;
-    if (why) return { days: [], weeks: [], uncounted: why, trades, untold, lines, more, gaps };
+    const why = uncountable(rows);
+    if (why !== null) return { days: [], weeks: [], uncounted: why, trades, untold, lines, more, gaps };
     let first = today;
     for (const at of bookedOf(rows)) if (at < first) first = at;
     const by = (one: 'day' | 'week') => daysOf(rows, trades, first, today, one);
@@ -431,7 +436,9 @@ const years = part((get): Answer<readonly Year[]> => {
 
 export const payPlan = part(paydaySummary);
 export const payFills = part((get) => map(get(listed), ({ fills }) => account.fillsOf(fills)));
-const moves = part((get): Answer<readonly Move[]> => map(get(listed), ({ moved }) => movesOf(moved, Date.now(), flies(get))));
+const moves = part((get): Answer<readonly Move[]> =>
+  map(get(listed), ({ moved }) => movesOf(moved, Date.now(), flies(get), [...someRead(get(landed))])),
+);
 /** Without the trades, which can take a while: those of the exchange's lists that say what came into trading and what left it, or nothing. */
 const crossed = part((get): Answer<readonly Move[]> =>
   map(get(passing), (rows) => movesOf(rows, Date.now()).filter((one) => one.from.where === 'trading' || one.to.where === 'trading')),
@@ -593,11 +600,18 @@ const fees = part((get): Answer<Fees> => {
   });
 });
 
-/** Nobody is asked before there is money to trade with, or once the exchange knows who brought them. */
+/** So many trades they closed before we ask: who never traded can't know what an exchange's fee is, and this answer stands for good. */
+const TRADED = 10;
+/** Nobody is asked before they have traded for a while, without money to trade with, or once the exchange knows who brought them. */
 const referral = part((get): Answer<Referral | null> => {
-  if (!get(venueStatus).up?.referralCode) return { value: null, at: 0 };
-  return all([account.summary(get), account.referral(get)], (now, { referredBy, takesOff, pays }) =>
-    !referredBy && (dec(account.worthNow(now)) ?? ZERO) > ZERO ? { takesOff, bringsUs: pays } : null,
+  const none = { value: null, at: 0 };
+  if (!get(venueStatus).up?.referralCode) return none;
+  // Beside a copied account the trades in the lists are somebody else's.
+  const copied = copyStands(get);
+  if (!has(copied)) return copied;
+  if (copied.value) return none;
+  return all([account.summary(get), account.referral(get), asKnown(get(everyTrade))], (now, { referredBy, takesOff, pays }, { length }) =>
+    !referredBy && length >= TRADED && (dec(account.worthNow(now)) ?? ZERO) > ZERO ? { takesOff, bringsUs: pays } : null,
   );
 });
 
@@ -707,7 +721,9 @@ export const moneyWith = (sending: Sending = closed, taxAs?: Money['taxAs']): Mo
   places,
   mayLeave,
   gaps,
+  elsewhere,
   ways,
+  feeCoinFrom,
   moves,
   crossed,
   move: moveOn,

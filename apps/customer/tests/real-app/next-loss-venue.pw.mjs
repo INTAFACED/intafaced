@@ -190,7 +190,7 @@ test('J-derivatives-35 #4 a stopped trader can still cancel, move the stop and c
       expect(sent.length).toBeGreaterThan(0);
       expect(new Set(sent).size).toBe(sent.length);
     };
-    await action({ page, list: 'Open orders', button: page.getByRole('button', { name: 'Cancel ETH target', exact: true }) }, '3600');
+    await action({ page, list: 'Open orders', button: page.getByRole('button', { name: 'Cancel ETH take profit', exact: true }) }, '3600');
     await expect.poll(orders, wait).toHaveLength(1);
     const removed = (await record(owner, '/order-history')).map((h) => h.order).find((o) => o.venueOrderId === sale.venueOrderId);
     expect(removed.status).toBe('canceled');

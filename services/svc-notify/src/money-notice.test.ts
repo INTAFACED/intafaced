@@ -52,6 +52,28 @@ it('says that money came and that a limit was raised, each once and in words', a
   expect(categoryFromKind('money.got')).toBe('orders');
 });
 
+// Catches: somebody at a till whose question nobody hears of in time, or hears of twice, and an amount on the screen of whoever hides them.
+it('tells only the owner of a shared card that a payment waits for their yes, once, also with fills switched off', async () => {
+  const [store, bus] = [new MemoryNotifyStore(), new MemoryEventBus('svc-money')];
+  await subscribeNotificationEvents(bus, new NotifyService(store));
+  for (const _ of [1, 2])
+    await bus.publish(
+      'moneyNotice',
+      { noticeKey: 'asks:spend:1:0', userId: ALICE, kind: 'card_asks', amount: '50', holdsFrom: null, at: AT },
+      { idempotencyKey: crypto.randomUUID() },
+    );
+  const { items } = await store.list({ userId: ALICE, limit: 50, unreadOnly: false });
+  expect(items.map(({ href, severity }) => [href, severity])).toEqual([['/my/card', 'action']]);
+  const [one] = items;
+  expect(one && renderInboxCopy(one, 'en')).toEqual({
+    title: '$50.00 waits for your yes',
+    body: 'Somebody wants to pay with a card you shared. Without an answer within five minutes, nothing is paid.',
+  });
+  expect(one && renderQuiet(one, 'en')?.title).toBe('$•••• waits for your yes');
+  expect(one && isPushAlwaysKind(one.kind)).toBe(true);
+  expect((await store.list({ userId: BOB, limit: 50, unreadOnly: false })).items).toEqual([]);
+});
+
 // Catches: a rent that didn’t go out and nobody heard of, one told twice after a restart or to somebody else, and a name or an amount on a locked screen.
 it('tells only the owner of a bill that it didn’t go out, once, and opens its receipt', async () => {
   const [store, bus] = [new MemoryNotifyStore(), new MemoryEventBus('svc-bank')];
@@ -75,6 +97,24 @@ it('tells only the owner of a bill that it didn’t go out, once, and opens its 
   expect(of(now).map((one) => renderInboxCopy(one, 'en').title)).toEqual(['A bank payment didn’t go out']);
   // The same words everywhere, so there is nothing a phone would have to hide. Switching fills off doesn’t silence it.
   expect(items.every((one) => renderQuiet(one, 'en') === null && isPushAlwaysKind(one.kind))).toBe(true);
+  expect((await store.list({ userId: BOB, limit: 50, unreadOnly: false })).items).toEqual([]);
+});
+
+// Catches: a guest who waits at the till while the owner hears nothing, hears it twice, or opens the wrong shop, and an amount on a hidden screen.
+it('tells only the owner that a cashier asks for a refund, once, and opens that sale', async () => {
+  const [store, bus] = [new MemoryNotifyStore(), new MemoryEventBus('svc-bank')];
+  await subscribeNotificationEvents(bus, new NotifyService(store));
+  const [askId, saleId] = [crypto.randomUUID(), crypto.randomUUID()];
+  const ask = { askId, userId: ALICE, saleId, cashier: 'Ketut', amount: 'Rp 405,000', dollars: false };
+  for (const _ of [1, 2]) await bus.publish('shopRefundAsked', ask, { idempotencyKey: crypto.randomUUID() });
+  const { items } = await store.list({ userId: ALICE, limit: 50, unreadOnly: false });
+  expect(items.map((one) => [renderInboxCopy(one, 'en').body, one.href, one.severity])).toEqual([
+    ['Ketut asks to give Rp 405,000 of a sale back. Only you can do it. Nothing has gone back yet.', `/my/shop/${saleId}`, 'action'],
+  ]);
+  expect(renderQuiet(items[0]!, 'en')?.body).toBe('Ketut asks to give •••• of a sale back. Only you can do it. Nothing has gone back yet.');
+  expect(isPushAlwaysKind(items[0]!.kind)).toBe(true);
+  await bus.publish('shopRefundAsked', { ...ask, askId: crypto.randomUUID(), dollars: true }, { idempotencyKey: crypto.randomUUID() });
+  expect((await store.list({ userId: ALICE, limit: 50, unreadOnly: false })).items.map(({ href }) => href)).toContain(`/my/till/${saleId}`);
   expect((await store.list({ userId: BOB, limit: 50, unreadOnly: false })).items).toEqual([]);
 });
 

@@ -12,7 +12,7 @@ import { useState, type JSX } from 'react';
 import type { Draft } from '../../plug.ts';
 import type { ActivityAsk } from '../../plug/money.ts';
 import { AGAIN, useAgain } from './again.ts';
-import { aloneBut, staysWords, useAlone } from './alone.ts';
+import { aheadOf, aloneBut, staysWords, useAlone } from './alone.ts';
 import { stopToSet } from './one-line.ts';
 import { NOT_PUBLISHED, PENDING, booked, listed } from './cents.ts';
 import {
@@ -118,7 +118,7 @@ export function Activity(): JSX.Element {
                   ) : l.pending ? (
                     <span className="dim">{PENDING}</span>
                   ) : (
-                    <Made what={l.what} words={l.words} amount={brought(l)} coin={inCoin(l)} />
+                    <Made what={l.what} words={l.words} amount={brought(l)} coin={inCoin(l)} savings={l.savings} />
                   )
                 }
                 c={<span className="old">{hour(l.at)}</span>}
@@ -298,7 +298,7 @@ export function Next(): JSX.Element {
     <>
       <Head face={<Sign of="clock" />} name="Upcoming" sub="Scheduled activity and price triggers" />
       <div className="body">
-        {leaving ? <Words>{(staysWords(leaving, walk) + aloneBut(walk)).trim()}</Words> : null}
+        {leaving ? <Words>{(staysWords(leaving, walk) + aloneBut(walk) + aheadOf(walk)).trim()}</Words> : null}
         {press ? <Row id="stop" to={press.page} face={<Sign of="shield" />} name={press.act} /> : null}
         {timed.length ? (
           <>

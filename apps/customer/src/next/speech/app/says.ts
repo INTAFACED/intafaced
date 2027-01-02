@@ -6,9 +6,15 @@
 /** Stands for an element in the middle of a sentence: "We sent a code to <b>…</b>." */
 const FIRST = 0xe000,
   ELEMENT = /[\ue000-\uefff]/;
+/** Stands for a name that somebody typed, while the sentence around it is looked for. */
+const TYPED = 0xf000,
+  TYPED_MANY = 0x800,
+  IS_TYPED = /[\uf000-\uf7ff]/g;
 const LETTERS = /\p{L}{2}/u;
 /** A word of English that isn't a name: what is filled in may not hold one, or half a sentence would be Spanish and half of it not. */
 const ENGLISH_WORD = /(?:^|[\s(“"‘/])[a-z]{2,}/;
+/** The number of an order, "da2d09bc-1-3": no word, whichever letters it begins with. */
+const IS_ID = /^(?=\S*\d)[\da-f]{6,}(?:-\d+)*$/;
 /** A word that stands for something else is no name either: "It has no stop" isn't about a coin called It. */
 const PRONOUN =
   /(?:^|\s)(?:It|They|This|That|These|Those|You|We|One|Both|Each|None|Nothing|Nobody|The|Your|Its|Their|Our)$|^(?:The|Your|Its|Their|Our|This|That|No)\s/;
@@ -82,26 +88,34 @@ interface Pattern {
   readonly weight: number;
 }
 export interface Said {
-  /** The text in Spanish, or the very same text. */
+  /** The text in the list's language, or the very same text. */
   (text: string): string;
   /** Like it, and null where a word of it isn't on the list. */
   whole(text: string): string | null;
-  /** A word that means something else on a button: "Ask" beside "Pay" asks somebody for money, and in an order book it is a price. */
+  /**
+   * A word that means something else on a button: "Ask" beside "Pay" asks somebody for money, and in an order book it is a price.
+   * Where such a word stands in an element inside the button, that element says so with `data-verb`.
+   */
   press(text: string): string | null;
   /** For what is written past React: what was said already is left alone. */
   late(text: string): string;
+  /** Names that people typed, all there are now: none of them is ever said in another language, by itself or in a sentence. */
+  keep(names: ReadonlySet<string>): void;
   /** What was asked for and stayed English. */
   readonly missed: ReadonlySet<string>;
 }
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 /** "SOL order" is "Orden de SOL" by itself, and in the middle of a sentence "tu orden de SOL". */
 const LABEL = /^(?:Orden|Órdenes|Stop|Take|Objetivo|Objetivos)(?= )/;
+/** What becomes of one trade in "what if", and what isn't in that sum. */
+const EACH =
+  /^\S.* (?:is liquidated|ends at its [a-z ]+|isn’t counted|isn’t in this|be ruled out)$|^(?:what|a part of what) you own can’t be read now$/;
 const MOST = 6_000;
 /** As many signs stand written in a pattern that is a sentence by itself. */
 const SENTENCE = 14;
 
-/** `markets`: names that are an English word too, such as Gold or Strategy. */
-export function saidBy(list: Readonly<Record<string, string>>, markets: readonly string[] = []): Said {
+/** `markets`: names that are an English word too, such as Gold or Strategy. `day`: a day in the list's language. */
+export function saidBy(list: Readonly<Record<string, string>>, markets: readonly string[] = [], day: typeof dayOf = dayOf): Said {
   const names = new Set(markets),
     /** Every word the screens write small. "Review" in "Review order" is one of them, so it is no coin, and that order isn't "orden de Review". */
     plain = new Set(
@@ -125,6 +139,12 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
     found = new Map<string, string | null>(),
     missed = new Set<string>(),
     told = new Set<string>();
+  let typed: ReadonlySet<string> = new Set(),
+    /**
+     * The ones that are looked for inside a sentence too, the longest first. A single small word such as "rent" is mostly a word of ours there, and a note
+     * that says "BTC" means the coin.
+     */
+    inside: readonly string[] = [];
   for (const [key, says] of Object.entries(list)) {
     const english = flat(key);
     if (!english.includes('{')) {
@@ -163,9 +183,14 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
   /** What is filled in: a figure and a name stay, a word that is on the list is said, and with any other word the sentence isn't ours. */
   const gap = (text: string, as: string): string | null => {
     const name = as.replace(/\d+$/, '');
+    // "At Late Opening" isn't "At {price}".
+    if ((name === 'price' || name === 'shown') && (typed.has(text) || text.search(IS_TYPED) >= 0)) return null;
+    if (typed.has(text)) return text;
     // An address and somebody's @name hold no word of a sentence.
     if (/^(?:@\w+|0x\w+…?\w*)$/.test(text)) return text;
     // Somebody's own name, or "the leader" where there is none.
+    // "Saturday 2 Jan was your worst day": that is a day, whoever may be called like one.
+    if (name === 'name' && /\d/.test(text) && day(text)) return day(text);
     if (name === 'name') return /^the /.test(text) ? whole(text) : speaks(text, true) ? null : text;
     if (/^(?:coin|base|market|symbol)(?:Of)?$/.test(name))
       return /^\S+(?: \S+){0,3}$/.test(text) &&
@@ -177,11 +202,31 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
         ? text
         : null;
     if (name === 'booked' && !/[\d•]/.test(text)) return null;
+    // "That is $5 in BTC, $2 in savings and $1 in ETH": each of them by itself.
+    if (name === 'items') {
+      const apart = text.includes('; '),
+        and = / or \S+(?: \S+)?$/.test(text) ? 'o' : 'y',
+        parts = text.split(apart ? '; ' : /, | (?:and|or) /).map((part) => whole(part) ?? gap(part, 'coin'));
+      if (parts.some((part) => part === null)) return null;
+      return apart || parts.length < 2 ? parts.join('; ') : `${parts.slice(0, -1).join(', ')} ${and} ${parts.at(-1)!}`;
+    }
+    // "close half of BTC, at 62,000": what a waiting order does, each part of it from the list.
+    if (name === 'act') {
+      const parts = text.split(', ').map((part) => whole(part) ?? (/^[\d.,]+(?:×| [\p{Lu}\d]+)$/u.test(part) ? part : null));
+      return parts.some((part) => part === null) ? null : parts.join(', ');
+    }
+    // An example of what can be typed stays as it is typed: an order is read in English.
+    if (name === 'line') return text;
     if (!LETTERS.test(text)) return text;
+    // "This account: the stop loss on BTC …" goes on with a sentence that begins large where it stands alone.
+    if (name === 'words' && /^\p{Ll}/u.test(text)) {
+      const sentence = whole(text) ?? whole(text[0]!.toUpperCase() + text.slice(1));
+      if (sentence) return sentence[0]!.toLowerCase() + sentence.slice(1);
+    }
     return whole(text) ?? (name === 'words' || ENGLISH_WORD.test(text) || speaks(text, false) ? null : text);
   };
   const look = (text: string): string | null => {
-    const hit = exact.get(text) ?? dayOf(text);
+    const hit = exact.get(text) ?? day(text);
     if (hit !== null && hit !== undefined) return hit;
     // "↓ Buy 0.0075" on a chart is the label of a level that lies further down than the picture.
     if (/^[↑↓] \p{Lu}/u.test(text)) {
@@ -200,7 +245,12 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
       const [, ...by] = test.exec(text) ?? [];
       if (!by.length || (!labels && by.some((it) => it.includes(' · ')))) continue;
       // "Last {when}" is no sentence yet: with a word filled in, "Last week" has to be on the list itself, or it would be glued from two halves.
-      if (weight < SENTENCE && !by.some((it) => !LETTERS.test(it) || /\d/.test(it) || names.has(it) || !speaks(it, false))) continue;
+      if (
+        weight < SENTENCE &&
+        !gaps.includes('line') &&
+        !by.some((it) => !LETTERS.test(it) || /\d/.test(it) || names.has(it) || !speaks(it, false))
+      )
+        continue;
       const filled = new Map<string, string>();
       if (
         !gaps.every((name, i) => {
@@ -230,34 +280,61 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
     // "Long · 5× · BTC" is three labels, and two sentences are two.
     for (const [cut, glue] of [
       [' · ', ' · '],
-      [/(?<=[.?!]) (?=[\p{Lu}\d“$])/u, ' '],
+      [/(?<=[.?!]) (?=[\p{Lu}\d“$≈])/u, ' '],
     ] as const) {
       const parts = text.split(cut);
       if (parts.length < 2) continue;
       const all = parts.map((part) =>
-        LETTERS.test(part) ? (whole(part) ?? (ENGLISH_WORD.test(part) || PRONOUN.test(part) ? null : part)) : part,
+        LETTERS.test(part) && !IS_ID.test(part) ? (whole(part) ?? (ENGLISH_WORD.test(part) || PRONOUN.test(part) ? null : part)) : part,
       );
       if (all.every((part) => part !== null) && all.some((part, i) => part !== parts[i])) return all.join(glue);
+    }
+    // "BTC is liquidated, ETH ends at its stop loss": what happens to each trade, one after the other. Each has to be on the list.
+    const each = text.split(', ');
+    if (each.length > 1 && each.every((part) => EACH.test(part))) {
+      const all = each.map(whole);
+      if (all.every((part) => part !== null)) return all.join(', ');
     }
     if (text.endsWith(':')) {
       const label = whole(text.slice(0, -1));
       if (label) return `${label}:`;
     }
+    // An answer is put together from sentences that are kept without their full stop.
+    if (/[^.]\.$/.test(text)) {
+      const sentence = whole(text.slice(0, -1));
+      if (sentence) return /[.?!]$/.test(sentence) ? sentence : `${sentence}.`;
+    }
     return null;
+  };
+  /** "Opening" is a word of ours and Late Opening is a shop: its name is taken out of the sentence first, and put back as it was typed. */
+  const lookAround = (text: string): string | null => {
+    const here = inside.filter((name) => text.includes(name));
+    if (!here.length) return look(text);
+    const names: string[] = [],
+      masked = text.replace(new RegExp(`(?<![\\p{L}\\p{N}])(?:${here.map(escaped).join('|')})(?![\\p{L}\\p{N}])`, 'gu'), (name) =>
+        names.length < TYPED_MANY ? String.fromCharCode(TYPED + names.push(name) - 1) : name,
+      );
+    if (!names.length) return look(text);
+    const it = LETTERS.test(masked) ? look(masked) : null;
+    if (it !== null) return it.replace(IS_TYPED, (sign) => names[sign.charCodeAt(0) - TYPED]!);
+    // A note may also be "Bitcoin", and "Buy Bitcoin" is still a sentence of ours. It counts only with every name in it as it was.
+    const plainly = look(text);
+    return plainly !== null && names.every((name) => plainly.includes(name)) ? plainly : null;
   };
   function whole(text: string): string | null {
     const key = flat(text);
     if (!LETTERS.test(key)) return null;
+    if (typed.has(key)) return key;
     let it = found.get(key);
     if (it === undefined) {
-      it = look(key);
+      it = lookAround(key);
       if (found.size > MOST) {
         found.clear();
         told.clear();
       }
       found.set(key, it);
       if (it !== null) told.add(it);
-      if (it === null && missed.size < MOST) missed.add(key);
+      if (it === null && missed.size < MOST && key.search(IS_TYPED) < 0) missed.add(key);
     }
     return it;
   }
@@ -269,7 +346,16 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
   return Object.assign(said, {
     whole,
     missed,
-    press: (text: string) => exact.get(`button: ${text}`) ?? null,
+    keep: (names: ReadonlySet<string>) => {
+      const was = typed;
+      typed = new Set([...names].map(flat).filter((name) => LETTERS.test(name)));
+      inside = [...typed]
+        .filter((name) => /\s/.test(name) || !(plain.has(name) || /^[A-Z\d]{2,10}$/.test(name)))
+        .sort((a, b) => b.length - a.length);
+      const other = [...typed].filter((name) => !was.has(name)).concat([...was].filter((name) => !typed.has(name)));
+      for (const text of found.keys()) if (other.some((name) => text.includes(name))) found.delete(text);
+    },
+    press: (text: string) => (typed.has(flat(text)) ? null : (exact.get(`button: ${text}`) ?? null)),
     late: (text: string) => (told.has(flat(text)) ? text : said(text)),
   });
 }
@@ -286,9 +372,11 @@ const HEARD = [
   'placeholder',
   'alt',
   'label',
+  // A column's name that the style sheet writes in front of its figure on a narrow screen.
+  'data-name',
 ];
 /** What stands in these is no text of ours. */
-const OWN = new Set(['style', 'script', 'textarea', 'input', 'code', 'pre']);
+export const OWN: ReadonlySet<string> = new Set(['style', 'script', 'textarea', 'input', 'code', 'pre']);
 
 /** The children of an element with their words said. Each element keeps its place among them, so none is built anew and no field loses the hand. */
 export function childrenSaid(all: readonly unknown[], said: Said): readonly unknown[] {
@@ -378,7 +466,8 @@ export function propsSaid(type: unknown, props: Record<string, unknown>, said: S
   // A choice without a value has its text as its value: what the app is told stays what it was.
   if (type === 'option' && props.value === undefined && (typeof children === 'string' || Array.isArray(children)))
     put('value', Array.isArray(children) ? children.filter((it) => it !== null && typeof it !== 'boolean').join('') : children);
-  if (typeof children === 'string') put('children', (type === 'button' ? said.press(children) : null) ?? said(children));
+  if (typeof children === 'string')
+    put('children', (type === 'button' || props['data-verb'] ? said.press(children) : null) ?? said(children));
   else if (Array.isArray(children)) {
     // Words that were handed on by a component stand among the others as a list of their own.
     const inner = children.map((it) => (Array.isArray(it) ? same(it, childrenSaid(it, said)) : it));

@@ -30,10 +30,14 @@ const part_service_procedures: readonly ProcedureRecord[] = [
   m_service_procedures.PARTNER_DESK_TERMS_OF_ACCOUNT,
   m_service_procedures.PARTNER_DESK_PLACED_ELSEWHERE,
   m_service_procedures.PARTNER_DESK_GROUP_BY_CODE,
-  m_service_procedures.PARTNER_DESK_LEADERS_PART,
   m_service_procedures.PARTNER_DESK_GROUP_OF_ACCOUNT,
   m_service_procedures.PARTNER_DESK_JOIN_FROM_APP,
   m_service_procedures.PARTNER_DESK_LEAVE_FROM_APP,
+  m_service_procedures.PARTNER_DESK_LEADERS_PART,
+  m_service_procedures.PARTNER_DESK_GROUPS_LED,
+  m_service_procedures.PARTNER_DESK_START_FROM_APP,
+  m_service_procedures.PARTNER_DESK_GROUP_PAGE,
+  m_service_procedures.PARTNER_DESK_CHANGE_GROUP_PAGE,
 ];
 
 /** Every call recorded in this package. */

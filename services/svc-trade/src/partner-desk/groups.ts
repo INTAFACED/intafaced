@@ -5,13 +5,22 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { requireScope, type Principal, type Scope } from '@intafaced/auth';
 import { groupCodeSchema, groupJoinSchema, groupLeaveSchema, type GroupInvite } from '@intafaced/contracts/trade-venue-groups';
+import {
+  groupPageAskSchema,
+  groupPageWriteSchema,
+  groupStartSchema,
+  type GroupPage,
+  type GroupResults,
+  type LedGroup,
+} from '@intafaced/contracts/trade-group-page';
 import { formatAmount, max, parseAmount, type Amount } from '@intafaced/ledger-client/money';
-import type { GroupInApp } from '@intafaced/partner-desk-contract';
+import { groupName, leaderName, tidyName, type GroupInApp } from '@intafaced/partner-desk-contract';
 import type { z } from 'zod';
 import { privateRead, privateWrite, publicRead } from '../route-inventory.js';
 import { UserVenueDoorError, type UserVenueDoor } from '../venue/user-venue-door.js';
 import { venueRefusalReply } from '../venue/user-venue-rest.js';
 import { DeskRefused, DeskUnavailable, withLeadersPart, type DeskGroups, type LeaderParts } from './desk-terms.js';
+import { readGroupResults } from './group-results.js';
 
 /** The market a newcomer lands on. Its fee is what the page names. */
 const FIRST_MARKET = 'BTC-PERP';
@@ -27,6 +36,12 @@ const REFUSED: Readonly<Record<string, string>> = {
   'invite.not_found': NO_GROUP,
   'member.earns_from_desk': 'This group pays your wallet, so you can’t trade in it yourself.',
   'member.already_in_a_desk': 'You trade in another group now. Leave that one first.',
+  'desk.not_found': 'You don’t lead this group. Nothing was changed.',
+  'page.changed': 'This page was changed on another device. Look at it as it is now, then change it.',
+  'desk.name_taken': 'You already have a group with this name. Choose another one.',
+  'desk.name_not_yours': 'Members would take this name for INTAFACED or the exchange. Choose a name of your own.',
+  'desk.name_someone_elses': 'Another group or leader goes by this name already. Choose another one.',
+  'account.not_on_venue': 'Your wallet has no account at the exchange yet. Put money in first, then start your group.',
 };
 const CHANGED = 'What a trade costs changed after you opened this. Read it again, then join.';
 
@@ -75,7 +90,12 @@ export interface GroupsDeps {
   readonly door: Pick<UserVenueDoor, 'mostOfOurFee' | 'publicFees' | 'publishedBuilderAddress' | 'readableAccount' | 'venue'>;
 }
 
+/** A page that many members open at once asks the exchange for its leader's trades once a minute. */
+const RESULTS_KEPT_MS = 60_000;
+const RESULTS_KEPT_MOST = 500;
+
 export class Groups {
+  private readonly results = new Map<string, { at: number; read: Promise<GroupResults> }>();
   constructor(private readonly deps: GroupsDeps) {}
 
   private async fee(): Promise<Fee> {
@@ -99,6 +119,45 @@ export class Groups {
 
   invite = async (code: string): Promise<GroupInvite | null> => this.shown(await this.deps.desk.byCode(code));
   mine = async (owner: string): Promise<GroupInvite | null> => this.shown(await this.deps.desk.ofAccount(owner.toLowerCase()));
+
+  /** What stands on the group's page, to its leader and its members of now. Who that is, svc-partner-desk answers each time. */
+  page = async (owner: string, code: string): Promise<GroupPage | null> =>
+    (await this.deps.desk.page({ account: owner.toLowerCase(), code })).page;
+  async change({ owner, code, version, change }: z.output<typeof groupPageWriteSchema>): Promise<GroupPage | null> {
+    return (await this.deps.desk.changePage({ account: owner.toLowerCase(), code, version, change })).page;
+  }
+
+  /** The groups this wallet leads. */
+  led = (owner: string): Promise<readonly LedGroup[]> => this.deps.desk.led(owner.toLowerCase());
+  async start({ owner, name, ledBy }: z.output<typeof groupStartSchema>): Promise<readonly LedGroup[]> {
+    const [called, by] = [groupName.safeParse(tidyName(name)), leaderName.nullable().safeParse(ledBy === null ? null : tidyName(ledBy))];
+    if (!called.success)
+      throw no('refused', 409, 'A group’s name has at most 60 letters, numbers and plain signs, and begins with a letter or a number.');
+    if (!by.success) throw no('refused', 409, 'Your own name here has at most 40 letters, numbers and plain signs.');
+    const made = await this.deps.desk.start({ account: owner.toLowerCase(), name: called.data, ledBy: by.data });
+    return [made, ...(await this.led(owner)).filter((one) => one.code !== made.code)];
+  }
+
+  /** How the leader trades: to members only while the leader shows it, and to the leader always, so that they see first what would be shown. */
+  async howTheyTrade(owner: string, code: string): Promise<{ shown: boolean; results: GroupResults | null }> {
+    const { page, leader } = await this.deps.desk.page({ account: owner.toLowerCase(), code });
+    if (!page || !leader || !(page.results || page.leads)) return { shown: false, results: null };
+    return { shown: page.results, results: await this.resultsOf(leader) };
+  }
+  private resultsOf(leader: string): Promise<GroupResults> {
+    const now = Date.now(),
+      kept = this.results.get(leader);
+    if (kept && now - kept.at < RESULTS_KEPT_MS) return kept.read;
+    const read = (async () => {
+      const { door } = this.deps;
+      return readGroupResults(await door.venue(), await door.readableAccount(leader, null), new Date(now));
+    })();
+    const one = { at: now, read };
+    read.catch(() => this.results.get(leader) === one && this.results.delete(leader));
+    if (this.results.size >= RESULTS_KEPT_MOST) this.results.clear();
+    this.results.set(leader, one);
+    return read;
+  }
 
   /** The part of our fee that a leader gets where nothing else was agreed, as a share of one. */
   leadersPart = async (): Promise<string | null> => {
@@ -188,7 +247,34 @@ export function attachGroupRoutes(
   );
   app.get<{ Querystring: { owner?: string } }>('/api/v1/groups/mine', readsTheirs, async (req, reply) => {
     if (!admit(req, reply, 'trade:read')) return;
-    return answer(reply, async (on) => ({ group: await on.mine(read(groupLeaveSchema.shape.owner, req.query.owner)) }));
+    return answer(reply, async (on) => {
+      const owner = read(groupLeaveSchema.shape.owner, req.query.owner);
+      const [group, led] = await Promise.all([on.mine(owner), on.led(owner)]);
+      return { group, led };
+    });
+  });
+  app.get('/api/v1/groups/page', readsTheirs, async (req, reply) => {
+    if (!admit(req, reply, 'trade:read')) return;
+    return answer(reply, async (on) => {
+      const { owner, code } = read(groupPageAskSchema, req.query);
+      return { page: await on.page(owner, code) };
+    });
+  });
+  app.get('/api/v1/groups/results', readsTheirs, async (req, reply) => {
+    if (!admit(req, reply, 'trade:read')) return;
+    return answer(reply, async (on) => {
+      const { owner, code } = read(groupPageAskSchema, req.query);
+      return on.howTheyTrade(owner, code);
+    });
+  });
+  // The body holds a whole desk at most: `GROUP_DESK_SIZE_MAX`.
+  app.post('/api/v1/groups/page', { ...changesTheirs, bodyLimit: 200_000 }, async (req, reply) => {
+    if (!admit(req, reply, 'trade:write')) return;
+    return answer(reply, async (on) => ({ page: await on.change(read(groupPageWriteSchema, req.body)) }));
+  });
+  app.post('/api/v1/groups/led', changesTheirs, async (req, reply) => {
+    if (!admit(req, reply, 'trade:write')) return;
+    return answer(reply, async (on) => ({ led: await on.start(read(groupStartSchema, req.body)) }));
   });
   app.post('/api/v1/groups/mine', changesTheirs, async (req, reply) => {
     if (!admit(req, reply, 'trade:write')) return;

@@ -2,6 +2,7 @@ import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import { parseAmount, type Amount } from '@intafaced/ledger-client/money';
 import { bookFee } from './builder-fee-poster.js';
 import type { BuilderFeeReconLine, BuilderFeeReconVenue } from './builder-fee-recon.js';
+import type { ForgottenOrder } from '../partner-desk/forgotten-orders.js';
 import type { BuilderFeeStore } from './builder-fee-store.js';
 
 const amountOf = (line: BuilderFeeReconLine): Amount => parseAmount(line.venueAmount ?? '0');
@@ -16,11 +17,26 @@ function forgotten(venue: ReadVenue, late: readonly BuilderFeeReconLine[], cameB
   if (venue.venueTotals.state !== 'known') return [];
   return venue.venueTotals.rows.flatMap(({ assetId, venueEarned, ledgerEarned }) => {
     const of = (lines: readonly BuilderFeeReconLine[]) => lines.filter((one) => one.assetId === assetId);
-    const unknown = of(venue.lines).filter((one) => one.status === 'not_our_order' && new Date(one.filledAt) < cameBackAt);
+    const unknown = of(venue.lines).filter((one) => one.status === 'not_our_order' && new Date(one.orderedAt ?? one.filledAt) < cameBackAt);
     const missing = parseAmount(venueEarned) - parseAmount(ledgerEarned) - sum(of(late));
     return missing > 0n && sum(unknown) === missing ? unknown : [];
   });
 }
+
+const accountOf = (venueId: string, line: BuilderFeeReconLine) => {
+  const [owner = '', subAccount = null] = line.venueAccount.split('/');
+  return { venueId, owner, subAccount };
+};
+
+/** The orders behind these fees, for the leaders' desk. */
+export const forgottenOrders = (venueId: string, lines: readonly BuilderFeeReconLine[]): readonly ForgottenOrder[] =>
+  lines
+    .toSorted((a, b) => b.filledAt.localeCompare(a.filledAt))
+    .flatMap((line) =>
+      line.venueClientOrderId === null
+        ? []
+        : [{ account: accountOf(venueId, line), venueClientOrderId: line.venueClientOrderId, firstFilledAt: new Date(line.filledAt) }],
+    );
 
 type ReadVenue = Extract<BuilderFeeReconVenue, { state: 'read' }>;
 
@@ -29,7 +45,14 @@ type ReadVenue = Extract<BuilderFeeReconVenue, { state: 'read' }>;
  * on from its last fill, and after a comeback those on orders we have forgotten. Each goes under its fill's own key, so once.
  */
 export async function bookFoundFees(
-  deps: { readonly ledger: RecipePoster; readonly store: BuilderFeeStore; readonly now: () => Date; readonly cameBackAt: Date | null },
+  deps: {
+    readonly ledger: RecipePoster;
+    readonly store: BuilderFeeStore;
+    readonly now: () => Date;
+    readonly cameBackAt: Date | null;
+    /** The leaders' desk has forgotten the same orders. */
+    readonly tellLeadersDesk?: ((forgotten: readonly BuilderFeeReconLine[]) => Promise<void>) | undefined;
+  },
   venue: ReadVenue,
 ): Promise<{ readonly late: number; readonly forgotten: number }> {
   const late = venue.lines.filter((one) => one.status === 'not_in_ledger');
@@ -40,12 +63,14 @@ export async function bookFoundFees(
     for (const line of lines) {
       const { fillId, assetId, userId } = line;
       if (userId === null) continue;
-      const [owner = '', subAccount = null] = line.venueAccount.split('/');
-      const account = { venueId: venue.venueId, owner, subAccount };
+      const account = accountOf(venue.venueId, line);
       const fee = { venueId: venue.venueId, fillId, userId, account, assetId, amount: amountOf(line), filledAt: new Date(line.filledAt) };
       if ((await bookFee(deps, fee)) === 'posted') count += 1;
     }
     return count;
   };
-  return { late: await booked(late), forgotten: await booked(lost) };
+  const lateOnes = await booked(late);
+  // First the desk: once the fee is booked, nobody here looks at the order any more. A crash in between only tells it again.
+  if (lost.length > 0) await deps.tellLeadersDesk?.(lost);
+  return { late: lateOnes, forgotten: await booked(lost) };
 }

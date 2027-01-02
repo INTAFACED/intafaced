@@ -1,5 +1,5 @@
 import type { FastifyBaseLogger } from 'fastify';
-import type { PauseReader } from '@intafaced/feature-kit';
+import type { PauseReader, StopReader, WalletStandsReader } from '@intafaced/feature-kit';
 import type { Sql } from './db.js';
 import type { Settings } from './env.js';
 import type { Head, Network } from './network.js';
@@ -19,6 +19,10 @@ export interface App {
   readonly savings: Savings | null;
   /** Whether a person froze their account. Asked right before anything of theirs goes out. */
   readonly freeze: PauseReader;
+  /** Whether a wallet that somebody brought is still theirs, connected and allowed. Asked in the same moment, for whatever leaves one. */
+  readonly wallets: WalletStandsReader;
+  /** Whether payments are stopped for everybody. Asked in the same moment, for whatever pays somebody. */
+  readonly stop: StopReader;
   readonly settings: Settings['env'];
   readonly log: Pick<FastifyBaseLogger, 'warn' | 'error' | 'info'>;
   /** The newest blocks, and when we saw them. */

@@ -86,6 +86,14 @@ export type Happened =
       /** The block it is in, where the service says it. */
       readonly block?: number;
     };
+export interface PaidIn {
+  readonly asset: string;
+  readonly amount: Dec;
+  readonly from: string;
+  readonly at: Time;
+  readonly tx: string;
+  readonly block: number;
+}
 export interface WaitingDeed {
   readonly id: string;
   readonly deed: Deed;
@@ -125,6 +133,8 @@ export interface Account {
   readonly owner: string;
   /** It is open whose this account is. Until then nothing leaves and nothing is set, by any key. Null: it isn't. */
   readonly restsUntil: Time | null;
+  /** What was paid into it from `since` on, up to `block`, of these coins. Absent: the service doesn't say it. */
+  readonly came?: { readonly since: Time; readonly assets: readonly string[]; readonly all: readonly PaidIn[] };
   readonly coins: readonly Coin[];
   /** In dollars, together. Null: a part of it isn't known. */
   readonly inside: Dec | null;
@@ -301,6 +311,8 @@ export interface ProtectedReviewed {
   readonly waits: number | null;
   /** Something they confirmed before hasn't gone through yet, and a stop takes its place. */
   readonly instead?: true;
+  /** The same thing was asked of a wallet that they brought, and it gave no answer. Its request can still be open there, beside this one. */
+  readonly open?: true;
   readonly until: Time;
 }
 export type ProtectedOutcome =

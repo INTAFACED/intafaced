@@ -15,6 +15,8 @@ use svc_bank::transfers::{
 mod availability;
 #[path = "due_time.rs"]
 mod due_time;
+#[path = "set_aside.rs"]
+mod set_aside;
 
 thread_local! { static CLOCK: Cell<i64> = const {Cell::new(0)}; }
 fn at(date: &str) -> i64 {

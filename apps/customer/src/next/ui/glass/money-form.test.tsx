@@ -57,7 +57,7 @@ test.each([
         startedAt: 0,
         endedAt: null,
         state: 'moving',
-        now: { where: 'trading', words: 'The exchange is being asked to send it.' },
+        now: { where: 'trading', words: 'Requested from the exchange.' },
         steps: [],
         needs: null,
       }),
@@ -734,8 +734,66 @@ test('the file of a month has a row of its own under the figures', () => {
   expect(box.querySelector('.mo-line')?.textContent).toBe('Opening balance1 Dec, 00:00 UTC$100.00');
   expect([...box.querySelectorAll('.mo-line')].map((one) => one.textContent)).toContain('Correction+$0.17');
   expect(box.querySelector('.mo-line button')).toBeNull();
-  expect(box.querySelector('.mo-foot button')?.textContent).toBe('Save it as a file');
+  expect(box.querySelector('.mo-foot button')?.textContent).toBe('Export as a file');
   act(() => root.unmount());
+});
+
+// Catches: eleven lines of a month printed over each other, and "You have now" behind the note (#22828). The heights are those of the card at 1440 × 900.
+test.each([
+  ['eleven lines with a note', { savings: '3.2', apart: '-12.5', corrected: '0.17' }, 86, true],
+  ['eight lines', {}, 30, false],
+] as const)('a month whose lines don’t fit one under the other has two columns: %s', (_, more, foot, two) => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      readonly #tell: (told: readonly unknown[]) => void;
+      constructor(tell: (told: readonly unknown[]) => void) {
+        this.#tell = tell;
+      }
+      observe(): void {
+        this.#tell([]);
+      }
+      unobserve(): void {}
+      disconnect(): void {}
+    },
+  );
+  const high = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
+    return this.classList.contains('mo-in') ? 194 : this.classList.contains('mo-foot') ? foot : 0;
+  });
+  const month = partial<Statement>({
+      id: '2026-12',
+      name: 'December 2026',
+      from: Date.UTC(2026, 11, 1),
+      running: true,
+      start: '100',
+      end: '95.87',
+      in: '10',
+      out: '-2',
+      trading: '-5',
+      coins: '1',
+      funding: '-1',
+      fees: '-1',
+      note: 'TEST',
+      ...more,
+    }),
+    plug = partial<Plug>({ who: signedIn, money: partial<Money>({ statements: live([month]) }) }),
+    box = document.createElement('div'),
+    root = createRoot(box);
+  try {
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <Months />
+        </HouseIs.Provider>,
+      ),
+    );
+    expect(box.querySelectorAll('.mo-line')).toHaveLength(two ? 11 : 8);
+    expect(box.querySelector('.mo-lines')!.classList.contains('two')).toBe(two);
+  } finally {
+    act(() => root.unmount());
+    high.mockRestore();
+    vi.unstubAllGlobals();
+  }
 });
 
 // Catches: "… and was found only…", the note under a month with a correction cut after two lines at 1440 × 900 (#22351).
@@ -774,6 +832,17 @@ test('that only dollars can be withdrawn is never cut off over the coins', () =>
   expect(/& \.name \{([^}]*)/.exec(line ?? '')?.[1]).toContain('white-space: normal;');
 });
 
+// Catches: "Coins you can own" on top of "Recent transfers", and "BTC sh…", beside two coins, two trades and an order at 1440 × 900 (#23143).
+test('the coins to buy give way before their heading lies on another, and the names of trades have their width', () => {
+  const rules = readFileSync('src/next/ui/glass/money.css', 'utf8').replace(/\s+/g, ' ');
+  expect(/\.money \.f-rest \{([^}&]*)/.exec(rules)?.[1]).toContain('container: rest / size;');
+  // 11 over the card, 42 for its heading, 30 for a line and 10 under it make 93.
+  expect(rules).toContain('@container rest (max-height: 92px) { .money .offers { display: none; } }');
+  expect(readFileSync('src/next/ui/glass/money-picture.tsx', 'utf8')).toMatch(/<div className="f-rest">\s*<Pane className="offers"/);
+  const wide = /@media \(max-width: 1900px\) \{ \.money \.flow\.few:has\(\.v-two:not\(\.one\)\) \{([^}]*)/.exec(rules)?.[1];
+  expect(wide).toContain('minmax(0, 1.7fr)');
+});
+
 // Catches: rejecting a wallet signature or leaving a move at `needs.what === 'signature'` immediately re-prompting the wallet via `sign()`.
 test('does not automatically re-prompt the wallet when a move waits for a signature', async () => {
   const reply = vi.fn(async () => ({ ok: true as const }));
@@ -781,7 +850,7 @@ test('does not automatically re-prompt the wallet when a move waits for a signat
     id: 'm',
     endedAt: null,
     state: 'needs you',
-    needs: { what: 'signature', words: 'You turned it down in your wallet. Nothing left.', until: null },
+    needs: { what: 'signature', words: 'Rejected in your wallet. Nothing was sent.', until: null },
   });
   const money = partial<Money>({ moves: live([move]), reply });
   await sign(money, 'm');

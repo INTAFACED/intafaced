@@ -16,6 +16,7 @@ import { rememberLink } from '../../../get-paid/whose.ts';
 import { HouseIs, type House } from '../../columns/kit.tsx';
 import { CHOOSE_SHOP } from '../../pay/my-name.tsx';
 import { Counter, price } from './counter.tsx';
+import { Buyer } from './sale.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(fields: Partial<T>): T => fields as T;
@@ -44,7 +45,8 @@ function draw() {
     root = createRoot(host),
     to = vi.fn(),
     buy = vi.fn(),
-    giveBack = vi.fn();
+    giveBack = vi.fn(),
+    change = vi.fn<TillPart['sales']['change']>(async () => ({ done: offer }));
   function open(path: string, args: { sale?: Sale; page?: Page; buys?: Purchase[] } = {}) {
     const engine: TillPart = {
       owner: { read: () => 'alex', watch: () => () => {} },
@@ -60,12 +62,15 @@ function draw() {
         buy,
         giveBack,
         sendBack: vi.fn(),
+        cancelBack: vi.fn(),
+        byHand: vi.fn(),
+        change,
       },
     };
     act(() => root.render(<Counter plug={partial<Plug>({})} at={path + '/' + code} engine={engine} to={to} door={vi.fn()} />));
     return host.textContent;
   }
-  return { host, open, buy, giveBack, close: () => act(() => root.unmount()) };
+  return { host, open, buy, giveBack, change, close: () => act(() => root.unmount()) };
 }
 it.each([
   ['4.50', '4.5'],
@@ -92,6 +97,19 @@ it('offers a code only for a waiting sale, never after expiry or once somebody h
   expect(host.querySelector('svg')).toBeNull();
   expect(open('sale', { sale: { offer: { ...offer, paid: true }, came: [] } })).toContain('Confirming');
   expect(host.querySelector('svg')).toBeNull();
+  close();
+});
+// Catches: a shopkeeper who waits for a payment that nobody can make, and is told to cancel a code where nothing cancels it.
+it('says until when a refused payment keeps the code, and calls it off', async () => {
+  const { host, open, change, close } = draw(),
+    mine = { ...offer, id };
+  const said = open('sale', { sale: { offer: mine, came: [], refusedUntil: new Date(2027, 0, 2, 4, 10).toISOString() } });
+  expect(said).toContain('Payment refused. Nobody can pay this code before 04:10. Cancel it and show a new one.');
+  expect(said).not.toContain('Waiting for payment');
+  await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Cancel this code')!.click());
+  expect(change).toHaveBeenCalledWith(id, { state: 'ended' });
+  expect(open('sale', { sale: { offer: { ...mine, state: 'ended' }, came: [] } })).toContain('Take another payment');
+  expect(open('sale', { sale: { offer: mine, came: [], refusedUntil: null } })).not.toContain('Cancel this code');
   close();
 });
 // Catches: a phone that is held to the till after the sale is over or paid, and is still given its bill, or that of the customer before.
@@ -196,6 +214,31 @@ it('keeps the first digit of somebody who types without touching the field', () 
   }
   act(() => root.unmount());
 });
+// Catches: a cashier in a hurry who types the amount and finds a button that stays grey without a word.
+it('shows a code for the amount alone, and its buyer reads that it is a sale', async () => {
+  const host = document.body.appendChild(document.createElement('div')),
+    root = createRoot(host),
+    make = vi.fn(async () => ({ done: { code: 'abcdefghijkl' } }) as never),
+    sales = partial<TillPart['sales']>({ morning: live(partial<Morning>({ buys: [] })), doing: live(null), make }),
+    to = vi.fn();
+  act(() =>
+    root.render(
+      <Counter
+        plug={partial<Plug>({})}
+        at=""
+        engine={{ owner: { read: () => 'mia', watch: () => () => {} }, sales }}
+        to={to}
+        door={vi.fn()}
+      />,
+    ),
+  );
+  act(() => typeIn(host.querySelector<HTMLInputElement>('input[aria-label="Amount in dollars"]')!, '4.50'));
+  await act(async () => [...host.querySelectorAll('button')].find((one) => one.textContent === 'Show code for $4.50')!.click());
+  expect(make).toHaveBeenCalledWith(expect.objectContaining({ amount: '4.5', title: 'Sale' }));
+  expect(to).toHaveBeenCalledWith('sale/abcdefghijkl');
+  act(() => root.unmount());
+  host.remove();
+});
 // Catches: a form taken away from under somebody who types, and a question that comes back after each sale.
 it('never puts the question for a name over a form that somebody has begun, and asks once', () => {
   const host = document.createElement('div'),
@@ -209,7 +252,7 @@ it('never puts the question for a name over a form that somebody has begun, and 
       act(() => root.render(<Counter key={sale} plug={partial<Plug>({ person })} at="" engine={engine} to={vi.fn()} door={vi.fn()} />));
     },
     none = 'trader_29691ef02340',
-    asks = () => host.textContent!.includes('What is your shop called?');
+    asks = () => host.textContent!.includes('Name your shop');
   // Nobody has touched it: the question may come.
   show('kim', null);
   show('kim', none);
@@ -247,7 +290,7 @@ it('keeps "Not now" for the next visit', () => {
         plug = partial<Plug>({ person, kept: <T,>() => kept as Live<T> & { set(next: T): unknown } }),
         engine: TillPart = { owner: { read: () => user, watch: () => () => {} }, sales };
       act(() => root.render(<Counter plug={plug} at="" engine={engine} to={vi.fn()} door={vi.fn()} />));
-      const asks = host.textContent!.includes('What is your shop called?');
+      const asks = host.textContent!.includes('Name your shop');
       if (asks) act(() => [...host.querySelectorAll('button')].find((one) => one.textContent === 'Not now')!.click());
       act(() => root.unmount());
       return asks;
@@ -285,6 +328,10 @@ it('shows the seller everything that came for a sale, and the buyer why nothing 
   expect(mine('money')).toContain('Not paid yet.');
   expect(mine('paused')).toContain('Not paid. Nothing leaves your wallet');
   expect(open('pay', { page: { ...page, shut: 'busy' } })).toContain('Somebody is paying this right now.');
+  // After a no of a card's owner nobody is paying, and whoever stands there next learns from when they can.
+  expect(open('pay', { page: { ...page, shut: 'busy', freeAt: '2027-01-02T10:05:00Z' } })).toMatch(
+    /Nobody paid this\. You can pay it here from .*05/,
+  );
   close();
 });
 it('shows a receipt and a return to the seller and the buyer alone, even after the code expires', () => {
@@ -343,6 +390,9 @@ it('shows what each way leaves, starts with the one that can pay, and pays with 
           make: vi.fn(),
           giveBack: vi.fn(),
           sendBack: vi.fn(),
+          cancelBack: vi.fn(),
+          byHand: vi.fn(),
+          change: vi.fn(),
           buy,
           cards: { offer: async () => ({ id: 'k1', tail: '4821', ...card }), send },
         },
@@ -468,7 +518,7 @@ it('says that nobody answered a card, for a payment and a refund, and lets the s
   await draw('pay/' + code);
   await act(async () => way('4821').click());
   await hold('Hold to pay');
-  expect(host.textContent).toContain('No answer yet. Don’t pay another way.');
+  expect(host.textContent).toContain('No response yet. Don’t pay another way.');
   expect(way('Your wallet').disabled).toBe(true);
   send.mockResolvedValueOnce('declined');
   await hold('Hold to pay');
@@ -476,12 +526,44 @@ it('says that nobody answered a card, for a payment and a refund, and lets the s
   expect(way('Your wallet').disabled).toBe(false);
   await draw('sale/' + code);
   await hold('Hold to refund');
-  expect(host.textContent).toContain('No answer yet. Hold again to check');
+  expect(host.textContent).toContain('No response yet. Hold again to check');
   send.mockResolvedValueOnce('taken');
   await hold('Hold to refund');
   expect(host.textContent).toContain('Checking the refund…');
   act(() => root.unmount());
   host.remove();
+});
+// Catches: a friend who reads "Don't pay again" for five minutes while nobody has paid anything, also after a reload.
+it('waits for the owner of a shared card by their name, and says a no', async () => {
+  const host = document.createElement('div'),
+    root = createRoot(host),
+    heardOwner = vi
+      .fn<NonNullable<NonNullable<TillPart['sales']['cards']>['heardOwner']>>()
+      .mockRejectedValueOnce(new Error('unread'))
+      // The page shows a payment from when it is reserved, and that is before its holder has signed and its owner is asked.
+      .mockResolvedValueOnce({ is: 'none' })
+      .mockResolvedValueOnce({ is: 'waits', by: 'ada' })
+      .mockResolvedValue({ is: 'declined', by: 'ada' }),
+    sent = partial<Payment>({ id: 'p1', amount, state: 'sending', final: false, payBefore: '2027-01-02T10:05:00Z' }),
+    sales = partial<TillPart['sales']>({
+      morning: live(partial<Morning>({ buys: [partial<Morning['buys'][number]>({ code, payments: [sent] })] })),
+      page: () => live(page),
+      urlOf: ({ code: c }) => c,
+      cards: { offer: async () => null, send: vi.fn(), heardOwner },
+    });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  await act(async () => root.render(<Buyer code={code} plug={partial<Plug>({})} sales={sales} />));
+  expect(heardOwner).toHaveBeenCalledWith(code, 'p1');
+  expect(host.textContent).toContain('Checking payment…');
+  await act(async () => void (await vi.advanceTimersByTimeAsync(2500)));
+  expect(host.textContent).toContain('Checking payment…');
+  await act(async () => void (await vi.advanceTimersByTimeAsync(2500)));
+  expect(host.textContent).toContain('Waiting for @ada');
+  expect(host.textContent).not.toContain('Don’t pay again');
+  await act(async () => void (await vi.advanceTimersByTimeAsync(2500)));
+  expect(host.textContent).toContain('@ada didn’t say yes. Nothing was paid.');
+  act(() => root.unmount());
+  vi.useRealTimers();
 });
 it('adds up only what is there for good today, less what goes back, and never calls a part of the day all of it', () => {
   const now = Date.now(),
@@ -536,6 +618,9 @@ it('keeps what somebody is about to pay on the page while the sale is read again
       make: vi.fn(),
       giveBack: vi.fn(),
       sendBack: vi.fn(),
+      cancelBack: vi.fn(),
+      byHand: vi.fn(),
+      change: vi.fn(),
       buy: vi.fn(),
     },
   };

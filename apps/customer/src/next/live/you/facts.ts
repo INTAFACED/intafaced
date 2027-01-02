@@ -192,6 +192,9 @@ const WHY = {
   temporary: 'You froze it for a break.',
   personal: 'You froze it.',
 } as const;
+/** Only these two lift a freeze. */
+export const canUnfreeze = (f: Pick<Facts['factors'], 'passkeys' | 'authenticator'>): boolean => f.passkeys.count > 0 || f.authenticator.on;
+export const ONLY_SUPPORT = 'You have no passkey or authenticator. Without one, only Support can unfreeze your account.';
 const TODO = {
   password: ['password', 'Change password'],
   second_factor: ['second step', 'Add a passkey or an authenticator'],
@@ -199,11 +202,11 @@ const TODO = {
   api_keys: ['keys', 'End keys you don’t recognize'],
   addresses: ['addresses', 'Check your saved addresses'],
 } as const;
-/** `closing` null: that isn't known, and then the standing says so. */
+/** `closing` null: that isn't known, and then the standing says so. `factors` null: what they have isn't known, and then it names both ways. */
 export function standing(
   freeze: Facts['freeze'],
   broken: Facts['broken'],
-  mayAsk: number | null,
+  factors: Parameters<typeof canUnfreeze>[0] | null,
   closing: Facts['closing'] | null = null,
 ): Standing {
   const limits: Limit[] = [];
@@ -213,12 +216,17 @@ export function standing(
       words: WHY[freeze.reason ?? 'personal'],
       since: time(freeze.since),
       stops: ['trade', 'withdraw', 'make a key', 'change sign-in', 'add an address'],
-      out: {
-        by: 'you',
-        words: 'You can unfreeze it with your passkey or authenticator.',
-        from: mayAsk,
-        order: { do: 'unfreeze' },
-      },
+      out:
+        factors && !canUnfreeze(factors)
+          ? { by: 'us', words: ONLY_SUPPORT, from: null, order: null }
+          : {
+              by: 'you',
+              words: factors
+                ? 'You can unfreeze it with your passkey or authenticator.'
+                : 'Unfreezing needs a passkey or an authenticator. Without one, only Support can unfreeze your account.',
+              from: null,
+              order: { do: 'unfreeze' },
+            },
     });
   const one = broken.case,
     on = closing?.closure?.status === 'requested' ? time(closing.closure.effectiveAt) : null;

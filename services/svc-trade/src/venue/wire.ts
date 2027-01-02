@@ -19,6 +19,7 @@ import { VenueReadCallers } from './venue-read-callers.js';
 import { registerClosingApproval } from './closing-approval-door.js';
 import { registerInternalRealised } from './internal-realised.js';
 import { SqlNewOrdersStop } from './new-orders-stop.js';
+import type { OrderSender } from './who-sends.js';
 import { SqlPreparedActionStore } from './prepared-action-store.js';
 import { DailyLossGuard } from './daily-loss-limit.js';
 import { PersonDayCounter } from './person-day.js';
@@ -68,8 +69,11 @@ const VENUE_SUBMIT_TIMEOUT_MS = 12_000;
 const DAY_LINES_AT_ONCE = 2;
 export function wireUserVenue(deps: {
   stopSpreads?: import('./user-venue-door.js').UserVenueDoorDeps['stopSpreads'];
+  cameBack?: import('./user-venue-door.js').UserVenueDoorDeps['cameBack'];
   app: FastifyInstance;
   sql: Sql;
+  /** Null: what it sends carries no name, and an order whose process died is free only when its time is over. */
+  sender: Pick<OrderSender, 'id' | 'name'> | null;
   bus: Pick<EventBus, 'publish'>;
   stepUp: StepUpCheck;
   perks: RankPerksSource;
@@ -96,7 +100,7 @@ export function wireUserVenue(deps: {
       500,
     );
   }
-  const userVenueStore = new SqlPreparedActionStore(sql);
+  const userVenueStore = new SqlPreparedActionStore(sql, deps.sender);
   const testListingSeeds = userVenueUrls.map(
     () =>
       new TestListingSeed({
@@ -167,6 +171,7 @@ export function wireUserVenue(deps: {
     (url, i) =>
       new UserVenueDoor({
         stopSpreads: deps.stopSpreads,
+        cameBack: deps.cameBack,
         connect: async () => {
           const venue = await HttpUserVenue.connect({
             baseUrl: url,

@@ -117,7 +117,7 @@ const refused = (ask: Promise<unknown>) =>
     (error: ApiError) => `${error.status} ${error.code}`,
   );
 
-async function open() {
+async function open(more: Record<string, string> = {}) {
   const { venue, url, aMinuteLater } = await practiceExchange();
   const world = await World.open({
     INTERNAL_SERVICE_SECRET: SECRET,
@@ -125,6 +125,7 @@ async function open() {
     PARTNER_DESK_PRACTICE: 'on',
     PARTNER_DESK_APP_URL: 'https://app.test',
     PARTNER_DESK_BUILDER_ADDRESS: OURS,
+    ...more,
   });
   ends.push(() => world.close());
   const leader = await world.person();
@@ -255,6 +256,27 @@ it('a trade in the app reaches the leader as exactly what it paid them, and says
     (s) => s.result !== 'pending',
   );
   expect(after).toMatchObject({ result: 'adds_up', totals });
+});
+
+// Catches: "could not be compared" on a leader's first day (seed 32 of the launch day). A service that has just started knows the exchange's clock only to
+// within five minutes, so by the clock its first reading could hold the trade that came seconds later.
+it('a leader whose first member trades at once after a start reads that it matched, to the last digit', async () => {
+  const { world, leader, desk, joinAs, agree, buy } = await open({ VENUE_LAG_MS: '300000' });
+  const member = await world.person();
+  await agree(member);
+  await joinAs(member);
+  expect(await tell(world, await buy(member, '0.01272'))).toEqual({ recorded: 1, known: 0 });
+  await until(
+    'the trade',
+    () => leader.statement(desk.id),
+    (s) => s.totals.orders === 1,
+  );
+  const closed = await until(
+    'the close',
+    () => leader.closeToday(desk.id),
+    (day) => day.state === 'closed',
+  );
+  expect(closed).toMatchObject({ result: 'matched', recipients: [{ address: leader.address, difference: '0' }] });
 });
 
 // Catches: somebody who is in a group on other terms than they read, in two at once, or in their own; and an order followed at the wrong exchange.

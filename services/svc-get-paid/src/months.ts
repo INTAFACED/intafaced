@@ -4,6 +4,8 @@ export const HOUR = 3_600n;
 export const DAY = 86_400n;
 /** So long what was made ready with free days in it can be signed. */
 export const READY = 600n;
+/** So long a refund that waits for its sale to be final can still be sent: the rest of a shop's day, also where the app was shut at that moment. */
+export const WAITS = 12n * HOUR;
 
 /** `count` times after `start`. A month keeps the day of the month, or takes the last day of a shorter one. */
 export function after(start: bigint, every: Every, count: number): bigint {

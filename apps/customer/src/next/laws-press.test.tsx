@@ -281,8 +281,8 @@ const holding = (asset: string, where: Holding['where'], value: string): Holding
 });
 const holdings = [
   holding('USDC', 'trading', '1000'),
-  holding('ETH', 'trading', '3000'),
-  holding('SOL', 'trading', '150'),
+  { ...holding('ETH', 'trading', '3000'), free: '1' },
+  { ...holding('SOL', 'trading', '150'), free: '1' },
   holding('BTC', 'wallet', '60000'),
   holding('DOGE', 'wallet', '20'),
   { ...holding('USDC', 'wallet', '70'), aside: true as const },
@@ -1990,7 +1990,7 @@ const twice = but((p) => {
     ...plug,
     holdings: live([
       ...(all.is === 'known' ? all.value : []),
-      ...(all.is === 'known' ? all.value.filter((h) => h.asset === 'DOGE').map((h) => ({ ...h, where: 'trading' })) : []),
+      ...(all.is === 'known' ? all.value.filter((h) => h.asset === 'DOGE').map((h) => ({ ...h, where: 'trading', free: h.amount })) : []),
     ] as never),
   };
 });
@@ -3026,6 +3026,7 @@ const isAway = seenAt(
   new WeakMap<Element, [number, boolean]>(),
   (b: Element): boolean =>
     b.hasAttribute('inert') ||
+    b.hasAttribute('data-shut') ||
     b.hasAttribute('hidden') ||
     !!b.getAttribute('style')?.includes('display: none') ||
     (!!b.parentElement && isAway(b.parentElement)),
@@ -3251,7 +3252,7 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
         like.set(kindOfRow(k), (like.get(kindOfRow(k)) ?? 0) + 1);
         return now.get(k);
       }
-      if (modal() || box.querySelector('[inert]')) await escape();
+      if (modal() || box.querySelector('[inert],[data-shut]')) await escape();
       else {
         // One press in a window can close it with the others unpressed: it is opened once more.
         const by = [...through].find(([x, y]) => y && !done.has(x) && now.has(y) && (again.get(y) ?? 0) < 6)?.[1];
@@ -3623,7 +3624,7 @@ async function folds(): Promise<string[]> {
     if (kinds.get(kind)! > 3) continue;
     await press(one());
     if (!open()) {
-      if (!opened.length && !box.querySelector('[inert]')) out.push(`“${says}” doesn’t open`);
+      if (!opened.length && !box.querySelector('[inert],[data-shut]')) out.push(`“${says}” doesn’t open`);
       continue;
     }
     await press(one());
@@ -4296,7 +4297,7 @@ it('the desk: a command typed in the search does what it says', async () => {
     ['Desk settings', () => /settings/i.test(over())],
     ['Trading account', () => /account/i.test(over())],
     ['What can hurt me?', () => /hurt/i.test(over())],
-    ['Can I walk away?', () => /hurt/i.test(over())],
+    ['Can I walk away?', () => /walk away/i.test(over())],
     ['Order book and trades', () => /order book/i.test(over())],
     ['Open Chart focus', () => here('button[aria-pressed=true]').some((b) => wordsOf(b).includes('Chart focus'))],
     ['Open Trading', () => here('button[aria-pressed=true]').some((b) => /^Trading\b/.test(wordsOf(b)))],
@@ -4649,7 +4650,7 @@ it('the desk: what the chart offers at a price happens at that price, and its li
   if (!(taken[1]! > taken[0]! && taken[2]! < taken[0]!)) wrong.push(`the arrows of the chart take ${taken.join(', ')}`);
   // A closed trade that is played again stops where one goes, and Escape ends it.
   const again = (): HTMLElement | null => box.querySelector<HTMLElement>('.replay');
-  await press(box.querySelector<HTMLElement>('.chart.panel button[aria-label="Play back a trade"]')!);
+  await press(box.querySelector<HTMLElement>('.chart.panel button[aria-label="Replay"]')!);
   await press(document.querySelector<HTMLElement>('[data-open-popover] button')!);
   await settle();
   const moment = again()!.querySelector<HTMLInputElement>('input[type=range]')!;
@@ -4687,7 +4688,7 @@ it('the desk: what the bar of the chart is told is what the chart becomes', asyn
     },
     wrong: string[] = [];
   for (const name of ['Chart type', 'Draw']) {
-    const all = [...(await menu(name)).querySelectorAll('[aria-pressed]')].map(wordsOf);
+    const all = [...(await menu(name)).querySelectorAll('[aria-pressed]:not(.tool)')].map(wordsOf);
     expect(all.length).toBeGreaterThan(3);
     for (const says of all) {
       await menu(name);
@@ -4699,7 +4700,19 @@ it('the desk: what the bar of the chart is told is what the chart becomes', asyn
     if (name === 'Draw') {
       await press(button(all.at(-1)!, open()));
       await menu(name);
-      if (on().length) wrong.push(`“${all.at(-1)}” is held after a second press`);
+      if (open().querySelector('[aria-pressed=true]:not(.tool)')) wrong.push(`“${all.at(-1)}” is held after a second press`);
+      const pins = (): HTMLElement[] => [...open().querySelectorAll<HTMLElement>('.tool[aria-pressed]')],
+        held = (): string =>
+          pins()
+            .map((x) => x.getAttribute('aria-pressed'))
+            .join();
+      for (const n of [0, 1]) {
+        const was = held().split(',');
+        await press(pins().at(n)!);
+        const now = held().split(',');
+        if (now.filter((x, i) => x !== was[i]).length !== 1 || now[n] === was[n])
+          wrong.push(`pin ${n} of the tools made ${was} into ${now}`);
+      }
     }
     await shut();
   }
@@ -5811,7 +5824,7 @@ it('the desk: every window goes with its cross, Escape and the key that opened i
         await press(x);
       }
       await settle();
-      if (dialog() || box.querySelector('.workArea[inert]')) {
+      if (dialog() || box.querySelector('.workArea[data-shut]')) {
         wrong.push(`${how} keeps ${name}`);
         await show(<b />);
         await show(desktop(plugOf()));
@@ -5873,7 +5886,7 @@ const PRESSES: [press: LinePress, home: object | null, desk: object | null][] = 
     { popup: { edit: { market: 'ETH-PERP' }, stop: '3200' } },
   ],
   [{ open: 'stop', market: 'SOL-PERP' }, { k: 'exit', market: 'SOL-PERP', what: 'stop' }, { market: 'SOL-PERP' }],
-  [{ open: 'walk' }, { k: 'next' }, { popup: 'risk' }],
+  [{ open: 'walk' }, { k: 'leave' }, { popup: 'leave' }],
   [{ open: 'dismiss' }, null, null],
 ];
 /** Whether everything that is asked for is there. */

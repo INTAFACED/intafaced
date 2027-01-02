@@ -33,6 +33,8 @@ const RUNNING = {
   TRADE_ALGO_JOBS_ENABLED: 'true',
   // The European Central Bank's public rates: no account, no key.
   TRADE_DAY_RATES_SOURCE: 'ecb',
+  // The public calendars of the Federal Reserve, the ECB and the US statistics offices: no account, no key.
+  TRADE_BIG_DATES_SOURCE: 'publishers',
   TRANSFER_BATCH_SIZE: '1',
 };
 /**
@@ -106,7 +108,7 @@ const RUNNING_OF = {
  */
 export const ROOMS = {
   money: { env: 'MONEY_URL', 'svc-trade': 'TRADE_MONEY_URL' },
-  'partner-desk': {},
+  'partner-desk': { 'svc-trade': 'TRADE_PARTNER_DESK_URL' },
   'payout-desk': {},
   'personal-pay': { env: 'PERSONAL_PAY_URL', 'svc-trade': 'TRADE_PERSONAL_PAY_URL', 'svc-identity': 'IDENTITY_PAY_URL' },
 };

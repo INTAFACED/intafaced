@@ -677,6 +677,7 @@ describe.each(['person', 'one for all'] as const)('the same made-up accounts, %s
 // Catches: a list of orders that never came read as "no orders", which would make a yes out of a failure.
 describe('our own reading of it', () => {
   const ME = '0xme';
+  const NO_END = { known: false, none: true };
   it('is none while the orders are missing, and old once their newest read failed', async () => {
     const { read, owner } = await import('../services');
     const { ownListing } = await import('../account');
@@ -734,11 +735,11 @@ describe('our own reading of it', () => {
       [overTime, { is: 'known', value: [], at: NOW }],
     ]);
     const put = (key: string, answer: unknown) => says.set(read(key, none, 1e9), answer);
-    for (const one of ['b', 'o', 'next-placed', 'next-programs', 'next-our-programs', 'next-sub-accounts-used'])
+    for (const one of ['b', 'o', 'next-placed', 'next-programs', 'next-our-programs', 'next-protections', 'next-sub-accounts-used'])
       put(`${one}:${ME}`, good([]));
     put(`risk-mode:${ME}`, good({ mode: 'standard' }));
     put(`perps-account-summary:${ME}`, good({ crossAvailable: { known: true, value: '19' }, maintenanceMargin: '1' }));
-    put(`p:${ME}:true`, good([{ symbol: 'BTC-PERP', side: 'long', size: '1' }]));
+    put(`p:${ME}:true`, good([{ symbol: 'BTC-PERP', side: 'long', size: '1', liquidationPrice: NO_END }]));
     put('next-held-book:BTC-PERP', good({ bids: [{ price: '100', amount: '5' }], asks: [] }));
     const get = (<T>(one: Store<T>) => (says.has(one) ? says.get(one) : one.read())) as Parameters<typeof reading>[0];
     const now = () => reading(get, { closed: () => null, silent: () => false, now: NOW });
@@ -770,7 +771,7 @@ describe('our own reading of it', () => {
       [overTime, { is: 'known', value: [], at: NOW }],
     ]);
     const put = (key: string, answer: unknown) => says.set(read(key, none, 1e9), answer);
-    for (const one of ['b', 'o', 'next-placed', 'next-programs', 'next-our-programs']) put(`${one}:${ME}`, good([]));
+    for (const one of ['b', 'o', 'next-placed', 'next-programs', 'next-our-programs', 'next-protections']) put(`${one}:${ME}`, good([]));
     put(`risk-mode:${ME}`, good({ mode: 'standard' }));
     put(`next-sub-accounts-used:${ME}`, good([]));
     put(`perps-account-summary:${ME}`, good({ crossAvailable: { known: true, value: '19' }, maintenanceMargin: '1' }));
@@ -779,7 +780,7 @@ describe('our own reading of it', () => {
     const asked = new Set<Store<unknown>>();
     const get = (<T>(one: Store<T>) => (asked.add(one), says.has(one) ? says.get(one) : one.read())) as Parameters<typeof reading>[0];
     const bids = (size: string) => {
-      put(`p:${ME}:true`, good([{ symbol: 'BTC-PERP', side: 'long', size }]));
+      put(`p:${ME}:true`, good([{ symbol: 'BTC-PERP', side: 'long', size, liquidationPrice: NO_END }]));
       return reading(get, { closed: () => null, silent: () => false, now: NOW })
         ?.book('BTC-PERP')
         ?.bids.map((one) => [one.price, one.size]);

@@ -115,6 +115,16 @@ it.each([
   expect(`Trade: ${row!.title} · ${row!.off ?? row!.note}`).toMatch(is);
   desk.close();
 });
+// Catches: “Who may act for you” taken for a question, so that Enter opened Activity (#22980).
+it('the whole name of a row is that row and no question', () => {
+  const who = { ...plug, person: { ...plug.person!, traders: live([]) } } as Plug;
+  for (const phone of [false, true]) {
+    for (const typed of ['who may act for you', 'Who may act for you?'])
+      expect(first(phone, typed, who)).toMatch(/^Do: Who may act for you ·/);
+    // Neither has a window for what this rule still asks, so the answer stays.
+    expect(first(phone, 'limit how many trades I open in a day', who)).toMatch(/^told: /);
+  }
+});
 // Catches: a hundred coins bought by whoever put a hundred dollars into one (review of #21183).
 it('never makes coins of a sum that is put into a coin', () => {
   for (const typed of ['put 5 in sol', 'put 100 in sol', 'invest 500 into eth', 'put 5 on sol going up'])
@@ -420,6 +430,21 @@ it('knows what the rooms are called elsewhere', () => {
       if (!said.includes(`: ${want}`)) missed.push(`“${typed}” → ${said}`);
     }
   expect(missed).toEqual([]);
+});
+// Catches: "share a card" answered with Cardano, and no way to the card (#22939).
+it.each([false, true])('leads to sharing a card, above any market (phone: %s)', (phone) => {
+  const visit = vi.fn(),
+    who: Plug = { ...plug, more: partial<NonNullable<Plug['more']>>({ rooms: live(ROOMS), holds: live([]) }) },
+    { c } = createRoomCommand({ plug: who, here: () => null, go: () => {}, visit, onColours: () => {}, phone });
+  for (const typed of ['share a card', 'shared card', 'family card']) {
+    c.open();
+    c.type(typed);
+    const [first] = c.read().rows;
+    expect(first?.id, typed).toBe('place:my-card-share');
+    c.run(first!);
+    expect(visit.mock.calls.at(-1)?.[0], typed).toEqual({ room: 'more', part: 'card/share' });
+  }
+  c.close();
 });
 // Catches: "Your AI" twice in the list, and the second one opened the account (seen on the beta, 31 Dec 2026).
 it.each([

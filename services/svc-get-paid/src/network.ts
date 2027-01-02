@@ -14,13 +14,16 @@ import {
   parseAbi,
   parseEther,
   parseEventLogs,
+  TransactionReceiptNotFoundError,
   verifyTypedData,
+  zeroAddress,
   type Address,
   type Hex,
   type PrivateKeyAccount,
   type PublicClient,
 } from 'viem';
-import { hexOf } from '@intafaced/feature-kit';
+import { hexOf, lowerHex } from '@intafaced/feature-kit';
+import { MORE_CARDS_ABI, moreCardsAddress, payOnceAddress } from '@intafaced/personal-pay-vault';
 import type { ToSign } from '@intafaced/get-paid-contract';
 import type { Settings } from './env.js';
 import type { Header } from './line.js';
@@ -195,6 +198,47 @@ export class Network {
     return this.client.readContract(blockHash === undefined ? asked : { ...asked, blockHash });
   }
 
+  /**
+   * Every transfer of these dollars to one of these wallets, whoever sent it and however. What was made out of nothing is nobody's payment. `log`: which one
+   * of its transaction's payments to that wallet. That stays the same when the transaction lands in another block, and its place in the block doesn't.
+   */
+  async arrived(to: readonly Address[], range: { fromBlock: bigint; toBlock: bigint }) {
+    if (to.length === 0) return [];
+    const ofIt = { address: this.at.token, abi: TOKEN_ABI, eventName: 'Transfer', args: { to: [...to] }, strict: true } as const;
+    const before = new Map<string, number>();
+    return (await this.client.getContractEvents({ ...ofIt, ...range }))
+      .sort((a, b) => Number(a.blockNumber - b.blockNumber) || a.logIndex - b.logIndex)
+      .flatMap((log) => {
+        const [from, at] = [lowerHex(log.args.from), lowerHex(log.args.to)];
+        const key = `${log.transactionHash} ${at}`;
+        const n = before.get(key) ?? 0;
+        before.set(key, n + 1);
+        return log.args.value === 0n || from === at || from === zeroAddress
+          ? []
+          : [{ ...traceOf(log), log: n, from, to: at, units: log.args.value }];
+      });
+  }
+  timeOf = async (blockHash: Hex): Promise<bigint> => (await this.client.getBlock({ blockHash })).timestamp;
+  /** Where that transfer stands now. Null: this network has no such transaction any more. */
+  async transferAt(
+    tx: Hex,
+    { from, to, units }: { readonly from: Address; readonly to: Address; readonly units: bigint },
+  ): Promise<(Trace & { readonly time: bigint }) | null> {
+    const receipt = await this.client.getTransactionReceipt({ hash: tx }).catch((err: unknown) => {
+      if (err instanceof TransactionReceiptNotFoundError) return null;
+      throw err;
+    });
+    if (receipt === null) return null;
+    const there = parseEventLogs({ abi: TOKEN_ABI, eventName: 'Transfer', logs: receipt.logs, strict: true }).some(
+      (l) =>
+        isAddressEqual(l.address, this.at.token) &&
+        isAddressEqual(l.args.from, from) &&
+        isAddressEqual(l.args.to, to) &&
+        l.args.value === units,
+    );
+    return there ? { tx, block: receipt.blockNumber, blockHash: receipt.blockHash, time: await this.timeOf(receipt.blockHash) } : null;
+  }
+
   private readonly known = new Map<Address, { readonly block: Hex; readonly has: Promise<bigint> }>();
   /** What a wallet has in this very block. Asked once for each block, however many look at it. A node that doesn't know the block refuses. */
   balanceAt(of: Address, block: Hex): Promise<bigint> {
@@ -234,7 +278,14 @@ export class Network {
   async paymentAt(
     terms: Terms,
     head: Head,
-  ): Promise<{ readonly is: 'paid' | 'stopped'; readonly units: bigint | null; readonly time: bigint; readonly trace: Trace } | null> {
+  ): Promise<{
+    readonly is: 'paid' | 'stopped';
+    readonly units: bigint | null;
+    readonly time: bigint;
+    readonly trace: Trace;
+    /** Whose dollars it was, where whoever signed only holds the card. */
+    readonly owner?: Address | null;
+  } | null> {
     const { client, at } = this;
     const log = await this.usedAt(terms, head);
     if (log === null) return null;
@@ -255,10 +306,27 @@ export class Network {
       !isAddressEqual(moved.args.from, terms.from)
     )
       throw new Error('the token has taken the number, and the transfer that belongs to it isn’t shown');
-    const paid = terms.walletCard
-      ? walletCardReceipt(at.token, terms, logs.slice(used + 1))
-      : isAddressEqual(moved.args.to, terms.to) && [terms.units, ...(terms.was ?? [])].includes(moved.args.value);
+    if (terms.walletCard) {
+      const paid = walletCardReceipt(at.token, terms, logs.slice(used + 1));
+      if (paid === null) return { is: 'stopped', units: null, time, trace };
+      return { is: 'paid', units: moved.args.value, time, trace, owner: await this.ownerOf(paid.cardId, terms.from, blockHash) };
+    }
+    const paid = isAddressEqual(moved.args.to, terms.to) && [terms.units, ...(terms.was ?? [])].includes(moved.args.value);
     return { is: paid ? 'paid' : 'stopped', units: paid ? moved.args.value : null, time, trace };
+  }
+
+  /** Somebody else can hold a card, and then the dollars were its owner's. Its contract says whose it is, and that never changes. */
+  private async ownerOf(card: Hex | null, signer: Address, blockHash: Hex): Promise<Address | null> {
+    if (card === null) return null;
+    const { owner } = await this.client.readContract({
+      address: moreCardsAddress(payOnceAddress(this.at.token)),
+      abi: MORE_CARDS_ABI,
+      functionName: 'read',
+      args: [card],
+      blockHash,
+      requireCanonical: true,
+    });
+    return isAddressEqual(owner, signer) ? null : lowerHex(owner);
   }
 
   readonly payData = (t: Terms): TypedData => ({

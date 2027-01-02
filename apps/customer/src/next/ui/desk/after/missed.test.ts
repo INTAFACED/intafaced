@@ -24,6 +24,24 @@ it('says what couldn’t be read, above everything but a forced close', () => {
   ]);
 });
 
+// Catches: coins sold by the exchange overnight, named nowhere on the desk, or told again the day after.
+it('names what was sold for a loan, above a stop and below a forced close', () => {
+  const sold = (id: string, at: number) => ({
+    id,
+    at,
+    what: 'transfer' as const,
+    words: 'BTC sold to pay back your loan',
+    market: null,
+    amount: null,
+    state: 'done' as const,
+    forLoan: 'BTC',
+  });
+  expect(missed({ ...NONE, unread: ['fills'], events: [sold('1', 60_000), sold('0', -60_000)] }).map((x) => [x.id, x.words])).toEqual([
+    ['1', 'BTC sold to pay back your loan'],
+    ['unread', 'Your fills can’t be read right now, so this isn’t all'],
+  ]);
+});
+
 // Catches: a limit order placed in the morning and filled at noon was told to nobody who left in between, because the exchange dates it by the morning.
 it('names an order that filled while they were away, whenever it was placed', () => {
   const order = (id: string): Order => ({

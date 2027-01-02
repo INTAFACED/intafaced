@@ -3,7 +3,18 @@
  * first line when it is scrolled to the top; let go it keeps the finger's speed; in the air it can be taken again. From the left edge it is
  * pushed aside: one step back. A coin rises out of the line that was pressed, and goes back into it.
  */
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type JSX } from 'react';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type JSX,
+  type ReactNode,
+} from 'react';
 import { ColIs, HouseIs, Sign, type Col, type House } from '../columns/kit.tsx';
 import { Guard } from '../columns/guard.tsx';
 import { PageOf } from '../columns/pages.tsx';
@@ -23,7 +34,7 @@ import { Opens, useKeyboard, useOpens, type Any, type Keyboard, type Open } from
 import { MarketsList } from './room-markets.tsx';
 import { Slide, depthOf, give, rest, type Part } from './slide.ts';
 import { usePro } from './pro-way.ts';
-import { PhoneSure, PhoneSureMoney, PhoneSureSell } from './sure.tsx';
+import { PhoneLeave, PhoneSure, PhoneSureMoney, PhoneSureSell } from './sure.tsx';
 import { InShop } from '../../speech/in-shop.tsx';
 import { ShareTrade, TakenForm } from './taken.tsx';
 import { PhoneSureWallet, PhoneSwap, PhoneWalletOrder, PhoneWalletPlace } from '../from-wallet/phone.tsx';
@@ -44,6 +55,7 @@ export interface Sheet {
 /** Forms and reviews: whoever says or confirms an amount has to read it, also while amounts are hidden. */
 const FORMS: ReadonlySet<string> = new Set([
   'sure',
+  'leave',
   'suremoney',
   'suresell',
   'sell',
@@ -92,13 +104,14 @@ export interface SheetProps {
   /** It was taken out of the air and put back. False: something else took its place meanwhile. */ stay(): boolean;
   /** It is out of sight. */ gone(): void;
   /** What stepped back behind it, or null when that stays back for another sheet. */ under(): HTMLElement | null;
+  /** What became of the last orders (`sent.tsx`), over its foot. */ said?: ReactNode;
 }
 /** It comes down after the keyboard: the way its style gives it, and no second one over that. */
 const comesDown = (box: HTMLElement): boolean =>
   box.getAnimations().some((x) => 'transitionProperty' in x && x.transitionProperty === 'max-height');
 /** So far up, and the name at the top of a page is out of sight: from there on it stands in the narrow line. The keyboard likes to stop just past it. */
 const NAME_UP = 22;
-export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, under }: SheetProps): JSX.Element {
+export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, under, said }: SheetProps): JSX.Element {
   const el = useRef<HTMLDivElement>(null),
     veil = useRef<HTMLDivElement>(null),
     keys = useKeyboard(),
@@ -573,6 +586,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
                 <BehindSheet.Provider value={!top}>
                   <Guard close={close}>{body(p, at)}</Guard>
                 </BehindSheet.Provider>
+                {said}
               </div>
             </ColIs.Provider>
           </Opens.Provider>
@@ -613,6 +627,12 @@ function body(p: Any, at: number): JSX.Element {
       return (
         <div className="sh-body">
           <PhoneSure draft={p.draft} said={p.said} beside={p.beside} at={at} />
+        </div>
+      );
+    case 'leave':
+      return (
+        <div className="sh-body">
+          <PhoneLeave at={at} />
         </div>
       );
     case 'suremoney':
@@ -728,7 +748,15 @@ function body(p: Any, at: number): JSX.Element {
         </div>
       );
     case 'alert':
-      return <AlertForm id={p.id} market={p.market} {...(p.at ? { first: p.at } : {})} at={at} />;
+      return (
+        <AlertForm
+          id={p.id}
+          market={p.market}
+          {...(p.at ? { first: p.at } : {})}
+          {...(p.since === undefined ? {} : { since: { t: p.since, step: p.step ?? '1h' } })}
+          at={at}
+        />
+      );
     case 'add':
       return (
         <div className="sh-body">

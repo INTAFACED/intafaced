@@ -186,6 +186,8 @@ describe('must not act on a misreading', () => {
   );
   // Partial multi-position close-all is supported through the single-review share option.
   reads('close half of everything', { do: 'close all', share: '0.5' });
+  for (const line of ['close all and cancel all', 'cancel all orders and close everything', 'flatten all, cancel all orders'])
+    reads(line, { do: 'close all', orders: 'cancel' });
   refuses('close everything except banana', /banana/i);
   refuses('close everything except btc and banana', /banana/i);
   refuses('cancel everything except btc', /cancel|except/i);
@@ -476,9 +478,9 @@ describe('must understand, or ask', () => {
   );
   refuses('btc half off, stop to entry banana', /banana/i);
   refuses('BTC LONG\nEntry 45200-45400\nSL 44100\nTargets 46000, 47000, 48000', /which entry/i, [], { pasted: true, lastRisk: true });
-  refuses('long btc at 45200 or 45400 stop 44100 risk 200', /which entry/i, [
-    { kind: 'limit', price: '45200', stop: '44100' },
-    { kind: 'limit', price: '45400', stop: '44100' },
+  refuses('long btc at 44900 or 44700 stop 44100 risk 200', /which entry/i, [
+    { kind: 'limit', price: '44900', stop: '44100' },
+    { kind: 'limit', price: '44700', stop: '44100' },
   ]);
   reads(
     '🚀🚀 LONG $BTC now! SL 44100 TP 47000 #btc',
@@ -1317,16 +1319,12 @@ describe('read against the account the exchange gives', () => {
   // Catches: an entry above the price on a long, meant as “once it gets there”, that buys at once without a word about it.
   it.each([
     [
-      'long btc entry 47000 risk 200 stop 44200',
-      '47,000 is above the price, so this buys at once, at about 45,048. It doesn’t wait for 47,000.',
-    ],
-    [
       'long btc limit 47000 risk 200 stop 44200',
       '47,000 is above the price, so this buys at once, at about 45,048. It doesn’t wait for 47,000.',
     ],
     [
-      'short btc risk 200 at 43000 stop 46000',
-      '43,000 is below the price, so this sells at once, at about 45,048. It doesn’t wait for 43,000.',
+      'long btc entry 45050 risk 200 stop 44200',
+      '45,050 is above the price, so this buys at once, at about 45,048. It doesn’t wait for 45,050.',
     ],
     ['long btc entry 45048 risk 200 stop 44200', null],
     ['long btc entry 45000 risk 200 stop 44200', null],
@@ -1334,6 +1332,36 @@ describe('read against the account the exchange gives', () => {
     const { draft, problems } = createSay({ ...deps, positions: now([]) })(line, null);
     expect(draft).toMatchObject({ do: 'open', kind: 'limit' });
     expect(problems).toEqual(words === null ? [] : [{ field: 'price', words, weight: 'warns' }]);
+  });
+
+  // Catches: “at 47000” with the price at 45,048 ready as a purchase of now, for somebody who waits for 47,000.
+  it.each([
+    ['long btc entry 47000 risk 200 stop 44200', 'above', ['buy stop btc 47000 risk 200 stop 44200', 'long btc risk 200 stop 44200']],
+    [
+      'long btc $500 @47000 3x stop 44200 target 49000',
+      'above',
+      ['buy stop btc 47000 $500 3x stop 44200 target 49000', 'long btc $500 3x stop 44200 target 49000'],
+    ],
+    ['short btc risk 200 at 43000 stop 46000', 'below', ['sell stop btc 43000 risk 200 stop 46000', 'short btc risk 200 stop 46000']],
+  ])('asks whether “%s” waits or goes in now', (line, way, choices) => {
+    const { draft, problems, next } = createSay({ ...deps, positions: now([]) })(line, null);
+    expect(draft).toBeNull();
+    expect(problems).toEqual([
+      { field: 'price', words: expect.stringMatching(`is ${way} the price. Wait for it, or go in now\\?$`), weight: 'stops' },
+    ]);
+    expect(next).toEqual(choices);
+  });
+
+  // Catches: a breakout in any words that this reader doesn't know, made into an order of now.
+  it.each([
+    'long btc risk 200 stop entry 47000 stop 44200',
+    'short btc risk 200 stop 46000 stop entry 43000',
+    'long btc risk 200 stop limit 47000 stop 44200',
+    'long btc risk 200 stop 44200 break even at 47000',
+  ])('never opens “%s” at once', (line) => {
+    const { draft, problems } = createSay({ ...deps, positions: now([]) })(line, null);
+    expect(draft).toBeNull();
+    expect(problems).toMatchObject([{ weight: 'stops' }]);
   });
 
   // Catches: a size in dollars taken for granted where the exchange doesn't say how large a trade can be at all.

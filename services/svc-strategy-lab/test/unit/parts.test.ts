@@ -213,6 +213,9 @@ describe('the verdict', () => {
       });
     }
     expect(tries(30).check).toMatchObject({ state: 'good', says: expect.stringContaining('Luck alone hardly does that.') });
+    // Catches: "over 1 trades", under the result of an idea that buys once and holds.
+    expect(tries(1, '0.72').says).toContain('It made $0.72 after costs, over 1 trade; that');
+    expect(tries(2, '0.72').says).toContain('over 2 trades; that');
   });
   it('money that ran out is said, and never comes with praise', () => {
     const t = judge({ ...FACTS, ranOutAt: '2026-10-10T10:00:00.000Z' }, { tries: 1, sharpes: [], finals: 1 });

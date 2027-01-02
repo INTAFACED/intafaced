@@ -26,7 +26,7 @@ import {
   withOf,
 } from '../../pay/words.ts';
 import { Letter } from '../family.tsx';
-import { isShop, together, type ShopPaid } from './shops-paid.ts';
+import { isShop, together, type ShopsPaid } from './shops-paid.ts';
 
 /** Whom it is with, or what it is where it is with several. */
 const Face = ({ x }: { x: PayItem }): JSX.Element =>
@@ -147,15 +147,7 @@ export function OpenOnes({
   );
 }
 /** What is over, the newest first. That something arrived goes without saying here; whatever else became of it is said. */
-export function Lately({
-  all,
-  shops,
-  to,
-}: {
-  all: Between | null;
-  shops: { readonly all: readonly ShopPaid[] | null; readonly lost: boolean };
-  to(where: string): void;
-}): JSX.Element {
+export function Lately({ all, shops, to }: { all: Between | null; shops: ShopsPaid; to(where: string): void }): JSX.Element {
   const plug = usePlug(),
     said = plug.pay?.items.read(),
     me = useKnown(plug.person?.me),

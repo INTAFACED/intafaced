@@ -843,9 +843,77 @@ export const venueUnwatched = defineEvent(
     /** When the account was last read, and its trades have been unseen since. */
     since: z.string().datetime({ offset: true }),
     minutes: z.number().int().min(1),
+    /** It is a loan that can't be seen, and no trade. */
+    loan: z.literal(true).optional(),
     raisedAt: z.string().datetime({ offset: true }),
   }),
-  'The exchange hasn’t let svc-trade read an account with an open trade for a while, so none of its dangers would be told. svc-trade publishes once until a read works again; svc-notify dedupes on (noticeKey) and delivers on push only to people who allowed pushes.',
+  'The exchange hasn’t let svc-trade read an account with an open trade or a loan for a while, so none of its dangers would be told. svc-trade publishes once until a read works again; svc-notify dedupes on (noticeKey) and delivers on push only to people who allowed pushes.',
+);
+
+export const venueWalkAwayBroken = defineEvent(
+  'trade',
+  'venue_walk_away',
+  'triggered',
+  1,
+  z.object({
+    noticeKey: z.string().min(1).max(256),
+    userId: userIdSchema,
+    what: z.enum(['opened', 'stop_gone', 'stuck', 'larger', 'several']),
+    symbol: z.string().min(1).max(64),
+    coin: z.string().min(1).max(64),
+    side: z.enum(['long', 'short']),
+    /** Every trade it is about: more than one only with `several`. */
+    coins: z.array(z.string().min(1).max(64)).min(1),
+    /** How much of the trade its stops still cover ("66%"). Null: nothing of it, or it is no news. */
+    coveredShare: z.string().max(16).nullable(),
+    /** With `larger`: how much more the stops can lose than when they left, in dollars without the sign. */
+    more: z.string().max(40).nullable(),
+    leftAt: z.string().datetime({ offset: true }),
+    raisedAt: z.string().datetime({ offset: true }),
+  }),
+  'Somebody walked away while every trade had a stop for all of it, and that isn’t true any more: a stop is gone or couldn’t close all of its trade, something opened that no stop covers whole, or the stops can lose much more. Once for each time they walk away. svc-trade publishes before it forgets that they are away, republishing until then; svc-notify dedupes on (noticeKey).',
+);
+
+export const venueLoanNear = defineEvent(
+  'trade',
+  'venue_loan_near',
+  'triggered',
+  1,
+  z.object({
+    noticeKey: z.string().min(1).max(256),
+    userId: userIdSchema,
+    /** The one coin behind the loan, and below which price the exchange sells of it, as it is said. Null: several stand behind it. */
+    coin: z.string().min(1).max(32).nullable(),
+    price: z.string().min(1).max(40).nullable(),
+    /** In percent. "0": the price is there, or past it. */
+    distancePct: z.string().regex(/^\d{1,3}(\.\d{1,6})?$/),
+    /** Told again because it got nearer: 2 under 5%, 3 under 2%. */
+    worse: z.number().int().min(2).max(3).optional(),
+    raisedAt: z.string().datetime({ offset: true }),
+  }),
+  'The coins behind a loan at the exchange are near the price at which it sells them (under 10%, told again under 5% and under 2%, and anew after 15%). svc-trade publishes before it marks the step as told; svc-notify dedupes on (noticeKey) and delivers on push only to people who allowed pushes.',
+);
+
+export const venueLoanSold = defineEvent(
+  'trade',
+  'venue_loan_sold',
+  'triggered',
+  1,
+  z.object({
+    noticeKey: z.string().min(1).max(256),
+    userId: userIdSchema,
+    sold: z
+      .array(z.object({ coin: z.string().min(1).max(32), amount: amountSchema }))
+      .min(1)
+      .max(20),
+    /** In dollars and cents, as it is said: what is owed less for it, what was owed right before it, and right after. "0.00": nothing. */
+    paid: z.string().min(1).max(40),
+    /** Left out by a version that didn't say it yet. */
+    before: z.string().min(1).max(40).optional(),
+    owed: z.string().min(1).max(40),
+    soldAt: z.string().datetime({ offset: true }),
+  }),
+  'The exchange sold of the coins behind a loan, because their price had fallen too far. svc-trade publishes once for each sale, from the moves that Activity lists; svc-notify dedupes on (noticeKey), and it goes to the phones of people who allowed pushes.',
 );
 
 export const venueOrderStays = defineEvent(
@@ -918,6 +986,25 @@ export const otherShopNumber = defineEvent(
   'Somebody scanned a code with the name of this person’s shop and another number behind it. svc-notify tells the owner to look at the code at their till.',
 );
 
+export const shopRefundAsked = defineEvent(
+  'bank',
+  'shop_refund',
+  'requested',
+  1,
+  z.object({
+    askId: z.string().guid(),
+    /** The shop's owner, who alone gives money back. */
+    userId: userIdSchema,
+    saleId: z.string().guid(),
+    cashier: z.string().min(1).max(128),
+    /** In the shop's own money, as it is read: "Rp 405,000". */
+    amount: z.string().min(1).max(32),
+    /** The shop in dollars, which has pages of its own. */
+    dollars: z.boolean(),
+  }),
+  'A cashier asks for money of one sale to go back. svc-notify tells the shop’s owner, who gives it back or says no.',
+);
+
 export const billExpired = defineEvent(
   'bank',
   'bill',
@@ -946,15 +1033,15 @@ export const moneyNotice = defineEvent(
     userId: userIdSchema,
     /**
      * `got`: somebody paid them. `came_back`: something they paid came back. Both only once nobody can take it back. `higher_limit`: a higher one was asked
-     * for and holds from `holdsFrom`. `payments_on`: the payments they had stopped go again.
+     * for and holds from `holdsFrom`. `payments_on`: the payments they had stopped go again. `card_asks`: a payment with a card they shared waits for their yes.
      */
-    kind: z.enum(['got', 'came_back', 'higher_limit', 'payments_on']),
-    /** What came, or how much may then leave in 24 hours. Null: there is none to say, and it is never written as 0. */
+    kind: z.enum(['got', 'came_back', 'higher_limit', 'payments_on', 'card_asks']),
+    /** What came, how much may then leave in 24 hours, or what they are asked for. Null: there is none to say, and it is never written as 0. */
     amount: amountSchema.nullable(),
     holdsFrom: z.string().datetime({ offset: true }).nullable(),
     at: z.string().datetime({ offset: true }),
   }),
-  'Money came to somebody’s wallet, or what protects it was loosened. svc-notify writes one line for each noticeKey. Who paid, and for what, stands in the app and not here.',
+  'Money came to somebody’s wallet, what protects it was loosened, or a payment waits for their yes. svc-notify writes one line for each noticeKey. Who paid, and for what, stands in the app and not here.',
 );
 
 const reconciliationAlertIdSchema = z.string().guid();
@@ -1182,6 +1269,7 @@ export const EVENT_CATALOG = {
   personalTransferPosted,
   billToNewPayee,
   otherShopNumber,
+  shopRefundAsked,
   billExpired,
   moneyNotice,
   orderFilled,
@@ -1204,6 +1292,9 @@ export const EVENT_CATALOG = {
   venueExitFailed,
   venueUrgentNotice,
   venueUnwatched,
+  venueWalkAwayBroken,
+  venueLoanNear,
+  venueLoanSold,
   venueOrderStays,
   venueAutoTopUpEnded,
   strategyRunEnded,

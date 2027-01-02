@@ -1,5 +1,5 @@
 /**
- * Everything the contract can do that isn't an order for the market: alerts, lists, messages, money, the account, agents, help.
+ * Everything the contract can do that isn't an order for the market: alerts, lists, messages, money, the account, help.
  * `practice/account/test/contract.ts` names every single one with the words that lead to it, and the test tries them all.
  *
  * What a person must see before it counts (what it takes away, a money move, a proof) comes as one sheet of questions, so every product
@@ -21,7 +21,7 @@ import { lockWay } from '../sign-in-lock.ts';
 import { askTrades, forgetIt, lineOf, takeBack } from './copied.ts';
 import { USING } from './lines.ts';
 import { type Shelf, label } from './markets.ts';
-import { type Names, namedOnce } from './match.ts';
+import { type Names, inBoth } from './match.ts';
 import type { Act, Ask, Do, Field, Row, Seen } from './rows.ts';
 import { val } from './rows.ts';
 import { amountOf, cap, cash } from './words.ts';
@@ -40,7 +40,6 @@ type More = Partial<Row> & Pick<Deed, 'first' | 'about'> & { /** What else it is
 type Told = Extract<Do, { to: 'told' }>;
 const told = (words: string, good = true): Told => ({ to: 'told', words, good });
 const work = (run: () => Promise<Do>, words?: string): Do => ({ to: 'work', run, ...(words ? { words } : {}) });
-const list = <T>(l: Live<readonly T[]> | undefined): readonly T[] => (l && val(l.read())) ?? [];
 
 // ---------------------------------------------------------------- going somewhere, and asking
 
@@ -244,7 +243,7 @@ function confirmMoney(s: Seen, r: MoneyReviewed): Do {
           const o = await m
             .send(r, { ...(four ? { lastFour: v['four']!.trim() } : {}), accept: yes.flatMap((x) => (x.must === 'accept' ? [x.id] : [])) })
             .catch(() => null);
-          if (!o) return { ...told('No answer yet. It may have gone out, so don’t send it again.', false), over: true };
+          if (!o) return { ...told('No response yet. It may have gone out, so don’t send it again.', false), over: true };
           if (o.result !== 'accepted') return { ...told(o.words, false), ...(o.result === 'unanswered' ? { over: true } : {}) };
           const move = val(m.moves.read())?.find((x) => x.id === o.move);
           return move?.needs ? reply(s, move) : told(move?.now.words ?? 'It is on its way.');
@@ -290,7 +289,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
     const { first, about, called, ...x } = more;
     out.push({
       row: { id, title, note, word: s.mine.wordFor(id), thing: { is: 'step' }, off: null, means: `${id}|${note}`, acts, ...x },
-      names: namedOnce(title, also, called),
+      names: inBoth(title, also, called),
       ...(first ? { first } : {}),
       ...(about ? { about } : {}),
     });
@@ -691,7 +690,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
                   'Don’t sign it',
                   work(async () => {
                     const a = await m.reply(x.id, { signature: 'no' });
-                    return 'refused' in a ? told(a.words, false) : told('Not signed. Nothing left.');
+                    return 'refused' in a ? told(a.words, false) : told('Not signed. Nothing was sent.');
                   }),
                   { danger: true },
                 ),
@@ -704,7 +703,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
                   'Call it back',
                   sure(
                     'Call it back',
-                    'Nothing has left yet, so nothing is lost.',
+                    'Nothing sent yet, so nothing is lost.',
                     work(async () => {
                       const a = await m.reply(x.id, 'stop');
                       return 'refused' in a ? told(a.words, false) : told('Called back. The money stayed where it was.');
@@ -719,7 +718,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
       );
     for (const x of (val(m.statements.read()) ?? []).slice(0, 24))
       row(`statement:${x.id}`, `Statement of ${x.name}`, 'download file tax month report csv', x.running ? 'so far' : '', [
-        act('file', 'Save it as a file', file({ statement: x.id })),
+        act('file', 'Export as a file', file({ statement: x.id })),
         act('open', 'Open it', room(s, 'activity', x.id)),
       ]);
     for (const x of (val(m.years?.read()) ?? []).slice(0, 8))
@@ -998,13 +997,13 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
       o('close', 'Close my account', 'delete leave remove', { do: 'close account' }, '', true, {
         about: ['close account', 'delete account', 'leave account', 'remove account'],
       });
+    if (p.data)
+      one('data', 'Download my data', 'gdpr export copy of everything you keep about me personal data file', room(s, 'account', 'data'));
     // Keys
-    by('make key', 'key', 'Make an API key', 'program bot keys', 'keys');
     for (const k of keys?.list ?? [])
       if (!k.over)
         row(`key:${k.id}`, k.name, 'api key program agent', `starts with ${k.starts}`, [
           act('open', 'Open it', room(s, 'account', 'keys')),
-          ...(can('replace key') ? [act('replace', 'Replace it…', room(s, 'account', 'keys'))] : []),
           act('end', 'End it now', person(s, { do: 'end key', id: k.id }, `End ${k.name}`, true), { danger: true }),
         ]);
     if (keys?.list.some((k) => !k.over))
@@ -1131,8 +1130,6 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
   function others(): void {
     const r = plug.rest;
     if (!r) return;
-    const o = (id: string, title: string, also: string, order: RestOrder, note = '', grave = false, more: More = {}): void =>
-      one(id, title, also, rest(s, order, title, undefined, grave), note, more);
     // Help can be there before the rest is: what can't be done isn't offered.
     const can: Partial<Rest> = r.before && r.do ? r : {};
     const rules = can.rules && val(can.rules.read()),
@@ -1205,106 +1202,6 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         { to: 'line', text: 'done' },
         rules.done ? `until ${moment(rules.done, s.now())}` : 'done, or done 1h',
       );
-    if (!visitor && can.agents) one('agent', 'Make an agent', 'bot grid automatic regular buy assistant ai', room(s, 'agents', 'new'));
-    const agents = list(can.agents);
-    if (agents.some((a) => a.state === 'runs'))
-      o(
-        'stop agents',
-        'Stop all agents',
-        'bot emergency off',
-        { do: 'stop agent', agent: 'all', positions: 'keep' },
-        'their positions keep their stops',
-        true,
-        { about: ['agent', 'bot', 'emergency'] },
-      );
-    for (const a of agents) {
-      row(`agent:${a.id}`, a.name, 'agent bot automatic', `${a.state}, ${cash(a.result, true)} USDC`, [
-        act('open', 'Open it', room(s, 'agents', a.id)),
-        ...(a.state === 'runs'
-          ? [
-              act('stop', 'Stop it, keep its positions', rest(s, { do: 'stop agent', agent: a.id, positions: 'keep' }, `Stop ${a.name}`)),
-              act(
-                'stop close',
-                'Stop it and close its positions',
-                rest(s, { do: 'stop agent', agent: a.id, positions: 'close' }, `Stop ${a.name} and close`, undefined, true),
-                { danger: true },
-              ),
-            ]
-          : []),
-        ...(a.state === 'stopped'
-          ? [act('start', 'Start it again', rest(s, { do: 'start agent', agent: a.id }, `Start ${a.name}`, undefined, true))]
-          : []),
-        act(
-          'limits',
-          'Change what it may lose in a day…',
-          ask(`What ${a.name} may lose`, [field('n', 'The most it may lose in a day', a.limits.lossADay)], (v) => {
-            const n = number(v['n']!, 'n');
-            return 'n' in n ? rest(s, { do: 'change limits', agent: a.id, limits: { lossADay: n.n } }, 'Change its limit') : n;
-          }),
-        ),
-        ...(a.state === 'ended'
-          ? []
-          : [
-              act('end', 'End it and bring the money back', rest(s, { do: 'end agent', agent: a.id }, `End ${a.name}`, undefined, true), {
-                danger: true,
-              }),
-            ]),
-      ]);
-      for (const w of a.wishes)
-        row(
-          `wish:${a.id}:${w.id}`,
-          `${a.name} asks: ${w.words}`,
-          'agent wish answer allow',
-          w.why,
-          [
-            act('yes', 'Say yes', rest(s, { do: 'answer agent', agent: a.id, wish: w.id, yes: true }, w.words, undefined, true)),
-            act('no', 'Say no', rest(s, { do: 'answer agent', agent: a.id, wish: w.id, yes: false }, w.words)),
-          ],
-          { first: true },
-        );
-    }
-    if (can.talks)
-      one(
-        'person',
-        'Ask a person',
-        'help support contact question problem report bug broken',
-        ask('Ask a person', [field('words', 'Your question')], (v) =>
-          rest(s, { do: 'ask a person', words: v['words']!, about: { kind: 'something else', id: null } }, 'Ask a person'),
-        ),
-      );
-    for (const t of list(can.talks)) {
-      const state = t.state,
-        open = state !== 'closed' && state !== 'solved';
-      row(
-        `talk:${t.id}`,
-        t.title,
-        'conversation support help question answer',
-        state,
-        [
-          act('open', 'Open it', room(s, 'help', t.id)),
-          act(
-            'write',
-            'Write…',
-            ask(t.title, [field('words', 'Your words')], (v) => rest(s, { do: 'write', talk: t.id, words: v['words']! }, 'Write')),
-          ),
-          t.look.until
-            ? act('look', 'Stop them looking at my account', rest(s, { do: 'let them look', talk: t.id, hours: null }, 'Stop them looking'))
-            : act(
-                'look',
-                'Let them look at my account for a day',
-                rest(s, { do: 'let them look', talk: t.id, hours: 24 }, 'Let them look', undefined, true),
-              ),
-          ...(open ? [act('close', 'It’s solved', rest(s, { do: 'close talk', talk: t.id }, 'Close it'))] : []),
-          ...(t.rate === 'open'
-            ? [
-                act('good', 'That helped', rest(s, { do: 'rate', talk: t.id, good: true }, 'Rate it')),
-                act('bad', 'That didn’t help', rest(s, { do: 'rate', talk: t.id, good: false }, 'Rate it')),
-              ]
-            : []),
-        ],
-        state === 'waits for you' ? { first: true } : {},
-      );
-    }
   }
 
   function promise(): void {
@@ -1408,7 +1305,7 @@ export function topics(s: Seen, text: string): Row[] {
                 title: t.go.words,
                 do: room(
                   s,
-                  t.go.to === 'journal' || t.go.to === 'agents' || t.go.to === 'money' || t.go.to === 'desk'
+                  t.go.to === 'journal' || t.go.to === 'money' || t.go.to === 'desk'
                     ? t.go.to
                     : t.go.to === 'a person'
                       ? 'help'

@@ -192,7 +192,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     feeSchedule,
   });
   const stepUp = createStepUpCheck({ service: 'svc-trade', approvals: stub('identityStepUpApprovals') });
-  const userVenueWiring = wireUserVenue({ app, sql, bus, stepUp, perks, outS2s: undefined, doorS2s: undefined });
+  const userVenueWiring = wireUserVenue({ app, sql, sender: null, bus, stepUp, perks, outS2s: undefined, doorS2s: undefined });
   registerClosureCheck(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: undefined, venueLeft: userVenueWiring.venueLeft });
   const { userVenueDoors, userVenue, userVenueRouter, venueListings, venueDelistingNotices } = userVenueWiring;
   const { agentAccountValues, agentAccounts, agentOrders, agentActivity, agentDesk, ownAgentTrading, ownAgentRebalance } = wireVenueAgents({

@@ -271,7 +271,7 @@ test('a payment that the network leaves waiting is offered more for, and arrives
   await button(page, 'Review').tap(wait);
   const hold = button(page, /^Hold to send \$4\.27$/);
   const sheet = page.getByRole('dialog').filter({ has: hold });
-  const ceiling = await most(sheet.getByText(/never more than [\d.]+$/));
+  const ceiling = await most(sheet.getByText(/Network fee about .+, at most [\d.]+$/));
   await picture(page, 'raise-1-the-review-says-the-most');
   for (const risk of await sheet.getByRole('checkbox').all()) await risk.check();
   const four = sheet.getByRole('textbox', { name: /last four|last 4/i });
@@ -295,7 +295,7 @@ test('a payment that the network leaves waiting is offered more for, and arrives
     await raise.tap();
     await expect.poll(() => sent().length, wait).toBe(2);
     await expect(raise).toHaveCount(0, wait);
-    await expect(page.getByText(/^You raised the network’s fee to at most /)).toBeVisible(wait);
+    await expect(page.getByText(/^You raised the network fee to at most /)).toBeVisible(wait);
     await picture(page, 'raise-3-raised');
     const [first, second] = sent();
     expect([second.nonce ?? 0, second.to, second.data, second.value ?? 0n]).toEqual([

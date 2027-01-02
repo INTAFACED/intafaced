@@ -40,7 +40,7 @@ const COINS = new RegExp(String.raw`${ALONE}${NAMED}${COUNTED}[KMB]?(?=\s?${COIN
  * said. A share and how often a trade is lifted ("Long 3×") are none.
  */
 const SIZES = new RegExp(
-  String.raw`${ALONE}${FIGURE}(?=\s(?:(?:at?|en)\s[\d$]|done\b|filled\b|is\sstill\sopen|hech[oa]s?\b|ejecutad[oa]s?\b|sigue\sabiert[oa]|sin\sejecutar|se\s(?:hayan?\sejecutado|ejecut[oó])))|(?<=(?<!\p{L})(?:long|short|buy|sell|bought|sold|fees?|comprar?|compras|compraste|compró|comprándose|comprad[oa]s?|vender|vendes?|venta|vendiste|vendió|vendiéndose|vendid[oa]s?|ejecutaron|ejecut[oó]|comisi[oó]n(?:es)?(?:\sconocidas?)?)\s)${FIGURE}(?![\d.,]*\s?[×x%])`,
+  String.raw`${ALONE}${FIGURE}(?=\s(?:(?:at?|en)\s[\d$]|done\b|filled\b|is\sstill\sopen|hech[oa]s?\b|ejecutad[oa]s?\b|sigue\sabiert[oa]|sin\sejecutar|se\s(?:hayan?\sejecutado|ejecut[oó])))|(?<=(?<!\p{L})(?:long|short|buy|sell|bought|sold|fees?|comprar?|compras|compraste|compró|comprándose|comprad[oa]s?|vender|vendes?|venta|vendiste|vendió|vendiéndose|vendid[oa]s?|ejecutaron|ejecut[oó]|subir|bajar|comisi[oó]n(?:es)?(?:\sconocidas?)?)\s)${FIGURE}(?![\d.,]*\s?[×x%])`,
   'giu',
 );
 /** A part of a trade: "7.95 of 130.34 ANT", "9 of 10 has no stop", "covers only 1 of 10". Of days, trades and tries it says no amount. */

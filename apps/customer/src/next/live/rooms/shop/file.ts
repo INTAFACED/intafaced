@@ -39,12 +39,14 @@ export const named = (shop: string, part: string): string =>
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '') || 'shop'
   }-${part}.csv`;
+/** What the columns are called, in the language of the shop. */
+type Words = (english: string) => string;
 function kindOf({ back, guest, cash, off }: BookLine): string {
   if (off) return back ? 'Cash missing' : 'Cash too much';
   if (guest) return 'New guest';
   return (cash ? 'Cash ' : '') + (back ? (cash ? 'given back' : 'Given back') : cash ? 'sale' : 'Sale');
 }
-export function bookFile(lines: readonly BookLine[], zone = deviceTimeZone(), till?: 'usd'): string {
+export function bookFile(lines: readonly BookLine[], zone = deviceTimeZone(), till?: 'usd', say: Words = (english) => english): string {
   const of = till ? 'USD' : 'Rp',
     // Cents stand as dollars, with both decimals.
     as = (minor: string): string => (!till ? minor : minor.startsWith('-') ? '-' + fromMinor(minor.slice(1)) : fromMinor(minor));
@@ -76,13 +78,13 @@ export function bookFile(lines: readonly BookLine[], zone = deviceTimeZone(), ti
       till ? 'In the wallet at' : 'At the partner at',
       'Given back from',
       'Closed day',
-    ],
+    ].map(say),
     ...rows.map(({ one, gross, back, guest, net, cash }) => [
       ...at(one.madeMs, zone),
       one.receipt,
-      kindOf(one),
+      say(kindOf(one)),
       one.what,
-      one.back && !one.cash ? '' : (one.by ?? 'Owner'),
+      one.back && !one.cash ? '' : (one.by ?? say('Owner')),
       as(gross),
       as(one.fee),
       as(back),
@@ -91,13 +93,13 @@ export function bookFile(lines: readonly BookLine[], zone = deviceTimeZone(), ti
       as(cash),
       ...(one.cash ? ['', ''] : at(one.bankMs, zone)),
       one.of,
-      one.day ?? 'still open',
+      one.day ?? say('still open'),
     ]),
     [
       '',
       '',
       '',
-      'Total',
+      say('Total'),
       '',
       '',
       sum((r) => r.gross),
@@ -111,6 +113,8 @@ export function bookFile(lines: readonly BookLine[], zone = deviceTimeZone(), ti
       '',
       '',
     ],
-    ['Simulated money. Not a real payment.'],
+    // Whoever sold by link or code before has money in the same wallet that they would look for here.
+    ...(till ? [['Only what this shop’s till sold since the shop was opened. Links and earlier sales are not in this file.']] : []),
+    [say('Simulated money. Not a real payment.')],
   ]);
 }

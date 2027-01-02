@@ -531,6 +531,13 @@ export function Scrub(): JSX.Element {
     </div>
   );
 }
+const NOW_ONLY: Moment = { is: 'now' };
+/** The same figure without its line, for somebody who has no past yet. */
+export const TotalAlone = (): JSX.Element => (
+  <div className="total">
+    <Words m={NOW_ONLY} span="day" leave={() => {}} />
+  </div>
+);
 /** What stands over the line. It alone is drawn again with every price, and of the figure only the digits that changed. */
 function Words({ m, span, leave }: { m: Moment; span: Span; leave(): void }): JSX.Element {
   const plug = usePlug(),
@@ -616,6 +623,7 @@ function Words({ m, span, leave }: { m: Moment; span: Span; leave(): void }): JS
           {((change / total) * 100).toFixed(1).replace('-', '−')}%
         </span>
       ) : null}
+      <span>before fees</span>
     </>
   ) : (
     ''

@@ -14,6 +14,85 @@ export default {
     'Detuviste los pagos desde tu billetera, así que no sale nada de ella.',
   '{cash} in Spending, {cash2} in your wallet': '{cash} en Spending, {cash2} en tu billetera',
   'All of it is in your wallet': 'Todo está en tu billetera',
+  '{cash} in {name}. Pay only uses your INTAFACED wallet': '{cash} en {name}. Pay solo usa tu billetera de INTAFACED',
+  '{cash} in {name}. Move it to your INTAFACED wallet to pay': '{cash} en {name}. Muévelo a tu billetera de INTAFACED para pagar',
+  '{cash} in {name}. Move it to your INTAFACED wallet to pay.': '{cash} en {name}. Muévelo a tu billetera de INTAFACED para pagar.',
+  'In Spending, {cash} in {name}. Move it to your INTAFACED wallet to pay':
+    'En Spending; {cash} en {name}. Muévelo a tu billetera de INTAFACED para pagar',
+  'All in Spending. {cash} in {name}. Move it to your INTAFACED wallet to pay.':
+    'Todo en Spending. {cash} en {name}. Muévelo a tu billetera de INTAFACED para pagar.',
+  'Move {cash}': 'Mover {cash}',
+  'Open your INTAFACED wallet': 'Abrir tu billetera de INTAFACED',
+  '{cash} in {name}. Move it to Spending to pay': '{cash} en {name}. Muévelo a Spending para pagar',
+  '{cash} in your INTAFACED wallet. Open it to pay': '{cash} en tu billetera de INTAFACED. Ábrela para pagar',
+  '{cash} in {name}, {cash2} in your INTAFACED wallet. Open it to pay':
+    '{cash} en {name}, {cash2} en tu billetera de INTAFACED. Ábrela para pagar',
+  '{cash} in {name}. Pay only uses your INTAFACED wallet.': '{cash} en {name}. Pay solo usa tu billetera de INTAFACED.',
+  '{cash} in {name}. Move it to Spending to pay.': '{cash} en {name}. Muévelo a Spending para pagar.',
+  '{cash} in your INTAFACED wallet. Open it to pay.': '{cash} en tu billetera de INTAFACED. Ábrela para pagar.',
+  '{cash} in {name}, {cash2} in your INTAFACED wallet. Open it to pay.':
+    '{cash} en {name}, {cash2} en tu billetera de INTAFACED. Ábrela para pagar.',
+  'In Spending, {cash} in {name}. Pay only uses your INTAFACED wallet':
+    'En Spending; {cash} en {name}. Pay solo usa tu billetera de INTAFACED',
+  'In Spending, {cash} in {name}. Move it to Spending to pay': 'En Spending; {cash} en {name}. Muévelo a Spending para pagar',
+  'In Spending, {cash} in your INTAFACED wallet. Open it to pay': 'En Spending; {cash} en tu billetera de INTAFACED. Ábrela para pagar',
+  'All in Spending. {cash} in {name}. Pay only uses your INTAFACED wallet.':
+    'Todo en Spending. {cash} en {name}. Pay solo usa tu billetera de INTAFACED.',
+  'All in Spending. {cash} in {name}. Move it to Spending to pay.': 'Todo en Spending. {cash} en {name}. Muévelo a Spending para pagar.',
+  '{name} is a smart account, and Pay can’t take its signature. Open your INTAFACED wallet to pay.':
+    '{name} es una cuenta inteligente, y Pay no acepta su firma. Abre tu billetera de INTAFACED para pagar.',
+  '{name} can’t be checked right now, so nothing goes from it. Try again in a moment.':
+    'No se puede comprobar {name} ahora, así que no sale nada de ahí. Inténtalo de nuevo en un momento.',
+  'Repeating payments go from your INTAFACED wallet. Open it, or pay once.':
+    'Los pagos que se repiten salen de tu billetera de INTAFACED. Ábrela o paga una sola vez.',
+  'Payment links go from your INTAFACED wallet. Open it, or pay by name.':
+    'Los enlaces de pago salen de tu billetera de INTAFACED. Ábrela o paga por nombre.',
+  '{name} asks twice the first time: to connect it, and to pay.': '{name} pregunta dos veces la primera vez: para conectarla y para pagar.',
+  '{name} has {cash}.': '{name} tiene {cash}.',
+  '{name} has {cash}, and this needs {needs}.': '{name} tiene {cash}, y esto necesita {needs}.',
+  'There are no dollars in {name}.': 'No hay dólares en {name}.',
+  'In {name}': 'En {name}',
+  'From {name}': 'Desde {name}',
+  'From {name}.': 'Desde {name}.',
+  '{name} is {cash} short.': 'A {name} le faltan {cash}.',
+  '{name} can’t be read right now.': 'No se puede leer {name} ahora.',
+  '{name} has {cash} now, {cash2} after': '{name} tiene {cash} ahora, {cash2} después',
+  '{cash} in {name}. {name2} asks twice the first time: to connect it, and to pay.':
+    '{cash} en {name}. {name2} pregunta dos veces la primera vez: para conectarla y para pagar.',
+  '{cash} in your INTAFACED wallet. Open it to pay with that': '{cash} en tu billetera de INTAFACED. Ábrela para pagar con eso',
+  'In {name}, {cash} in your INTAFACED wallet. Open it to pay with that':
+    'En {name}; {cash} en tu billetera de INTAFACED. Ábrela para pagar con eso',
+  'All in {name}. {cash} in your INTAFACED wallet. Open it to pay with that.':
+    'Todo en {name}. {cash} en tu billetera de INTAFACED. Ábrela para pagar con eso.',
+  '{cash} in {name}. {cash2} in your INTAFACED wallet. Open it to pay with that.':
+    '{cash} en {name}. {cash2} en tu billetera de INTAFACED. Ábrela para pagar con eso.',
+  'Not paid: the wallet was disconnected': 'Sin pagar: la billetera se desconectó',
+  'Nothing was sent, and this one never goes out. Until you leave it, its amount still counts in your limit. Leave it, then make a new payment.':
+    'No se envió nada, y este pago ya no sale. Hasta que lo dejes, su importe cuenta en tu límite. Déjalo y haz un pago nuevo.',
+  'Not paid: the wallet was disconnected. Leave it, or make a new payment. Nothing happens automatically.':
+    'Sin pagar: la billetera se desconectó. Déjalo o haz un pago nuevo. No pasa nada automáticamente.',
+  'You confirmed this payment before. Look at it in your list. Nothing more was sent.':
+    'Ya confirmaste este pago. Míralo en tu lista. No se envió nada más.',
+  'Another wallet is open now. Nothing was sent. Review it again.':
+    'Ahora está abierta otra billetera. No se envió nada. Revísalo de nuevo.',
+  'This is paid from a different wallet. Open that one, then review it again. Nothing was sent.':
+    'Esto se paga desde otra billetera. Abre esa y revísalo de nuevo. No se envió nada.',
+  'This wallet isn’t connected to your account any more. Nothing was sent. Review it again.':
+    'Esta billetera ya no está conectada a tu cuenta. No se envió nada. Revísalo de nuevo.',
+  'Pay can’t take the signature of a smart account. Nothing was sent. Open your INTAFACED wallet to pay.':
+    'Pay no acepta la firma de una cuenta inteligente. No se envió nada. Abre tu billetera de INTAFACED para pagar.',
+  'Another account here pays from this wallet. Nothing was sent. Open your INTAFACED wallet to pay.':
+    'Otra cuenta de aquí paga con esta billetera. No se envió nada. Abre tu billetera de INTAFACED para pagar.',
+  'Another account here pays from {name}. Open your INTAFACED wallet to pay.':
+    'Otra cuenta de aquí paga con {name}. Abre tu billetera de INTAFACED para pagar.',
+  'Not paid: the wallet was disconnected before it went out. Nothing was sent. Make a new payment.':
+    'No se pagó: la billetera se desconectó antes de que saliera. No se envió nada. Haz un pago nuevo.',
+  'Not paid: your account was frozen. Nothing was sent. Open it again to pay it now.':
+    'No se pagó: tu cuenta estaba congelada. No se envió nada. Ábrelo de nuevo para pagarlo ahora.',
+  '{name} wasn’t connected. Nothing was sent.': '{name} no se conectó. No se envió nada.',
+  '{name} pays this one. Open that wallet to stop it. Nothing changed.':
+    '{name} paga este. Abre esa billetera para detenerlo. No cambió nada.',
+  'Pay only uses your INTAFACED wallet, and {name} is open.': 'Pay solo usa tu billetera de INTAFACED, y está abierta {name}.',
   'Your limit for {n} hours holds back {cash} for now.': 'Tu límite de {n} horas retiene {cash} por ahora.',
   'Your limit for {n} hours holds back {cash}.': 'Tu límite de {n} horas retiene {cash}.',
   'Your limit for {n} hours holds back {cash} until {clock}.': 'Tu límite de {n} horas retiene {cash} hasta las {clock}.',
@@ -44,7 +123,7 @@ export default {
   '{cash} now, {cash2} after': '{cash} ahora, {cash2} después',
   '{cash} left after {name}, {cash2}, due {day}.': 'Quedan {cash} después de {name}, {cash2}, que vence el {day}.',
   '{cash}, one-time payment': '{cash}, un solo pago',
-  '{cash} to {name} may be on its way. Nobody can say yet.': '{cash} para {name} pueden estar en camino. Todavía nadie puede decirlo.',
+  '{cash} to {name} may be on its way. Not confirmed yet.': '{cash} para {name} pueden estar en camino. Todavía nadie puede decirlo.',
   '{cash} left your wallet, {cash2} of it for us.': '{cash} salieron de tu billetera, {cash2} de ahí para nosotros.',
   '{cash} a week per member, until canceled': '{cash} por semana por miembro, hasta que se cancele',
   '{cash} for invoice {name}': '{cash} por la factura {name}',
@@ -65,8 +144,6 @@ export default {
   '{cash} stays in trading behind your open trades. Moving the rest closes this week.':
     '{cash} se quedan en Trading como respaldo de tus operaciones abiertas. Mover el resto cierra esta semana.',
   '{cash} recurring to {name}': '{cash} periódicos para {name}',
-  '{cash} of yours lies on {name}. An order from your wallet can use only what is on {name2}.':
-    '{cash} tuyos están en {name}. Una orden desde tu billetera solo puede usar lo que hay en {name2}.',
   '{cash} is in it, and no friend can bring you back{a}': 'Hay {cash} dentro, y ningún amigo puede traerte de vuelta{a}',
   '{cash} in Spending': '{cash} en Spending',
   '{cash} in Spending, {cash2} in your wallet, {cash3} is on its way': '{cash} en Spending, {cash2} en tu billetera, {cash3} en camino',
@@ -150,12 +227,13 @@ export default {
   '@name, or 0x…': '@nombre, o 0x…',
   '{name}, every week': '{name}, cada semana',
   '{name} asks you': '{name} te pide',
-  '{name} belongs to somebody else now. This stays with the person who had the name before, and nobody else sees it.':
+  '{name} belongs to someone else now. This stays with the previous owner of the name, and nobody else sees it.':
     '{name} ahora es de otra persona. Esto se queda con quien tenía el nombre antes, y nadie más lo ve.',
   '{name} collected your link': '{name} cobró tu enlace',
   '{name} collects your link': '{name} cobra tu enlace',
   '{name} gets': '{name} recibe',
-  '{name} is somebody else now, not the one you know by that name.': '{name} ahora es otra persona, no la que conoces por ese nombre.',
+  '{name} now belongs to someone else, not the person you know by that name.':
+    '{name} ahora es otra persona, no la que conoces por ese nombre.',
   '{name} only sees that you said no. You don’t have to say why.': '{name} solo ve que dijiste que no. No tienes que decir por qué.',
   '{name} pays': '{name} paga',
   '{name} sends you': '{name} te envía',
@@ -283,6 +361,10 @@ export default {
   'Bill tested as due now. Estimate only. Nothing moves.': 'Factura probada como si venciera ahora. Solo una estimación. No se mueve nada.',
   'Bills are paid from Spending, and nothing is there yet. Move dollars in, then set one aside.':
     'Las facturas se pagan desde Spending, y ahí todavía no hay nada. Pasa dólares y luego aparta una.',
+  'Bills are paid from Spending, and you have none yet. Nothing was set aside.':
+    'Las facturas se pagan desde Spending, y todavía no tienes. No se apartó nada.',
+  'Bills are only set aside from Spending. You spend from your own wallet.':
+    'Las facturas solo se apartan desde Spending. Tú gastas desde tu propia billetera.',
   'Bills you have set aside keep their dates.': 'Las facturas que apartaste mantienen sus fechas.',
   'Borrower defaults': 'El prestatario no paga',
   'Bought this on another device? Connect the wallet you paid with.':
@@ -302,7 +384,7 @@ export default {
   'Cancel payment': 'Cancelar pago',
   'Cancel purchase': 'Cancelar compra',
   'Cancel this code': 'Cancelar este código',
-  'Cancel this payment and return its money to Spending?': '¿Cancelar este pago y devolver su dinero a Spending?',
+  'Cancel this payment and get its money back?': '¿Cancelar este pago y recuperar su dinero?',
   Canceled: 'Cancelada',
   'Canceled, access until {day}': 'Cancelada, acceso hasta el {day}',
   'Canceled.': 'Cancelada.',
@@ -315,12 +397,11 @@ export default {
   Canceling: 'Cancelando',
   'Cancelled.': 'Cancelado.',
   'Cancelled. Checking Spending.': 'Cancelado. Comprobando Spending.',
-  'Cancelled. The bank is checking that the money is back in Spending.':
-    'Cancelado. El banco comprueba que el dinero haya vuelto a Spending.',
-  'Cancelled. What was set aside is back in Spending.': 'Cancelado. Lo que estaba apartado ha vuelto a Spending.',
+  'Cancelled. The bank is checking that the money is back.': 'Cancelado. El banco comprueba que el dinero haya vuelto.',
+  'Cancelled. What was set aside is free again.': 'Cancelado. Lo que estaba apartado vuelve a estar libre.',
   'Cancelling…': 'Cancelando…',
   'Can’t check this sale right now.': 'Ahora no se puede comprobar esta venta.',
-  'It may have been paid: don’t take it a second time.': 'Puede que ya se haya pagado: no la cobres otra vez.',
+  'It may have been paid: don’t charge again.': 'Puede que ya se haya pagado: no la cobres otra vez.',
   'Last checked at {clock}.': 'Última comprobación a las {clock}.',
   'Can’t check this sale right now. Last checked at {clock}.{a}':
     'Ahora no se puede comprobar esta venta. Última comprobación a las {clock}.{a}',
@@ -428,7 +509,6 @@ export default {
   'Daily limit: {n} {name}. To one address: {n2} {name2}': 'Límite diario: {n} {name}. A una sola dirección: {n2} {name2}',
   'Day 1, closed': 'Día 1, cerrado',
   'Day of month{a}': 'Día del mes{a}',
-  'Declined in your wallet. Nothing was sent.': 'Rechazado en tu billetera. No se envió nada.',
   'Declined: {name}, {cash}': 'Rechazado: {name}, {cash}',
   'Deposited and protected.': 'Depositado y protegido.',
   'Deposited, but a request is pending on this account. Review it now.':
@@ -653,13 +733,13 @@ export default {
   'Invoice receipt': 'Recibo de la factura',
   'Is this the price? Select it, or add a $.': '¿Es este el precio? Selecciónalo, o añade un $.',
   'It belongs to somebody else. Their wallet is {name}.': 'Es de otra persona. Su billetera es {name}.',
-  'It can’t be collected any more: somebody else has it, or it went back to {name}.':
+  'No longer available: someone else collected it, or it went back to {name}.':
     'Ya no se puede cobrar: lo tiene otra persona, o volvió a {name}.',
   'It can’t stop your friends': 'No puede detener a tus amigos',
   'It costs you': 'Te cuesta',
   'It counts the dollars you pay by card, by bank, to people, to sellers and by link, and what you send to an address with the wallet we made for you, also from trading. Not counted yet: other coins, and what a wallet you brought yourself sends to an address.':
     'Cuenta los dólares que pagas con tarjeta, por banco, a personas, a vendedores y por enlace, y lo que envías a una dirección con la billetera que creamos para ti, también desde Trading. Aún no cuenta: otras monedas, y lo que una billetera que trajiste tú envía a una dirección.',
-  'It didn’t go out in time. What was set aside is back in Spending.': 'No salió a tiempo. Lo que estaba apartado ha vuelto a Spending.',
+  'It didn’t go out in time. What was set aside is free again.': 'No salió a tiempo. Lo que estaba apartado vuelve a estar libre.',
   'It didn’t pay for this sale. Give it back.': 'No pagó esta venta. Devuélvelo.',
   'It goes to your wallet here. It costs you nothing, and nothing else is allowed by it.':
     'Va a tu billetera aquí. No te cuesta nada, y no permite nada más.',
@@ -680,9 +760,9 @@ export default {
   'It never traded.': 'Nunca operó.',
   'It trades on': 'Opera en',
   'It waits for your wallet.': 'Espera a tu billetera.',
-  'It was opened in another tab, on another device, or here before you signed out. If you confirmed it, it may still go out, until {clock}. Finish this one instead of a new one: it can never go twice. Or leave it, and it never goes.':
+  'It was opened in another tab, on another device, or here before you signed out. If you confirmed it, it may still go out, until {clock}. Finish this one instead of starting a new one: it can’t go out twice. Or leave it, and it never goes out.':
     'Se abrió en otra pestaña, en otro dispositivo o aquí antes de que cerraras sesión. Si lo confirmaste, todavía puede salir, hasta las {clock}. Termina este en lugar de uno nuevo: nunca puede salir dos veces. O déjalo, y no sale nunca.',
-  'It was opened in another tab, on another device, or here before you signed out. If you confirmed it, it may still go out, until {clock}. Leave it, and it never goes.':
+  'It was opened in another tab, on another device, or here before you signed out. If you confirmed it, it may still go out, until {clock}. Leave it, and it never goes out.':
     'Se abrió en otra pestaña, en otro dispositivo o aquí antes de que cerraras sesión. Si lo confirmaste, todavía puede salir, hasta las {clock}. Déjalo, y no sale nunca.',
   'It wasn’t used for a purchase. Withdraw it from the browser that made the address.':
     'No se usó para una compra. Retíralo desde el navegador que creó la dirección.',
@@ -704,8 +784,8 @@ export default {
   'Last {n} days not yet checked.': 'Los últimos {n} días aún no se han comprobado.',
   'Last {n} characters': 'Últimos {n} caracteres',
   'Leave {name} out': 'Dejar fuera a {name}',
-  'Leave out {name} on {day}? We’ll put the money back in Spending once the cancellation is confirmed. The one for {day2} still comes.':
-    '¿Saltar {name} el {day}? Devolveremos el dinero a Spending cuando se confirme la cancelación. La del {day2} sigue en pie.',
+  'Leave out {name} on {day}? We’ll put the money back once the cancellation is confirmed. The one for {day2} still comes.':
+    '¿Saltar {name} el {day}? Devolveremos el dinero cuando se confirme la cancelación. La del {day2} sigue en pie.',
   'Leaves {day}': 'Sale el {day}',
   'Leaves now': 'Sale ahora',
   'Left for you': 'Dejado para ti',
@@ -810,8 +890,6 @@ export default {
   'Nobody can pay this code any more.': 'Ya nadie puede pagar este código.',
   'Nobody can send or swap money from your wallet in this app, not even you, until you turn it back on. What you signed before still goes.':
     'Nadie puede enviar ni cambiar dinero de tu billetera en esta app, ni siquiera tú, hasta que lo actives de nuevo. Lo que firmaste antes sigue adelante.',
-  'Nobody has it so far. The first try may still come in until {day}. Trying again sends the very same order, so it can’t trade twice.':
-    'Por ahora nadie la tiene. El primer intento aún puede llegar hasta {day}. Intentarlo de nuevo envía exactamente la misma orden, así que no puede operar dos veces.',
   'Nobody is charged for it any more. Ask the sender for a new one.': 'Ya no se le cobra a nadie. Pide uno nuevo a quien te lo envió.',
   'Nor can they send any from trading or take the key of your wallet. Trading itself goes on: freezing your account stops it too. A wallet you brought yourself can still pay a seller.':
     'Tampoco puede enviar nada desde Trading ni sacar la clave de tu billetera. El trading sigue: congelar tu cuenta también lo detiene. Una billetera que trajiste tú todavía puede pagar a un vendedor.',
@@ -974,6 +1052,7 @@ export default {
   'Pay {name} {cash}': 'Pagar {cash} a {name}',
   'Pay a shop': 'Pagar a una tienda',
   'Pay an invoice': 'Pagar una factura',
+  'Pay it from your wallet.': 'Págala desde tu billetera.',
   'Pay and get paid': 'Pagar y cobrar',
   'Pay another way. If this went through, you get it back.': 'Paga de otra forma. Si esto llegó a salir, lo recuperas.',
   'Pay anywhere.': 'Paga en cualquier lugar.',
@@ -1050,7 +1129,8 @@ export default {
   'Refund a part': 'Reembolsar una parte',
   Refunded: 'Reembolsado',
   'Refused, or not your purchase?': '¿Rechazado, o no es tu compra?',
-  'Release requested. Check Spending for the return.': 'Devolución solicitada. Revisa en Spending si ya volvió.',
+  'Release requested. The money is free once the bank confirms it.':
+    'Devolución solicitada. El dinero queda libre cuando el banco lo confirme.',
   'Removing…': 'Quitando…',
   Renew: 'Renovar',
   '{name} wouldn’t have been covered.': '{name} no habría quedado cubierta.',
@@ -1075,7 +1155,7 @@ export default {
   '{cash} paid · {cash2} open': '{cash} pagadas · {cash2} abiertas',
   '{cash} is still missing.': 'Aún falta {cash}.',
   '{cash} missing. Since {clock}: you gave back {cash2}.': 'Faltan {cash}. Desde las {clock}: devolviste {cash2}.',
-  '{cash} on its way back. No answer yet, so don’t give it back another way.':
+  '{cash} on its way back. No response yet, so don’t give it back another way.':
     '{cash} en camino de vuelta. Aún sin respuesta, así que no las devuelvas de otra forma.',
   '{cash} of yours is at the payment partner. Nothing has been paid out.':
     '{cash} tuyas están en el socio de pagos. Aún no se ha pagado nada.',
@@ -1159,6 +1239,8 @@ export default {
   'Shop name{a}': 'Nombre de la tienda{a}',
   'Shops can’t be paid right now. Nothing was sent. Pay another way.':
     'Ahora no se puede pagar a tiendas. No se envió nada. Paga de otra forma.',
+  'There’s no fair rate for rupiah right now. Nothing was sent. Pay another way.':
+    'Ahora no hay un cambio justo para la rupia. No se envió nada. Paga de otra forma.',
   'Should be in the drawer': 'Debería haber en el cajón',
   'Show address': 'Mostrar dirección',
   'Show code': 'Mostrar código',
@@ -1180,6 +1262,7 @@ export default {
   'Skip {day}': 'Saltar el {day}',
   'Skip this month': 'Saltar este mes',
   'Skip this week': 'Saltar esta semana',
+  'Nobody paid this. You can pay it here from {time}.': 'Nadie ha pagado esto. Puedes pagarlo aquí desde {time}.',
   'Somebody is paying this right now.': 'Alguien está pagando esto ahora mismo.',
   'Somebody is to take this account over. Nothing was sent.': 'Alguien va a tomar esta cuenta. No se envió nada.',
   'Something small you can hand over now. For something valuable, wait until this says Paid.':
@@ -1198,10 +1281,9 @@ export default {
   'Starting strategy…': 'Iniciando estrategia…',
   'Starting the test': 'Iniciando la prueba',
   'Stop {name} for every month from now on?': '¿Detener {name} para todos los meses desde ahora?',
-  'We’ll put the money back in Spending once the cancellation is confirmed.':
-    'Devolveremos el dinero a Spending cuando se confirme la cancelación.',
-  'We’ll put the money back in Spending once your account is open and the cancellation is confirmed.':
-    'Devolveremos el dinero a Spending cuando tu cuenta esté abierta y se confirme la cancelación.',
+  'We’ll put the money back once the cancellation is confirmed.': 'Devolveremos el dinero cuando se confirme la cancelación.',
+  'We’ll put the money back once your account is open and the cancellation is confirmed.':
+    'Devolveremos el dinero cuando tu cuenta esté abierta y se confirme la cancelación.',
   'What has left already isn’t taken back.': 'Lo que ya salió no se recupera.',
   'Stop everything': 'Detener todo',
   'Stop it with my main key': 'Detenerlo con mi clave principal',
@@ -1271,7 +1353,7 @@ export default {
   'The card was declined. Check the sale before trying another way.':
     'La tarjeta fue rechazada. Comprueba la venta antes de probar otra forma.',
   'The coin it is about': 'La moneda de la que trata',
-  'The connection broke. It never got through. If you try it again, it is the very same one, so it can never go twice.':
+  'The connection broke. It never got through. Retrying sends the same payment, so it can’t go out twice.':
     'La conexión se cortó. Nunca llegó a pasar. Si lo intentas de nuevo, es exactamente el mismo, así que nunca puede salir dos veces.',
   'The day stays open. This page checks again automatically.': 'El día sigue abierto. Esta página vuelve a comprobarlo automáticamente.',
   'The first {n} days': 'Los primeros {n} días',
@@ -1293,7 +1375,7 @@ export default {
   'The network took this payment back. It’s being sent again: wait until this says Paid.':
     'La red deshizo este pago. Se está enviando de nuevo: espera a que aquí diga Pagado.',
   'The next month stays scheduled, for {day}.': 'El próximo mes sigue programado, para el {day}.',
-  'The payment partner doesn’t answer right now, so nobody can check this. Keep the book open to retry automatically.':
+  'The payment partner isn’t responding, so this can’t be checked. Keep the book open to retry automatically.':
     'El socio de pagos no responde ahora, así que nadie puede comprobar esto. Deja el libro abierto para reintentarlo automáticamente.',
   'The price dropped to {cash}. Authorize it to replace the higher price, which is then never charged. No payments are added.':
     'El precio bajó a {cash}. Autorízalo para reemplazar el precio más alto, que entonces nunca se cobra. No se añaden pagos.',
@@ -1304,9 +1386,9 @@ export default {
   'The shop cancelled this code. Nothing left your account. Ask for a new one.':
     'La tienda canceló este código. No salió nada de tu cuenta. Pide uno nuevo.',
   'The shop couldn’t be paid. {cash} is back in your Spending.': 'No se pudo pagar a la tienda. {cash} están de vuelta en tu Spending.',
+  'The shop was paid. {cash} is back in your wallet all the same.': 'La tienda cobró. Aun así, {cash} están de vuelta en tu billetera.',
   'The shop couldn’t be paid. {cash} is back in your wallet.': 'No se pudo pagar a la tienda. {cash} están de vuelta en tu billetera.',
   'The shop gets': 'La tienda recibe',
-  'The shop has its rupiah. This is being written down.': 'La tienda tiene sus rupias. Se está anotando.',
   'The shop says {n} is right': 'La tienda dice que {n} es correcto',
   'The shop wasn’t paid. {cash} is on its way back to your wallet.': 'No se pagó a la tienda. {cash} van de vuelta a tu billetera.',
   'The wallet open here': 'La billetera abierta aquí',
@@ -1349,9 +1431,9 @@ export default {
   'This is a large sum. Ask the seller to read you the last {n} characters of their address, in person or by phone.':
     'Es un importe grande. Pide a quien vende que te lea los últimos {n} caracteres de su dirección, en persona o por teléfono.',
   'This is over the limit. Nothing was sent.': 'Esto supera el límite. No se envió nada.',
-  'This is the payment of {day} that wasn’t made.': 'Este es el pago del {day} que no se hizo.',
+  'This is the missed payment of {day}.': 'Este es el pago del {day} que no se hizo.',
   'No other one follows.': 'No sigue ningún otro.',
-  'The next one goes by itself on {day}.': 'El próximo sale por sí solo el {day}.',
+  'The next one goes out automatically on {day}.': 'El próximo sale por sí solo el {day}.',
   'This is your own link.': 'Este es tu propio enlace.',
   'Back with you.': 'De vuelta contigo.',
   'Being collected.': 'Se está cobrando.',
@@ -1473,7 +1555,7 @@ export default {
   'What does your month cost?{a}': '¿Cuánto te cuesta el mes?{a}',
   'What for?{a}': '¿Para qué?{a}',
   'What has to be sent isn’t this payment. Nothing was sent.': 'Lo que hay que enviar no es este pago. No se envió nada.',
-  'What has to be signed pays somebody else. Nothing was signed.': 'Lo que hay que firmar paga a otra persona. No se firmó nada.',
+  'The signature request pays someone else. Nothing was signed.': 'Lo que hay que firmar paga a otra persona. No se firmó nada.',
   'What is protected can’t be read right now{a}': 'Ahora no se puede leer lo que está protegido{a}',
   'What stays yours isn’t counted: money for trading, and for your protected money {n} hours after we told you it counts as yours. What protected money pays out has the limit you gave it there.':
     'Lo que sigue siendo tuyo no cuenta: el dinero para trading, y para tu dinero protegido {n} horas después de que te dijimos que cuenta como tuyo. Lo que paga el dinero protegido tiene el límite que le pusiste ahí.',
@@ -1566,14 +1648,14 @@ export default {
   'You started this test before. Looking for it in the Lab.': 'Ya empezaste esta prueba antes. Buscándola en el laboratorio.',
   'You trade here, so your first {cash} a month in shops has no part of ours. {cash2} of it is left.':
     'Operas aquí, así que tus primeros {cash} al mes en tiendas no llevan parte nuestra. Quedan {cash2}.',
-  'You turned it down in your wallet.': 'Lo rechazaste en tu billetera.',
+  'Rejected in your wallet.': 'Lo rechazaste en tu billetera.',
   'Your {cash} a day for cards and transfers has no room for it yet. It could leave from about {day}.':
     'Tus {cash} al día para tarjetas y transferencias aún no tienen espacio para esto. Podría salir desde alrededor del {day}.',
   'Your AI drafts a strategy': 'Tu IA prepara una estrategia',
   'Your {coin} trade opened and closed within the same minute, so there is no full minute while it was open to replay.':
     'Tu operación de {coin} se abrió y se cerró en el mismo minuto, así que no hay un minuto completo abierto para repetir.',
   'Your account has none.': 'Tu cuenta no tiene ninguna.',
-  'Your account is frozen, so none of these goes out. What comes due meanwhile isn’t paid later by itself.':
+  'Your account is frozen, so none of these goes out. Payments due meanwhile aren’t made up later.':
     'Tu cuenta está congelada, así que no sale ninguno de estos. Lo que venza mientras tanto no se paga después por sí solo.',
   'Stop payments too, and they stay off once it is open again, until you turn them back on.':
     'Detén también los pagos, y siguen desactivados cuando se abra de nuevo, hasta que los actives.',
@@ -1595,7 +1677,9 @@ export default {
     'Tu comprador escanea un código. Los dólares ({name}) llegan a tu billetera.',
   'Your computer has begun a connection. The six words appear here once your assistant starts.':
     'Tu computadora empezó una conexión. Las seis palabras aparecen aquí cuando arranque tu asistente.',
-  'Your customer opens Pay and presses Scan. It can be paid once.': 'Tu cliente abre Pay y pulsa Escanear. Se puede pagar una vez.',
+  'Pay with the INTAFACED app': 'Paga con la app de INTAFACED',
+  'Your customer opens Pay in the INTAFACED app and presses Scan. Other bank and wallet apps can’t pay this code. It can be paid once.':
+    'Tu cliente abre Pay en la app de INTAFACED y pulsa Escanear. Otras apps de bancos y billeteras no pueden pagar este código. Se puede pagar una vez.',
   'Your customers read who they pay. Now that is {name}.': 'Tus clientes leen a quién pagan. Ahora es {name}.',
   'Your daily limit lets {cash} go now.': 'Tu límite diario deja salir {cash} ahora.',
   'Your earlier purchase': 'Tu compra anterior',
@@ -1785,7 +1869,6 @@ export default {
   'Take a payment of your own': 'Aceptar un pago propio',
   'What your buyer sees': 'Lo que ve tu comprador',
   'closed, not paid': 'cerrado, sin pagar',
-  'just paid': 'recién pagado',
   'once you confirm, after the fee': 'cuando confirmes, después de la comisión',
   'Seller since {day}': 'Vende desde el {day}',
   'Withdraw {n} {name} to your everyday wallet {name2}': 'Retirar {n} {name} a tu billetera diaria {name2}',
@@ -1814,4 +1897,40 @@ export default {
   'broke even': 'sin ganancia ni pérdida',
   ' and could have set aside {a} in 1 payday.': ' y se habrían podido apartar {a} en 1 cobro.',
   ' and could have set aside {a} in {n} paydays.': ' y se habrían podido apartar {a} en {n} cobros.',
+  // Dollars that go straight from the wallet to the partner that pays the shop.
+  'The partner that pays the shop doesn’t know you yet. Nothing was sent. Pay another way.':
+    'El socio que paga a la tienda todavía no te conoce. No se envió nada. Paga de otra forma.',
+  'Your dollars go straight to the partner that pays the shop. If the shop can’t be paid, the partner sends them back.':
+    'Tus dólares van directo al socio que paga a la tienda. Si no se puede pagar a la tienda, el socio los devuelve.',
+  '{cash} is with the partner that pays the shop. Don’t pay this again.':
+    '{cash} están con el socio que paga a la tienda. No pagues esto de nuevo.',
+  'It isn’t clear yet whether {cash} left your wallet. Don’t pay this again.':
+    'Todavía no está claro si {cash} salió de tu billetera. No pagues esto otra vez.',
+  'The partner hasn’t said yet whether the shop was paid. {cash} left your wallet. Don’t pay this again.':
+    'El socio aún no ha dicho si la tienda cobró. {cash} salieron de tu billetera. No pagues esto de nuevo.',
+  'The shop couldn’t be paid. {cash} is on its way back to your wallet.':
+    'No se pudo pagar a la tienda. {cash} van de vuelta a tu billetera.',
+  'The shop couldn’t be paid. {cash} is on its way back to your wallet, by {billTime} at the latest.':
+    'No se pudo pagar a la tienda. {cash} van de vuelta a tu billetera y llegan a más tardar el {billTime}.',
+  'The shop couldn’t be paid. {cash} should have been back by {billTime}. We’re asking the partner.':
+    'No se pudo pagar a la tienda. {cash} debían estar de vuelta el {billTime}. Estamos preguntando al socio.',
+  'The shop couldn’t be paid. {a} is with the partner in your name. Write to us with the receipt number to get it. Pay the shop another way.':
+    'No se pudo pagar a la tienda. {a} están con el socio a tu nombre. Escríbenos con el número de recibo para recibirlas. Paga a la tienda de otra forma.',
+  'It was paid, and then reversed. {cash} is on its way back to your wallet.':
+    'Se pagó y después se revirtió. {cash} van de vuelta a tu billetera.',
+  'It was paid, and then reversed. {cash} is on its way back to your wallet, by {billTime} at the latest.':
+    'Se pagó y después se revirtió. {cash} van de vuelta a tu billetera y llegan a más tardar el {billTime}.',
+  'It was paid, and then reversed. {cash} should have been back by {billTime}. We’re asking the partner.':
+    'Se pagó y después se revirtió. {cash} debían estar de vuelta el {billTime}. Estamos preguntando al socio.',
+  'It was paid, and then reversed. {cash} is back in your wallet. Check with the shop.':
+    'Se pagó y después se revirtió. {cash} están de vuelta en tu billetera. Consulta con la tienda.',
+  'Not paid. The shop’s money is with the partner in your name.': 'No se pagó. El dinero de la tienda está con el socio a tu nombre.',
+  'Sent straight to the partner that pays the shop. It hasn’t said yet whether the shop was paid.':
+    'Enviado directo al socio que paga a la tienda. Aún no ha dicho si la tienda cobró.',
+  'Not paid. The partner is sending it back to your wallet.': 'No se pagó. El socio lo está devolviendo a tu billetera.',
+  'Not paid. The partner is sending it back to your wallet, by {billTime} at the latest.':
+    'No se pagó. El socio lo está devolviendo a tu billetera y llega a más tardar el {billTime}.',
+  'This address isn’t confirmed by the partner that pays the shop. Nothing was signed.':
+    'El socio que paga a la tienda no confirmó esta dirección. No se firmó nada.',
+  'The signature request isn’t what you reviewed. Nothing was signed.': 'La solicitud de firma no es lo que revisaste. No se firmó nada.',
 };

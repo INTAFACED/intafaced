@@ -72,7 +72,7 @@ export interface Around {
 /** What the service is asked to keep, or why not. */
 function toKeep(ask: WaitAsk, { owner, market, positions }: Around): WaitDraft | Refused {
   const { draft, when } = ask;
-  if (!owner) return no('wallet', 'Connect the wallet you trade with first.');
+  if (!owner) return no('wallet', 'Connect your trading wallet first.');
   if (when.is !== 'watch' && (dec(when.price) ?? ZERO) <= ZERO) return no('price', 'That isn’t a price.');
   if (when.is === 'close' && !isFrame(when.step)) return no('candle', 'It can wait for a candle of 1 hour, 4 hours or a day.');
   if (!draft) return no('tell', 'Only an order can wait here. A message without an order can’t be set from here.');

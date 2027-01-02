@@ -12,18 +12,22 @@ import type { Time } from '../../plug';
 import * as account from '../account';
 import { answered, api, owner, read, userId, venueSays } from '../services';
 import { later } from '../later';
-import { all, derive, has, kept, LOADING, map, perKey, perObject, type Answer, type Get, type Store } from '../store';
+import { all, derive, has, kept, live, LOADING, map, perKey, perObject, type Answer, type Get, type Store } from '../store';
 import { mayHaveOthers, paidElsewhere } from './copied';
 import { ordersTraded } from './orders-wallet';
 import { between } from '../pay/whose-payment';
 import {
   betweenIn,
+  calledWallet,
+  handedTo,
+  isFromUs,
   movedOf,
   namedIn,
   type Apart,
   type Between,
   type Cost,
   type Departed,
+  type Handed,
   type Left,
   type Moved,
   type Passed,
@@ -34,10 +38,11 @@ import { ideasUnlisted, ideaMoves, readsIdeas } from './ideas';
 import { withPlace } from './place-dollars';
 import { asksWhere, protectedMoves } from './protected';
 import { savingsAt } from './savings';
-import type { Arrival } from './once';
+import type { Arrival, Way } from './once';
+import { dec, str, sub, sumOf, ZERO } from '../../../data/decimal';
 import { createTold } from './told';
 import type { Names } from './names';
-import { credits, depositRoute, intoSpending, mine, spendingKept, takenName } from './reads';
+import { asOpen, credits, depositRoute, intoSpending, mine, spendingKept, takenName, theirWallets, wallet } from './reads';
 
 const BEGINNING = new Date(0).toISOString();
 /** Years of trades are many pages, so the whole list is read again seldom. The last week of it comes in by a read of its own. */
@@ -219,6 +224,32 @@ export function passages(get: Get): { name: string; chainId: number; now: Answer
     now: map(answered(get(passageOn(key))), (one) => toldOn(key)(account.whose(get), one)),
   }));
 }
+/**
+ * Where a network's own coin comes from that we put into a wallet for its fees: the address of our own exchange, which sends that coin to nobody for
+ * another reason (`startChainDeposits` in `packages/venue-sim`). Nobody does it at an exchange that isn't ours.
+ */
+function weGive(get: Get): { readonly feesFrom?: string; readonly feesOn?: string } {
+  const says = get(venueSays);
+  const up = has(says) ? says.value : null;
+  return up?.venue.practice && up.deposit ? { feesFrom: low(up.deposit.address), feesOn: networkLabel(up.deposit.chainId).name } : {};
+}
+/**
+ * Who put the coin into the wallet that pays its network's fees. `us`: all that lies there, and nothing of it came from anybody else. `unknown`: the
+ * wallet's list can't be read, so nobody can say. Null: somebody else sent some of it, or the list hasn't told it yet.
+ */
+export const feeCoinFrom = live(account.whose, (get): Answer<'us' | 'unknown' | null> => {
+  const gives = weGive(get);
+  const at = Date.now();
+  if (gives.feesFrom === undefined) return { value: null, at };
+  const reads = passages(get).map(({ chainId, now }) => ({ now, coin: nativeCurrency(chainId)?.symbol ?? '' }));
+  if (reads.some(({ now }) => !has(now) && now.missing === 'loading')) return LOADING;
+  if (reads.some(({ now, coin }) => typeof wholeOf(now, coin) !== 'number')) return { value: 'unknown', at };
+  const came = reads.flatMap(({ now }) => (has(now) ? now.value.rows : [])).filter((one) => one.way === 'in' && !one.failed && !one.token);
+  const lies = wallet(get).flatMap(({ coins }) => (has(coins) ? coins.value.filter((one) => one.token === null) : []));
+  const sum = (all: readonly { readonly amount: string }[]) => sumOf(all.map((one) => dec(one.amount) ?? 0n));
+  const isOurs = came.length > 0 && came.every((one) => isFromUs(one, gives)) && sum(lies) <= sum(came);
+  return { value: isOurs ? 'us' : null, at };
+});
 /** Asks what moved in the wallet now, and not at its next turn. */
 export const askPassages = (): void => reloadVenueReads(...passageKeys((one) => one.read()).map(({ key }) => `next-passage:${key}`));
 
@@ -284,6 +315,57 @@ export function landedIn(
 
 const ownMoves = mine('money-own-moves', (signal) => api.read().call(BANK_OWN_MOVES_LIST, { limit: 100 }, { signal }), 15_000);
 
+/** So long what Spending paid out can still be on its way, where the wallet's own list says what arrived, and where nobody can read that. */
+const PAID_MS = 10 * 60_000;
+const UNREAD_MS = 2 * 60_000;
+/**
+ * What left Spending for their own wallet. The bank says that it sent it and never that it arrived: the wallet's own list does, by the transaction it came
+ * in. Its balance falls while it is being sent (`opening`), so until the bank says "sent" nobody knows in which of the two it lies.
+ */
+export function outOfSpending(get: Get): Answer<readonly Way[]> {
+  if (spendingKept(get) === null) return { value: NONE, at: Date.now() };
+  const [own, lists, address] = [ownMoves(get), passages(get), low(get(owner).address)];
+  if (!has(own)) return own;
+  const value = own.value.flatMap((one): Way[] => {
+    const { id, assetId: asset, amount, deliveryTx, status } = one;
+    const whole = Object.fromEntries(
+      // without its transaction no list can say which one it is
+      lists.map(({ chainId, now }) => [`wallet-${chainId}`, status === 'sent' && !deliveryTx ? null : wholeOf(now, asset)]),
+    );
+    const isRead = Object.values(whole).some((one) => one !== null);
+    const leftAt = Date.parse(one.sentAt ?? one.createdAt);
+    if (low(one.wallet) !== address || Date.now() - leftAt > (status === 'sent' && isRead ? PAID_MS : UNREAD_MS)) return [];
+    const found = lists.flatMap(({ chainId, now }) =>
+      (deliveryTx && has(now) ? now.value.rows : [])
+        .filter((row) => row.hash === low(deliveryTx) && row.way === 'in' && !row.failed)
+        .map((row) => ({ chainId, row })),
+    )[0];
+    const block = found?.row.block;
+    return [
+      {
+        id,
+        from: 'spending',
+        to: 'wallet',
+        asset,
+        amount: found?.row.amount ?? str(sub(dec(amount) ?? ZERO, dec(one.partnerFee) ?? ZERO)),
+        takes: amount,
+        leftAt,
+        heardAt: own.at,
+        ...(status === 'sent' ? {} : { unsaid: true }),
+        ...(found ? { there: true, cameAt: found.row.at } : {}),
+        arrival: { whole, ...(block === undefined ? {} : { came: { id: `wallet-${found!.chainId}`, block } }) },
+      },
+    ];
+  });
+  return { ...own, value };
+}
+/** Asks Spending now what lies there and what it paid out, and not at its next turn. */
+export const askSpending = (): void => {
+  const user = userId.read();
+  if (user !== null)
+    reloadVenueReads(...['own-moves', 'spaces', 'partner-holds', 'pay-yourself'].map((name) => `next-money-${name}:${user}`));
+};
+
 type Said = ProcedureOutput<typeof BANK_SPENDING_LIST>;
 type Spent = Pick<Said, 'more'> & { readonly rows: readonly Moved[] };
 const spentRows = mine(
@@ -308,6 +390,27 @@ const paidFrom = (get: Get): Answer<Spent> => {
   if (here?.is === 'loading') return LOADING;
   if (here?.is === 'unknown') return { missing: 'unread', why: here.why };
   return map(said, spentLines);
+};
+
+// ---------------------------------------------------------------- their other wallets
+
+const calledAll = perKey((all): ReadonlyMap<string, string> => new Map(JSON.parse(all) as [string, string][]));
+/** Every wallet of theirs but the open one, each as a sentence calls it. */
+const theirs = (get: Get): ReadonlyMap<string, string> => {
+  const { address } = get(owner);
+  const others = theirWallets(get).filter((one) => one.address !== address);
+  return calledAll(JSON.stringify(others.map((one) => [one.address, calledWallet(one)])));
+};
+/** What their other trading accounts sent here. An account that can't be read tells nothing, and then what came from it reads as received. */
+const handedHere = (get: Get, address: string): { readonly all: readonly Handed[]; readonly waits: boolean } => {
+  let waits = false;
+  const all = [...theirs(get).keys()].flatMap((from) => {
+    const as = asOpen(get, from);
+    const [left, gone] = [account.withdrawals(as), departed(as)];
+    waits ||= [left, gone].some((one) => !has<unknown>(one) && one.missing === 'loading');
+    return handedTo(address, from, has(left) ? left.value : NONE, has(gone) ? gone.value : NONE);
+  });
+  return { all, waits };
 };
 
 /** Where money is on its way and what came or left last, without the long lists of trades. Every list has to answer: otherwise "nothing is on its way" isn't known. */
@@ -337,6 +440,7 @@ export const passing: Store<Answer<readonly Moved[]>> = derive((get) => {
           till: into?.address ?? null,
           credits: seen ?? [],
           protected: get(protectedMoves),
+          theirs: theirs(get),
         }),
         called,
       ),
@@ -381,6 +485,7 @@ const newestFunding = newest<VenueFundingPayment>((one) => one.paymentId);
 const inWallet = kept((all: readonly (readonly Passed[])[]) => all.flat(), SIDES);
 const paidThere = kept((all: readonly (readonly Cost[])[]) => all.flat(), SIDES);
 const everyMove = kept(movedOf, SIDES);
+const sameHanded = kept(({ all }: { all: readonly Handed[] }) => all, SIDES);
 /** What arrived, where money goes in over Circle: named by what left the wallet for it. */
 const carriedOver = kept(
   ({ came, rows, door }: { came: readonly account.Arrival[]; rows: readonly Passed[]; door: DoorIn }) =>
@@ -453,6 +558,8 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
   const asked = ordersTraded(get, (chainId) =>
     wallets.some((one) => one.chainId === chainId && !(has(one.now) && one.now.value.from === null)),
   );
+  const handed = handedHere(get, address.toLowerCase());
+  if (handed.waits) waits = true;
   const ordered = asked && recall(asked, 'What orders from your wallet traded');
   if (ordered && !has(ordered) && ordered.missing === 'loading') waits = true;
   // without it money that only went to a protected account would read as sent to a stranger
@@ -485,11 +592,14 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
     spent: spent?.rows ?? NONE,
     ordered: ordered && has(ordered) ? ordered.value.rows : NONE,
     door: door?.address ?? null,
+    ...weGive(get),
     till: into?.address ?? null,
     credits: filled && has(filled) ? filled.value : NONE,
     protected: get(protectedMoves),
     ideas: get(ideaMoves),
     savings: get(savingsAt),
+    theirs: theirs(get),
+    handed: sameHanded({ all: handed.all }),
     ...(elsewhere ? { elsewhere } : {}),
     ...(came && coming && elsewhere ? {} : { unread: true as const }),
     ...(newer && walletTo !== null ? { walletTo } : {}),
