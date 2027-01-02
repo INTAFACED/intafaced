@@ -1,8 +1,5 @@
 const g = globalThis.g; await g.bringToFront();
-const v = await page.evaluate(()=>localStorage.getItem('intafaced.next.visitor.seen'));
-print('seen value', v);
-await g.evaluate(v=>localStorage.setItem('intafaced.next.visitor.seen', v), v);
-await g.goto('https://app.local-test.invalid/'); await g.waitForTimeout(5000);
+await g.locator('[data-do="skip"]').first().dispatchEvent('click'); await g.waitForTimeout(3000);
 const x = (await g.locator('body').innerText()).replace(/\n/g,' · ');
-print(g.url(), x.slice(0,700));
-print((await kit.pressable(g)).slice(0,1200));
+print(g.url(), x.slice(0,900));
+print((await kit.pressable(g)).slice(0,1500));
