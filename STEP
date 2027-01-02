@@ -1,8 +1,7 @@
 const out={};
-const boxes=page.locator('input:visible'); await boxes.nth(1).fill('964'); await t.draws(4);
-let a=await page.locator('body').innerText(); out.s=a.slice(a.indexOf('Keep in wallet'), a.indexOf('Keep in wallet')+300);
-await page.getByRole('button',{name:'Turn on savings'}).click(); await t.draws(8); await t.snap('l-savings-review');
-if(await page.getByRole('button',{name:/Hold/}).count()) await globalThis.hold(page,/Hold/);
-await t.draws(40); await new Promise(r=>setTimeout(r,8000)); await t.draws(10); await t.snap('l-savings-on');
-a=await page.locator('body').innerText(); out.after=a.slice(-900);
+await t.go('/home'); await t.go('/money'); await t.draws(8);
+let a=await page.locator('body').innerText(); out.top=a.slice(a.indexOf('You can spend'),a.indexOf('You can spend')+200);
+const i=a.indexOf('Savings\n'); out.sav=a.slice(i,i+40);
+await t.ask('what can leave'); await page.keyboard.press('Enter'); await t.draws(6); await t.snap('l-leave-before');
+a=await page.locator('body').innerText(); out.leave=a.slice(a.indexOf('In one day'),a.indexOf('Stop new payments')+50);
 return out;
