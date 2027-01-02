@@ -1,4 +1,0 @@
-// and what is replaced when the page wakes
-const t = await me.page.evaluate(() => { swaps.length = 0; return performance.now(); });
-await me.page.waitForTimeout(3000);
-return JSON.stringify([t, await me.page.evaluate(() => swaps)]);
