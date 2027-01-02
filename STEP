@@ -1,5 +1,5 @@
-await t.go('/home?z=' + Date.now()); await kit.wait(2000); await t.tap('Markets'); await kit.wait(1500); await t.tap(/^(Bitcoin|BTC)/); await kit.wait(1200); await t.tap('Long'); await kit.wait(1200);
-await t.tap('Worth', { box: true }); await kit.wait(900); await t.keys('100'); await kit.wait(900); print(await P.s('06-long'), (await t.names()).slice(0, 900));
-await t.hideKeys(); await kit.wait(600); await t.tap(/^Review/); await kit.wait(1500); print(await P.s('07-review'), (await t.names()).slice(0, 500));
-if ((await t.see(/^(Allow|Agree)/)).there) { await t.tap(/^(Allow|Agree)/); }
-await t.there(/^Hold to/, { most: 30000 }); print(await P.s('08-hold')); await t.js(() => (window.__heard.length = 0, 1)); await t.hold(/^Hold to/, 1700); print(t.snap('09-held')); await kit.wait(3500); print(await P.s('10-open'), 'selected', JSON.stringify(await t.js(() => String(getSelection()))), (await t.heard()).slice(0, 12), (await t.names()).slice(0, 600));
+print(await t.js(() => [...document.querySelectorAll('.sh.on input')].map((e) => e.value))); await t.tap('Start again').catch((e) => print(kit.why(e))); await kit.wait(700); await t.tap('$100, worth'); await kit.wait(900);
+await t.tap('Write why you take this trade'); await kit.wait(1800); print(await P.s('06-note'), await t.state(), await t.js(() => [document.activeElement.tagName, document.activeElement.ariaLabel, getComputedStyle(document.activeElement).fontSize]));
+await t.tap(/^(Why|What|Note)/, { box: true, most: 3000 }).catch((e) => print(kit.why(e).slice(0, 300))); await kit.wait(1200); print(await P.s('06b-note'), 'zoom', (await t.state()).scale);
+await t.hideKeys().catch(() => {}); await kit.wait(600); print('zoom after', (await t.state()).scale);
+await t.tap(/^Review/); await kit.wait(1500); print(await P.s('07-review'), (await t.names()).slice(0, 400));
