@@ -1,5 +1,0 @@
-const s = Date.now();
-await me.page.mouse.click(1330,101);
-await me.page.waitForTimeout(700); const a=Date.now()-s;
-await me.page.waitForTimeout(2000); await me.snap('21');
-return [a, String(JSON.stringify(await globalThis.paid)).slice(0,100)];
