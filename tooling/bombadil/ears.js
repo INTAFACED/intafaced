@@ -75,7 +75,12 @@
         if (more > 0) holding = setTimeout(full, more);
         else full();
       }, THUMB);
-    } else if (/^Confirm\b/.test(words)) say('press', words);
+      // The key of a review that sets or moves a stop names what it does, without the word Confirm: "Set BTC stop to 60,071".
+    } else if (
+      /^Confirm\b/.test(words) ||
+      (/^(Set|Move|Change|Remove|Cancel)\b/.test(words) && e.target.closest('dialog.review[open] .confirmFoot button.primary'))
+    )
+      say('press', words);
     else if (/^(Close|Half|Hold|Reverse)\b/.test(words)) holding = setTimeout(() => say('hold', words), HELD);
   };
   addEventListener('pointerdown', pressed, true);

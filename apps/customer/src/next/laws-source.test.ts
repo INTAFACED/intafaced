@@ -8348,6 +8348,7 @@ ui/desk/chart/scale.ts
   .hi → abs#0:hi | max#0:hi | max#1:from | max#0:range.hi | max#1:to
   .lo → abs#0:lo | min#0:lo | min#1:from | min#0:range.lo | min#1:to
   .want → min#0:bottom | max#0:top | max#1:y
+  =at → min#1:at
   =bend → max·1e-12 | max#0:v
   =date → month
   =hi → max#0:hi | max#1:price
@@ -8425,6 +8426,7 @@ ui/desk/chart/stage.ts
   .step → v
   .text → was
   .v → value
+  .value → to
   .whole → feed.whole
   .x → left ×2
   .y → price
@@ -8459,6 +8461,7 @@ ui/desk/chart/stage.ts
   =jump → abs#0:far
   =k → max·0
   =key → feed.whole
+  =label → mark | value
   =last → stands ×2
   =layers → traded
   =lo → min#0:lo ×4 | min#1:p ×2 | quote.low24h
@@ -8498,6 +8501,7 @@ ui/desk/chart/stage.ts
   =value → drag.to | value
   =w → max·1
   =want → max#1:finest
+  =was → mark
   =x0 → max#0:PAD
   =y → drag.to ×2 | value | price ×2
   =zero → entry
@@ -9086,7 +9090,7 @@ ui/desk/parts/Levels.tsx
   =mark → quote.mark
   =marketOrdersKey → price | size
   =past → preview.price
-  =quoteKey → quote.mark | quote.last | quote.index | quote.high24h | quote.low24h | quote.ask | quote.bid
+  =quoteKey → quote.mark ×2 | quote.high24h ×2 | quote.low24h ×2 | quote.last | quote.index | quote.ask | quote.bid
   =rows → value ×2
   =was → profit
   AtLevels() nearestOf#1 → quote.mark
@@ -15527,11 +15531,13 @@ ui/rooms/payday/win-row.tsx
 ui/rooms/payday/win.tsx
   spend=<Receipt → spend
 ui/rooms/payouts/list.ts
+  =isLarge → size
   =rows → amount
 ui/rooms/payouts/parts.tsx
   .room → value
   =can → noBetter#0:left
   =day → limit
+  =isOpen → amount | level
   =limit → total
   =more → add#0:day
   =off → total
@@ -16699,7 +16705,7 @@ live/moves/coin-ask.ts → 3 | 5
 live/moves/coin-figures.ts → 0 | 3
 live/moves/coin-stops.ts → 3 | 4
 live/moves/coins.ts → 9 | 13
-live/moves/index.ts → 6 | 6
+live/moves/index.ts → 7 | 6
 live/moves/left-behind.ts → 0 | 1
 live/moves/listed.ts → 9 | 1
 live/moves/owned.ts → 11 | 6

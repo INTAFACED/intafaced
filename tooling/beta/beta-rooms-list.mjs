@@ -506,6 +506,9 @@ export const roomsIn = (repo = REPO) => EVERY_ROOM.filter(({ service }) => fs.ex
 
 export const ROOMS = Object.freeze(roomsIn());
 
+/** It reads the TEST chain of the beta's own stack. A practice network of its own goes on by itself, whatever becomes of that chain. */
+export const readsOurChain = ({ settings, practice }) => Object.values({ ...settings, ...practice?.settings }).includes(here(chain.gate));
+
 /** Those the beta itself runs. What one of them would ask of a room that waits is blank. */
 export const onBeta = (rooms = ROOMS) => {
   const opens = (room) => !room.waitsOnBeta && (room.needs ?? []).every((name) => rooms.some((one) => one.name === name && opens(one)));

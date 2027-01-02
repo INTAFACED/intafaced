@@ -2116,7 +2116,7 @@ export default {
     'Nadie te ha nombrado aún. Un amigo que te nombre te envía un enlace, que se abre aquí.',
   'Someone named you for their protected money: as a friend who helps recover the account if they lose their main key, as their heir, or with an allowance. It is free and gives nobody access to your wallet.':
     'Alguien te nombró para su dinero protegido: como amigo que ayuda a recuperar la cuenta si pierde su clave principal, como heredero o con una asignación. Es gratis y no da a nadie acceso a tu billetera.',
-  'Name them': 'Ponle un nombre',
+  'Name them': 'Elegir persona',
   'Copy their recovery link': 'Copiar su enlace de recuperación',
   'Don’t know whose account this is?': '¿No sabes de quién es esta cuenta?',
   'You get no more warnings about it. Your allowance stays, and their link adds it back.':

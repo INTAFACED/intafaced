@@ -1,4 +1,6 @@
 /** A list as somebody has it, made into one that the service reads: its first row names the columns. */
+import { fieldReads, unsureIn } from '../../../base/command/field-number.ts';
+import { plainly } from '../../../base/command/number-read.ts';
 import type { ListText } from '../../../plug/rooms/payouts.ts';
 
 const AN_ADDRESS = /^"?0x[\da-f]{40}"?$/i,
@@ -38,5 +40,58 @@ interface Listed {
   readonly address: string;
   readonly reference: string | null;
   readonly amount: string;
+  /** The service has read it already: the third digit of "58.068" is a part of a cent, whatever the other lines say. */
+  readonly isRead?: boolean;
 }
 const quoted = (cell: string): string => (/[",;\n\t]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell);
+
+type Mark = '.' | ',';
+/** One point or comma before three digits. */
+const DOUBTFUL = /^[1-9]\d{0,2}([.,])\d{3}$/;
+/** Whether an amount on a list can be one or a thousand. */
+export const canBeTwo = (amount: string): boolean => DOUBTFUL.test(bare(amount));
+/** An amount without the word or the sign for dollars beside it. */
+const bare = (amount: string): string => amount.trim().replace(/^(?:us)?\$\s*|\s*(?:\$|usdc?)$/gi, '');
+/** What stands before its cents, where an amount leaves no doubt about that: "1.250,50", "12,50" and "1.250.000" all say a comma. */
+function pointOf(amount: string): Mark | null {
+  const marks = amount.match(/[.,]/g) ?? [],
+    last = marks.at(-1) as Mark | undefined;
+  if (!last || DOUBTFUL.test(amount) || !/^\d/.test(amount)) return null;
+  return marks.length > 1 && marks.every((one) => one === last) ? (last === '.' ? ',' : '.') : last;
+}
+/**
+ * The amounts of a whole list in the form the service takes. Nobody can be asked line by line, and one list has one form: "1.000" is a thousand where
+ * another line says "12,50". Where no line shows it, or the lines would make it one dollar, `asks` is such an amount, and the answer holds for every one
+ * written like it. Until then it stays as it was written, which the service refuses, and so does whatever can't be read here. "1.000" is asked before
+ * "58.068": with both its answers somebody can be paid.
+ */
+export function oneForm<T extends Listed>(lines: readonly T[], isThousand?: boolean): { lines: readonly T[]; asks: string | null } {
+  const points = new Set(lines.flatMap(({ amount }) => pointOf(bare(amount)) ?? [])),
+    [point] = points.size === 1 ? points : [];
+  // "1,000" without any other sign is a thousand, as in every field of the app.
+  const isLarge = (amount: string, mark: string): boolean =>
+      point ? point !== mark : points.size === 0 && unsureIn(fieldReads(amount, 'dollars')) === null,
+    open = lines.flatMap(({ amount: written, isRead }) => {
+      const amount = bare(written),
+        mark = DOUBTFUL.exec(amount)?.[1];
+      return mark && !isRead && !isLarge(amount, mark) ? [amount] : [];
+    }),
+    asks = open.find((one) => one.endsWith('0')) ?? open[0] ?? null;
+  const read = ({ amount: written, isRead }: T): string => {
+    const amount = bare(written),
+      mark = DOUBTFUL.exec(amount)?.[1],
+      plain = plainly(amount);
+    if (!mark) return /^\d+(?:\.\d+)?$/.test(plain) ? plain : written;
+    const large = amount.replace(mark, ''),
+      small = amount.replace(mark, '.'),
+      // With a fourth digit "58.068" has one reading left, and the service says that parts of a cent can't be paid.
+      once = small.endsWith('0') ? trimmed(small) : `${small}0`;
+    if (isRead) return once;
+    if (isLarge(amount, mark)) return large;
+    if (isThousand === undefined || !asks?.includes(mark)) return written;
+    return isThousand ? large : once;
+  };
+  const out = lines.map((one) => ({ ...one, amount: read(one) }));
+  return { lines: out, asks: isThousand === undefined ? asks : null };
+}
+const trimmed = (amount: string): string => amount.replace(/\.?0+$/, '');

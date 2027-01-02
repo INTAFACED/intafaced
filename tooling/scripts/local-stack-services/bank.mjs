@@ -95,6 +95,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN, PUBLIC_ORIGI
     LEDGER_URL: urlOf('ledger'),
     IDENTITY_URL: urlOf('identity'),
     TRADE_URL: urlOf('trade'),
+    NOTIFY_URL: urlOf('notify'),
     ...activityFault(),
     TRANSFER_BATCH_SIZE: '1',
     BANK_ACCOUNT_CURRENCIES: 'USDT,USDC,BTC,ETH',

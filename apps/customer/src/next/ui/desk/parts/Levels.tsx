@@ -51,7 +51,10 @@ export function AtLevels({ m, t }: { m: Market; t: Plan }) {
   const draftKey = opens
     ? `${JSON.stringify(opens)}|${t.kind}|${t.ref ?? ''}|${t.preview?.price ?? ''}|${t.preview?.size ?? ''}|${t.preview?.effect ?? ''}|${exits?.ifStop ?? ''}|${exits?.ifTarget ?? ''}|${t.preview?.problems.some((x) => x.weight === 'stops') ? 1 : 0}`
     : `${t.kind}|${t.ref ?? ''}`;
-  const quoteKey = `${t.quote?.mark ?? ''}|${t.quote?.last ?? ''}|${t.quote?.index ?? ''}|${t.quote?.high24h ?? ''}|${t.quote?.low24h ?? ''}|${t.quote?.ask ?? ''}|${t.quote?.bid ?? ''}`;
+  // With a trade open no row stands at the last price, the index, the bid or the ask, and those change ten times as often as the mark.
+  const quoteKey = pos
+    ? `${t.quote?.mark ?? ''}|${t.quote?.high24h ?? ''}|${t.quote?.low24h ?? ''}`
+    : `${t.quote?.mark ?? ''}|${t.quote?.last ?? ''}|${t.quote?.index ?? ''}|${t.quote?.high24h ?? ''}|${t.quote?.low24h ?? ''}|${t.quote?.ask ?? ''}|${t.quote?.bid ?? ''}`;
   const rowsKey = `${marketOrdersKey}#${draftKey}#${quoteKey}`;
   type LevelRow = { key: string; name: string; value: Dec; profit?: Dec | null; result?: string; moveOnly: boolean; scenario?: boolean };
   const rowsCache = useRef<{
