@@ -80,8 +80,8 @@ export default {
     {
       title: 'Typing on a chart',
       has: [
-        `Press a chart: its frame shows that it has the keyboard. ${key('15')} ${key('Enter')} gives 15-minute candles, ${key('SOL')} ${key('Enter')} opens SOL. Your order hears none of it until ${key('Esc')}.`,
-        'For a limit order press the price scale, then type the size.',
+        `Press a chart: its frame shows that it has the keyboard. ${key('15')} ${key('Enter')} gives 15-minute candles, ${key('SOL')} ${key('Enter')} opens SOL. Your order hears nothing until ${key('Esc')}.`,
+        'For a limit order press the price scale, then type a size.',
       ],
     },
     {
