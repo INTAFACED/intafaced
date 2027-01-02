@@ -1,7 +1,5 @@
-const size = page.getByRole('textbox',{name:'Size',exact:true});
+await t.snap('m-ticket2');
 const unit = page.getByRole('combobox',{name:'Size in'});
-print(await unit.evaluate(e=>e.tagName+' '+(e.options?[...e.options].map(o=>o.value+':'+o.text).join(', '):e.innerText)));
-await page.getByRole('button',{name:'Sell / Short',exact:true}).click();
-await page.getByRole('button',{name:'Market',exact:true}).click();
-const ro = page.getByRole('checkbox',{name:'Reduce only'});
-print('before', kit.bookLine(await kit.venueBook(user)));
+await unit.click(); await page.waitForTimeout(500);
+print((await page.getByRole('option').allInnerTexts()).join(' | '));
+await page.keyboard.press('Escape');
