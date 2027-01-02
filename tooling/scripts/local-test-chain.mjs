@@ -208,6 +208,7 @@ export async function serveChain(env = process.env, { standalone = false } = {})
     seeded: () => fs.existsSync(chainRecordPath()),
   });
   // Asked directly: a journey may have shut the gate. One that stands still hears no SIGTERM, and its end is the crash the stack already goes on from.
+  // On the beta this process is only docker's client: the round that follows removes the container itself (`stopLeftoverAnvils`).
   const stopWatching = watchChain({
     ask: anvilRpc,
     frozen: (ms) => {
