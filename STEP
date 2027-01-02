@@ -1,4 +1,7 @@
-const p2 = await o.page.context().newPage(); await p2.setViewportSize({width:1440,height:900});
-await openBill(p2, '40.00', 'WATER-10'); print('second ready', (await state(p2)).includes('Hold to pay'));
-await p2.bringToFront(); await ohold(p2, 'Hold to pay'); await p2.waitForTimeout(12000); print('SECOND:', await state(p2));
-await o.page.bringToFront(); await ohold(o.page, 'Hold to pay').catch(e=>print('first hold', e.message.slice(0,150))); await o.page.waitForTimeout(8000); print('FIRST:', await state(o.page)); await o.snap('f-refused'); await p2.close();
+await openBill(o.page, '20.00', 'WATER-11');
+const sp = o.page.getByRole('button',{name:/^Spending/}).or(o.page.getByRole('radio',{name:/Spending/})).first(); await sp.click(); await o.page.waitForTimeout(3000);
+let sent=0; const count = (r)=>{ if (/bankPay\.schedule/.test(r.url())) sent++; }; o.page.on('request', count);
+await o.page.context().setOffline(true); await o.page.waitForTimeout(1500);
+const dis = await o.page.getByRole('button',{name:'Hold to pay'}).isDisabled(); print('disabled', dis);
+const t0 = Date.now(); if (!dis) await ohold(o.page,'Hold to pay'); await o.page.waitForTimeout(3000); print('after', Math.round((Date.now()-t0)/1000),'s, requests', sent); print(await state(o.page)); await o.snap('f-offline');
+await o.page.context().setOffline(false); await o.page.waitForTimeout(8000); print('BACK:', await state(o.page)); o.page.off('request', count);
