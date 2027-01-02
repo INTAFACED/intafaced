@@ -68,7 +68,7 @@ interface Held {
 }
 /**
  * Versions whose owner's signature came here, that don't go on, and that the network could still take. Once the token shows their number as taken, their
- * dollars are free in the wallet. What may leave in a day counts them until no other block can take the place of that one, so until then they stand here.
+ * dollars are free in the wallet. One that was paid all the same stands here until its state says so. What may leave in a day counts them until no other block can take the place of that one, so until then they stand here.
  */
 async function heldOf(db: Db, payoutId: string): Promise<Held[]> {
   const final = (await readCursor(db))?.final.time ?? 0n;
@@ -79,7 +79,8 @@ async function heldOf(db: Db, payoutId: string): Promise<Held[]> {
       FROM payout_versions v JOIN payouts p ON p.id = v.payout_id JOIN firms f ON f.id = p.firm_id
       LEFT JOIN landings g ON g.payout_id = p.id LEFT JOIN room_stops s ON s.payout_id = v.payout_id AND s.version = v.version
       WHERE p.id = ${payoutId} AND v.valid_before > ${final} AND (p.withdrawn_at IS NOT NULL OR v.version < p.version)
-        AND v.version IS DISTINCT FROM g.version AND NOT coalesce(s.over, false)
+       
+        AND (v.version IS DISTINCT FROM g.version OR p.state NOT IN ('seen', 'paid')) AND NOT coalesce(s.over, false)
         AND EXISTS (SELECT 1 FROM room_promises r WHERE r.payout_id = v.payout_id AND r.version = v.version AND (r.said IS NULL OR r.said = 'yes'))
       ORDER BY v.version`),
   ];

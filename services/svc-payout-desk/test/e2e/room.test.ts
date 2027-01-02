@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import { payCall, type PayoutTerms } from '../../src/chain/desk.js';
 import type { ReceivedFromDesk, RoomPayout } from '@intafaced/payout-desk-contract';
 import { Promises } from '../../src/room/promises.js';
+import { localAccount } from '../support/local-chain.js';
 import { AppTown, type Someone } from '../support/town.js';
 import { usdc } from '../support/world.js';
 
@@ -530,4 +532,35 @@ it('only its owner stops it, only once it is cancelled, and also while their acc
   await owner.stops(stopped);
   await owner.untilFree(payout.id);
   town.freeze(owner, false);
+});
+
+// Catches: "cancelled, and nothing is kept" about a payout that was paid after all.
+it('one that is paid although it was cancelled is never called cancelled with nothing kept', async () => {
+  const { owner, second } = await opened();
+  const payout = await asked(owner, 1);
+  const [first, last] = [await owner.signature(payout), await second.signature(payout)];
+  await owner.signs(payout);
+  const { chain, sql } = town.world;
+  const [row] = await sql<{ id: string; ends: bigint }[]>`
+    SELECT p.chain_payout_id AS id, v.valid_before AS ends FROM payouts p JOIN payout_versions v ON v.payout_id = p.id WHERE p.id = ${payout.id}`;
+  await owner.cancels(payout);
+  // Somebody else has both signatures and hands them in.
+  const terms: PayoutTerms = {
+    contract: chain.contract,
+    firm: owner.wallet.address,
+    chainPayoutId: row!.id as `0x${string}`,
+    secondApprover: second.wallet.address,
+    validBefore: row!.ends,
+  };
+  const lines = payout.lines.map(({ address, amount }) => ({ address: address as `0x${string}`, units: usdc(amount) }));
+  const data = payCall(terms, { lines, firmSignature: first.signature, secondSignature: last.signature });
+  await chain.client.sendTransaction({ account: localAccount(5), to: chain.contract, data } as never);
+  const said: string[] = [];
+  for (const end = Date.now() + 30_000; Date.now() < end && said.at(-1) !== 'paid 0';) {
+    const now = await owner.payout(payout.id);
+    said.push(`${now.state} ${now.held.length}`);
+  }
+  expect(new Set(said)).toContain('withdrawn 1');
+  expect([...new Set(said)].filter((one) => !['withdrawn 1', 'seen 0', 'paid 0'].includes(one))).toEqual([]);
+  expect(said.at(-1)).toBe('paid 0');
 });
