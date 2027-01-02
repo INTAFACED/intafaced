@@ -56,13 +56,13 @@ const LINES: readonly (readonly [line: string, says: Says])[] = [
   ['cuanto puedo perder(?: hoy)?', 'how much can i lose'],
   // ---- results
   ['(?:cual (?:es|fue) )?(?:mi )?peor dia', 'worst day'],
-  ['por que (?:estoy )?(?:pierdo|perdiendo|perdi|voy perdiendo|estoy en perdidas)', 'why am i down'],
+  ['por que (?:estoy )?(?:pierdo|perdiendo|perdi|he perdido|voy perdiendo|estoy en perdidas)(?: dinero| plata)?', 'why am i down'],
   ['por que (?:estoy )?(?:gano|ganando|gane|voy ganando)(?: hoy)?', 'why am i up today'],
   [`como me (?:fue|va|ha ido)(?: ${TIME})?`, (when) => `how did i do ${WHEN[when ?? ''] ?? 'this week'}`],
   [`cuanto (?:gane|he ganado|perdi|he perdido|llevo)(?: ${TIME})?`, (when) => `how did i do ${WHEN[when ?? ''] ?? 'this week'}`],
   ['como (?:estoy operando|opero)', 'how am i trading'],
   ['(?:cual es )?(?:mi )?(?:porcentaje|tasa) de (?:aciertos?|ganadoras)', 'win rate'],
-  ['(?:cuanto pague en |mis )?comisiones(?: de| en)? este mes', 'fees this month'],
+  ['(?:cuanto (?:pague|he pagado) (?:en|de) |mis )comisiones|(?:cuanto pague en |mis )?comisiones(?: de| en)? este mes', 'fees this month'],
   ['(?:cuanto pague en |mis )?comisiones(?: de)? hoy', 'fees today'],
   ['que me (?:perdi|he perdido)|que paso mientras no estaba', 'what did i miss'],
   // ---- orders and trades
@@ -86,6 +86,9 @@ const LINES: readonly (readonly [line: string, says: Says])[] = [
   ],
   // ---- rooms and settings
   ['ayuda', 'help'],
+  ['como (?:funciona|pongo|poner|se pone|coloco|configuro|uso) (?:un |el |mi )?stop(?: loss)?', 'how does a stop loss work'],
+  ['(?:cuanto cuesta|que cuesta) (?:una operacion|operar)|cuales son las comisiones', 'what does a trade cost'],
+  ['como (?:saco|retiro) (?:mi |el )?dinero|(?:mover|pasar|enviar) (?:mi )?dinero a mi billetera', 'take money out'],
   ['retirar(?: dinero| fondos)?|sacar dinero', 'take money out'],
   ['depositar(?: dinero| fondos)?|(?:anadir|agregar|ingresar) (?:dinero|fondos)|deposito', 'deposit'],
   ['(?:ocultar|esconder) (?:los |mis )?(?:importes|montos|cantidades|saldos?)', 'hide amounts'],

@@ -9767,7 +9767,7 @@ ui/follow/words.ts
   , a stop loss # away → stop
   , or # on your money. → onYourMoney ×2
   , since #, the price → from
-  .amount → noBetter#0:amount | amount
+  .amount → amount
   .known → gain | least
   .least → sub#0:least | sub#1:of
   .most → sub#0:most | sub#1:of
@@ -9776,7 +9776,6 @@ ui/follow/words.ts
   .tone → short
   =after → seconds
   =all → from | to | range.least | range.most
-  =amounts → amount
   =at → add#0:at | add#1:amount
   =begins → sub#0:began | sub#1:money
   =costs → noLess#0:of
@@ -9790,7 +9789,7 @@ ui/follow/words.ts
   =isOpen → least | most
   =late → seconds
   =least → mul·floor | mul#0:money
-  =made → sub#0:of | sub#1:money ×2 | sub#0:inBitcoin
+  =made → sub#0:inBitcoin | sub#1:money
   =partWords → div·floor | sub#0:end | sub#1:of | div#1:of
   =percent → money· | signed
   =pulls → abs#0:amount ×3
@@ -9804,7 +9803,6 @@ ui/follow/words.ts
   =took → most
   =usedUp → began | add#0:began | add#1:amount
   =way → worse
-  =whole → sub#0:left | sub#1:began
   Bitcoin return .says → made
   Closed trades .value → orders.closed
   Funding paid → funding
@@ -13073,7 +13071,7 @@ ui/phone/room-money.tsx
   onChange=<input → target.value ×4 | target ×4
   onClick=<button → safeMoney ×2
   repeat(#,minmax(0,1fr)) → max·4 | max#1:min·4 | min#1:length
-  sub=<Line → from
+  sub=<Line → says | from
   to=<Line → to
   …to pay by name → part
 ui/phone/scrub.tsx
@@ -14440,6 +14438,7 @@ ui/rooms/pay/invoice.tsx
   From your wallet · → sub#0:all | sub#1:is
   Only $# can still be set aside t → left
   Only $# more can leave Spending → left
+  data-text=<span → value
   off=<Hold → left
   onChange=<input → target ×3 | target.value
   onChange=Original invoice → target.value | target

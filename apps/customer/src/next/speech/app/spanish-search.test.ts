@@ -43,6 +43,10 @@ it('understands the questions of every day, with and without their accents and m
     ['¿y si btc cae 7,5%?', 'what if btc falls 7.5%'],
     ['¿y si todo sube 10 %?', 'what if everything rises 10%'],
     ['cuánto gané ayer', 'how did i do yesterday'],
+    ['¿cómo pongo un stop loss?', 'how does a stop loss work'],
+    ['¿por qué perdí dinero?', 'why am i down'],
+    ['¿cuánto pagué en comisiones?', 'fees this month'],
+    ['qué es la liquidación', 'what is liquidation'],
   ])
     expect(inEnglish(spanish!), spanish).toBe(english);
 });
