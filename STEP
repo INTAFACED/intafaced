@@ -1,2 +1,4 @@
-globalThis.say = print; const p = mm.t.page;
-await mm.t.snap('send'); await hold(p, /Hold to send/); await kit.wait(15000); await mm.t.snap('sent'); print((await kit.squash(p.locator('body'))).slice(-500));
+globalThis.say = print; const p = mm.t.page; globalThis.bad = [];
+p.on('response', async (r) => { if (r.status() >= 400 && bad.length < 25) bad.push(r.status() + ' ' + new URL(r.url()).pathname + ' ' + (await r.text().catch(() => '')).slice(0, 160)); });
+await p.getByRole('button', { name: 'Sign it' }).last().click(); await kit.wait(6000); await mm.t.snap('sign');
+print(bad.join('\n')); print((await kit.squash(p.locator('body'))).slice(-600));
