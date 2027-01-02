@@ -1,11 +1,7 @@
-const o = await open('laptop');
-await kit.clock('2027-01-05T13:00:00Z');
-await page.waitForTimeout(15000);
+await open('laptop');
 await page.reload();
-await page.waitForTimeout(8000);
-const tab = page.getByRole('tab', { name: 'Money' });
-if (await tab.count()) { await tab.click(); await page.waitForTimeout(3000); }
-await t.snap('38-returned-money');
+await page.waitForTimeout(10000);
+await t.snap('39-returned-money');
 const s = await page.locator('body').innerText();
 const i = s.indexOf('Recent transfers');
-return s.slice(0, 700) + '\n--- LIST\n' + (i < 0 ? '(no list)' : s.slice(i, i + 700));
+return s.slice(0, 600) + '\n--- LIST\n' + (i < 0 ? '(no list)' : s.slice(i, i + 700));
