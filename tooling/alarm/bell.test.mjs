@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { AGAIN_MS, ASK_SECOND_MS, OVER_MS, STILL_MS, answer, tick, unheard } from './bell.mjs';
-import { ownMoney, appDown, cannotLook, isNight, pageOf, refusedByDatabase, shops } from './facts.mjs';
+import { ownMoney, appDown, cannotLook, isNight, pageOf, refusedByDatabase, shops, unscreened } from './facts.mjs';
 import { holds, lock, open, ticket } from './pulse.mjs';
 
 const wrong = [{ id: 'x', title: 'X', cause: 'c', step: 's', after: 20_000 }];
@@ -192,6 +192,22 @@ test('our own money that does not add up rings once for each thing, by day, and 
     [2, 'alarm', 'founders'],
     [4, 'over', 'founders'],
   ]);
+});
+
+// Catches: a new sanctions list that somebody was never held against, with a log as the only one who knows.
+test('people who could not be held against the sanctions list ring once, by day', async () => {
+  const says = (many) => unscreened(() => Promise.resolve([{ many }]));
+  assert.deepEqual(await says(0), []);
+  const [one] = await says(1);
+  assert.equal(one.title, '1 person not checked against the sanctions list');
+  let book = {};
+  const heard = [];
+  for (let t = 0; t <= 3 * HOUR; t += 5_000) {
+    const step = tick(book, [one], t, t < HOUR);
+    book = step.book;
+    heard.push(...step.rings.map(({ kind, people }) => [Math.floor(t / HOUR), kind, people]));
+  }
+  assert.deepEqual(heard, [[1, 'alarm', 'founders']]);
 });
 
 test('night is by the founders’ clock in Bali', () => {

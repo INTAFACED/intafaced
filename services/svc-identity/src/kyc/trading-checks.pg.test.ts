@@ -381,6 +381,25 @@ if (!available) {
       expect((await later.read(listed)).state).toBe('held');
     });
 
+    // Catches: somebody the new list can't be held against, because their record doesn't open, and nobody ever hears of it.
+    it('somebody whose record does not open is kept for the alarm until it opens again', async () => {
+      await db.sql`DELETE FROM trading_checks`;
+      const userId = await person();
+      await desk().run(userId, { legalName: 'TEST Unread', country: 'DE', confirmed: true });
+      await db.sql`UPDATE trading_checks SET screened_list = 'an older one'`;
+      const [kept] = await db.sql<Array<{ nonce: Buffer }>>`SELECT name_nonce AS nonce FROM trading_checks`;
+      const since = async () => (await db.sql<Array<{ at: Date | null }>>`SELECT unreadable_since AS at FROM trading_checks`)[0]!.at;
+      await db.sql`UPDATE trading_checks SET name_nonce = ${Buffer.alloc(kept!.nonce.length)}`;
+      expect(await desk().screenAgain()).toEqual({ screened: 0, held: 0, unreadable: 1 });
+      const first = await since();
+      expect(first).toBeInstanceOf(Date);
+      await desk().screenAgain();
+      expect(await since()).toEqual(first);
+      await db.sql`UPDATE trading_checks SET name_nonce = ${kept!.nonce}`;
+      expect(await desk().screenAgain()).toEqual({ screened: 1, held: 0, unreadable: 0 });
+      expect(await since()).toBeNull();
+    });
+
     it('refuses without the country confirmed, without a date of birth, without the key, or for a level already held', async () => {
       const userId = await person();
       expect((await refusal(desk().run(userId, { legalName: 'TEST Trader', country: 'DE', confirmed: false }))).code).toBe(

@@ -258,6 +258,10 @@ export class TradingChecksDesk {
       for (const { user_id: userId } of due) {
         after = userId;
         const said = await this.screenOneAgain(userId, today, key);
+        // They stay cleared, and somebody has to look: the founders' alarm reads this (tooling/alarm/facts.mjs).
+        await this.sql`
+          UPDATE trading_checks SET unreadable_since = CASE WHEN ${said === 'unreadable'} THEN coalesce(unreadable_since, now()) END
+          WHERE user_id = ${userId} AND (unreadable_since IS NOT NULL) IS DISTINCT FROM ${said === 'unreadable'}`;
         if (said === 'held') done.held++;
         if (said === 'unreadable') done.unreadable++;
         else if (said !== 'not_due') done.screened++;

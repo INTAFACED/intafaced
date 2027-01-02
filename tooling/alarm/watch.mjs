@@ -24,6 +24,7 @@ import {
   pageOf,
   refusedByDatabase,
   shops,
+  unscreened,
 } from './facts.mjs';
 import { holds, lock, open, ticket } from './pulse.mjs';
 
@@ -221,6 +222,7 @@ async function home() {
     unless('the ledger', () => moneyOff(env.LEDGER_URL, now)),
     unless('the orders', () => (sql ? orders(sql, now) : [])),
     unless('our own money', () => (sql ? ownMoney(sql) : [])),
+    unless('the sanctions list', () => (sql ? unscreened(sql) : [])),
     unless('payments to shops', () => (sql ? shops(sql, now, WATCH_CONSOLE) : [])),
     unless('the backup', () => backupOld(env.WATCH_BACKUP_FILE, now)),
     unless('the disk', () => diskFull(WATCH_STATE)),
