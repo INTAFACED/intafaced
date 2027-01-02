@@ -1,8 +1,21 @@
-await t.go('/money');
-for (const [w, h] of [[1280, 1000], [1280, 970], [1440, 900]]) {
-  await page.setViewportSize({ width: w, height: h }); await kit.wait(1500);
-  print(w + 'x' + h + ' ' + JSON.stringify(await page.evaluate(() => {
-    const right = document.querySelector('.money .f-right'), R = right.getBoundingClientRect();
-    return [Math.round(R.top), Math.round(R.bottom), ...[...right.querySelectorAll('.vessel,.people,.outside')].filter(e => e.offsetWidth).map(e => { const b = e.getBoundingClientRect(); return e.className.split(' ').slice(-2).join('.') + ':' + Math.round(b.top) + '-' + Math.round(b.bottom) + ' inner ' + e.scrollHeight; })];
-  })));
-}
+const old = (await kit.another('laptop', 'older', { older: true }));
+await old.go('/money'); await t.go('/money'); await kit.wait(1500);
+const squeeze = (pg, pays, coins, height) => pg.evaluate(async ({ pays, coins }) => {
+  const st = document.createElement('style'); st.textContent = '*{transition:none!important;animation:none!important}'; document.head.append(st);
+  const m = document.querySelector('.money'), right = m.querySelector('.f-right'), was = right.className;
+  right.classList.toggle('pays', pays);
+  const list = right.querySelector('.wallet .v-row, .wallet .v-coin')?.parentElement, made = [];
+  if (list) for (let i = 0; i < coins; i++) { const c = list.querySelector('.v-row, .v-coin').cloneNode(true); list.append(c); made.push(c); }
+  const bad = [];
+  const flowTop = m.querySelector('.flow').getBoundingClientRect().height - right.getBoundingClientRect().height;
+  for (let p = 500; p >= 200; p -= 3) {
+    m.style.gridTemplateRows = `${p + flowTop}px minmax(0, 1fr)`;
+    void right.offsetHeight; await new Promise((r) => requestAnimationFrame(r));
+    const R = right.getBoundingClientRect(), c = [...right.querySelectorAll('.vessel,.people,.outside')].filter((e) => e.offsetWidth);
+    const over = Math.round(Math.max(...c.map((e) => e.getBoundingClientRect().bottom)) - R.bottom);
+    if (over > 0) bad.push(`${Math.round(R.height)}:+${over}[${c.map((e) => e.offsetHeight)}]`);
+  }
+  m.style.gridTemplateRows = ''; right.className = was; made.forEach((c) => c.remove()); st.remove();
+  return bad.join(' ') || 'nothing';
+}, { pays, coins });
+for (const [n, pg] of [['plain', page], ['older', old.page]]) for (const pays of [false, true]) for (const coins of n === 'plain' ? [0, 4] : [0]) print(`${n} pays=${pays} +${coins}: ${await squeeze(pg, pays, coins)}`);
