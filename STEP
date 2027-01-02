@@ -1,8 +1,9 @@
-const radios = page.getByRole('radio');
-const names = await radios.evaluateAll(a=>a.map(e=>(e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.value||e.innerText)));
-await page.getByRole('radio',{name:/ETH|Ether/}).first().check({force:true,timeout:6000}).catch(async()=>{ await radios.first().check({force:true,timeout:6000}); });
-await page.getByRole('textbox',{name:'To',exact:true}).fill('0x000000000000000000000000000000000000dEaD');
-await page.getByRole('textbox',{name:/Amount/}).fill('0.0001');
-await page.waitForTimeout(3000);
-await t.snap('13-eth-form');
-return { names, txt: (await page.locator('body').innerText()).split('Dollars').pop().slice(-700), press: (await kit.pressable(page)).split(', ').slice(-4) };
+const ask = async (q, name) => { await page.keyboard.press('Control+k'); await page.waitForTimeout(500); await page.keyboard.type(q); await page.waitForTimeout(1800); await t.snap(name); const x = (await page.locator('body').innerText()).match(/[^\n]*(yesterday|UTC|Day limit|until)[^\n]*/gi); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(400); return x; };
+await t.go('/home');
+return {
+ one: await ask("alert me if BTC breaks yesterday's high", '14-alert-one'),
+ curly: await ask("alert me if BTC breaks yesterday’s high", '15-alert-curly'),
+ morning: await ask("set up my morning: alert me if BTC breaks yesterday's high", '16-alert-morning'),
+ two: await ask("alert me if BTC breaks yesterday's high, no trades before 9", '17-alert-two'),
+ limit: await ask("block trading after I lose $400 today", '18-daylimit'),
+};
