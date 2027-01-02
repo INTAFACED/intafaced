@@ -1,7 +1,5 @@
 const tp = await open('phone'); const ph = tp.page;
-const f = ph.getByRole('textbox', { name: /Distance below the high/ });
-await f.fill('1e5'); await ph.waitForTimeout(300); print('1e5 reads', await f.inputValue());
-await f.fill(''); await f.pressSequentially('1e5'); await ph.waitForTimeout(300); print('typed 1e5 reads', await f.inputValue());
-await ph.getByRole('button', { name: 'Close this page' }).click(); await ph.waitForTimeout(1000);
-print(String(await kit.pressable(ph)).slice(-700));
-await tp.snap('p6-back');
+await ph.getByRole('dialog', { name: 'Move stop loss' }).getByRole('button', { name: 'Close this page' }).click(); await ph.waitForTimeout(1000);
+print(await t.close('SOL').catch(e => 'ERR laptop close ' + e.message));
+print(String(await kit.pressable(ph)).slice(-1200));
+await tp.snap('p6-coin');
