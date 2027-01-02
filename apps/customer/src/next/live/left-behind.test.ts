@@ -69,6 +69,7 @@ const BUILT: Readonly<Record<string, readonly string[]>> = {
   // These pass a name on. Whoever calls them is asked for it.
   'ui/desk/core.tsx': [],
   'live/copy/look-only.ts': [],
+  'ui/desk/past/past-plug.ts': [],
   'base/ticket-terms.ts': ['desk:order-preferences'],
   'base/use-loss-unit.ts': ['desk:order-unit', 'phone:order-unit'],
   'base/command/mine.ts': ['command'],
@@ -81,8 +82,10 @@ const WRITERS: Readonly<Record<string, string>> = {
   'base/around.ts': 'nobody’s',
   'base/command/mine.ts': 'only without a plug that keeps',
   'base/command/voice.ts': 'nobody’s',
+  'base/go-on.ts': 'this tab only, and goes with the first look at it',
   'base/invited.ts': 'goes: a leader’s link, nobody’s until somebody signs in and then with their name',
   'base/recorded.ts': 'nobody’s',
+  'base/renews.ts': 'this tab only, and goes with the first look at it: how charts and lists stood',
   'base/size.ts': 'nobody’s',
   'base/ended-by-freeze.ts': 'nobody’s',
   'enter/film-behind.ts': 'nobody’s',

@@ -16,6 +16,7 @@ import {
   LAB_TEST,
   LAB_TESTS,
   LAB_TRY,
+  SETTLED_MS,
   type DraftReply,
   type IdeaReply,
   type RefusalCode,
@@ -384,7 +385,8 @@ export function createLab({ api, userId, read, answered, again, going }: LabDeps
       draft: draft.data,
       rates: ratesOf(market.data),
       mine: mine.data.ideas,
-      days: daysFor(current ? [] : mine.data.ideas, market.data, coin, interval, Date.now()),
+      // The last whole days that the lab takes as they are. Any newer one it would leave out, and the test would be a day short.
+      days: daysFor(current ? [] : mine.data.ideas, market.data, coin, interval, Date.now() - (current ? SETTLED_MS : 0)),
     };
     drafts.set(draft.data.draftId, kept);
     return { ok: true, value: kept };

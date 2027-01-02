@@ -13,6 +13,8 @@ struct Line {
     reference: String,
     kind: String,
     minor: i64,
+    /// What it moved in the balance that the partner keeps for us: the same rupiah, or dollars in their smallest unit.
+    moved: i64,
     at: i64,
 }
 struct Day {
@@ -23,6 +25,8 @@ struct Day {
     now: i64,
     opening: i64,
     closing: i64,
+    /// What that balance is kept in, where it isn't rupiah: its name.
+    unit: Option<String>,
     lines: Vec<Line>,
 }
 /// One thing that the two books say differently. `ours` or `theirs` zero: that side doesn't have it.
@@ -127,6 +131,10 @@ impl Bank {
                     reference: field(one, "ref")?.to_owned(),
                     kind: field(one, "kind")?.to_owned(),
                     minor: number(one, "minor")?,
+                    moved: match said.get("unit") {
+                        Some(_) => number(one, "moved")?,
+                        None => number(one, "minor")?,
+                    },
                     at: number(one, "atMs")?,
                 });
             }
@@ -140,6 +148,10 @@ impl Bank {
                     now: number(&said, "nowMs")?,
                     opening: number(&said, "opening")?,
                     closing: number(&said, "closing")?,
+                    unit: match said.get("unit") {
+                        Some(_) => Some(field(&said, "unit")?.to_owned()),
+                        None => None,
+                    },
                     lines,
                 });
             }
@@ -161,7 +173,16 @@ WITH ours AS (
   SELECT x.kind,o.id::text,x.minor,NULL FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.shop_payments s ON s.plan=p.id
     CROSS JOIN LATERAL (VALUES('paid',-p.minor),('returned',p.minor)) x(kind,minor)
     WHERE o.stage IN ('accepted','on_way') AND x.kind='paid'
-      OR o.stage='returned' AND EXISTS(SELECT 1 FROM bank.shop_lines b WHERE b.kind='returned' AND b.ref=o.id::text)
+      OR o.stage='returned' AND NOT s.straight AND EXISTS(SELECT 1 FROM bank.shop_lines b WHERE b.kind='returned' AND b.ref=o.id::text)
+  UNION ALL
+  -- A guest's own dollars that the shop never got anything for, and what came back of them or of a payment that was paid first. They are back only once the
+  -- network shows it: until then a line that says so explains nothing.
+  SELECT CASE WHEN o.stage='kept' THEN 'kept' WHEN o.arrived_ms IS NULL THEN 'taken' ELSE 'paid' END,o.id::text,-p.minor,COALESCE(o.arrived_ms,s.taken_ms)
+    FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.shop_payments s ON s.plan=p.id
+    WHERE s.straight AND o.stage IN ('returning','returned','kept')
+  UNION ALL
+  SELECT 'returned',o.id::text,p.minor,s.came_ms FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.shop_payments s ON s.plan=p.id
+    WHERE s.straight AND o.stage='returned'
 ), theirs AS (
   SELECT l.kind,l.ref,l.minor,l.at_ms,CASE WHEN EXISTS(
     SELECT 1 FROM bank.shop_lines b WHERE b.kind=l.kind AND b.ref=l.ref AND b.seq<l.seq) THEN l.seq ELSE 0 END AS again
@@ -214,6 +235,8 @@ fn named(kind: &str, number: &str, ours: i64, theirs: i64, again: bool) -> Strin
         "paid" => format!("Payment {number}"),
         "refund" => format!("Refund {number}"),
         "returned" => format!("Return of payment {number}"),
+        "taken" => format!("Payment {number}, which the shop never got"),
+        "kept" => format!("Payment {number}, kept in the guest’s name"),
         _ => format!("Move {number}"),
     };
     let off = rail::rupiah((ours - theirs).abs());
@@ -286,7 +309,7 @@ fn check(d: &Deps<'_>, read: &Day) -> Result<(), Refusal> {
             })
             .collect();
         // The balance is a figure of its own: it has to follow from the lines as the partner wrote them before anybody changed one.
-        let sum: i64 = read.lines.iter().map(|l| l.minor).sum();
+        let sum: i64 = read.lines.iter().map(|l| l.moved).sum();
         let left = read.closing - read.opening - sum;
         let wrong_lines: i64 = tx
             .query(GAPS, &[&read.day, &read.since, &read.until, &i64::MAX])
@@ -294,12 +317,16 @@ fn check(d: &Deps<'_>, read: &Day) -> Result<(), Refusal> {
             .iter()
             .map(|r| r.get::<_, i64>(2) - r.get::<_, i64>(3))
             .sum();
-        if left != 0 && left != wrong_lines {
+        // Wrong lines are counted in rupiah, so they explain nothing in another balance.
+        if left != 0 && (read.unit.is_some() || left != wrong_lines) {
             gaps.push(Found {
                 about: "balance".to_owned(),
                 says: format!(
                     "The partner’s balance is off by {} against its own lines.",
-                    rail::rupiah(left.abs())
+                    match &read.unit {
+                        Some(unit) => format!("{} of the smallest part of {unit}", left.abs()),
+                        None => rail::rupiah(left.abs()),
+                    }
                 ),
                 off: left.abs(),
             });

@@ -91,6 +91,25 @@ export const SHARED = {
   'Keep it': 'Batal refund',
   'This wasn’t given back. Nothing has moved.': 'Refund gagal. Tidak ada uang yang keluar.',
   'Given back': 'Sudah di-refund',
+  'Ask the owner for a refund': 'Minta refund ke pemilik',
+  'Ask for {amount} back': 'Minta refund {amount}',
+  'Asking…': 'Mengirim permintaan…',
+  'The owner was asked to give {amount} back. Nothing has gone back yet.':
+    'Permintaan refund {amount} sudah dikirim ke pemilik. Belum ada uang yang kembali.',
+  'If the owner says yes, the refund leaves in a few minutes, once the payment is confirmed.':
+    'Kalau pemilik setuju, refund dikirim dalam beberapa menit, setelah pembayaran dikonfirmasi.',
+  'The owner said yes. The refund leaves in a few minutes, once the payment is confirmed.':
+    'Pemilik setuju. Refund dikirim dalam beberapa menit, setelah pembayaran dikonfirmasi.',
+  'The owner said yes. The refund hasn’t left yet.': 'Pemilik setuju. Refund belum dikirim.',
+  'The owner said no to giving {amount} back.': 'Pemilik menolak refund {amount}.',
+  'The owner wasn’t asked. Nothing has moved.': 'Permintaan belum terkirim ke pemilik. Tidak ada uang yang keluar.',
+  'Not asked yet. Press again: the owner is asked once.': 'Belum terkirim. Tekan lagi: pemilik hanya menerima satu permintaan.',
+  'The owner is giving money of this sale back already.': 'Pemilik sudah memproses refund untuk transaksi ini.',
+  'The owner has been asked already.': 'Pemilik sudah dimintai refund untuk transaksi ini.',
+  '{who} asks to give {amount} back.': '{who} minta refund {amount}.',
+  'Don’t give it back': 'Tolak',
+  'Your no isn’t saved yet. Press again.': 'Penolakan belum tersimpan. Tekan lagi.',
+  'refund asked for': 'minta refund',
   // The book.
   'Day {n}, closed': 'Hari ke-{n}, sudah ditutup',
   'Since you last closed': 'Sejak terakhir ditutup',
@@ -282,7 +301,7 @@ export const RUPIAH = {
   'Pay with the INTAFACED app': 'Bayar dengan aplikasi INTAFACED',
   'Your customer opens Pay in the INTAFACED app and presses Scan. Other bank and wallet apps can’t pay this code. It can be paid once.':
     'Pelanggan buka Pay di aplikasi INTAFACED, lalu tekan Scan. Aplikasi bank dan dompet lain tidak bisa membayar kode ini. Hanya bisa dibayar satu kali.',
-  'Copy code': 'Salin kode QRIS',
+  'Copy code': 'Salin kode',
   '{what} in rupiah': '{what} dalam rupiah',
   'Use whole rupiah, without cents.': 'Masukkan nominal bulat, tanpa desimal.',
   'Right to the rupiah': 'Pas, tidak ada selisih',

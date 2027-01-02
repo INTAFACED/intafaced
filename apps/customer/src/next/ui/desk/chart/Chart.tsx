@@ -3,7 +3,6 @@ import { useStopMove } from '../parts/StopKeys';
 import { Shell } from '../core';
 import { DateMarks } from '../../columns/dates-way';
 // The chart as an instrument. The Stage draws and feels; here stand only the words, the menus and what they change.
-import { pricesOf } from './profile';
 import { useAskAhead } from '../../../base/ask-ahead';
 import { alertStateShort, isOpen } from '../../../base/alerts';
 import {
@@ -43,22 +42,26 @@ import {
   val,
   units,
 } from '../core';
+import { cameAlong, staysFor, takesAlong } from '../../../base/renews';
 import { FrameContext, useFrame, useHands, type BoxProps, type Part } from '../parts';
 import { More, Named } from '../look';
 import { plotInk } from '../look/chart';
 import './chart.css';
+import './replay.css';
 import { isAnchor, valuesAt } from './anchors';
 import { shapeInk } from './shapes';
 import { NONE, type Drawing, type Shape } from './drawings';
 import { Draw, toolKey, useDrawAsked } from './Draw';
+import { Traded } from './Traded';
 import { Picked } from './Drawn';
 import { useDrawn } from './use-drawn.ts';
 import { FIRST } from './first.ts';
+import { goOn, pastAsked, replayFrom } from '../past/now.ts';
 import { Slot } from './loop';
 import { type Mark } from './marks';
 import { normal, WITHIN, type Within } from './noise';
 import { short } from '../../../base/format';
-import { Stage, type Setup, type Style } from './stage';
+import { Stage, type Look, type Setup, type Style } from './stage';
 import { FAVOURITES, fitting, INTERVALS, lasts, madeOf, readInterval, type Interval } from './steps';
 import { KINDS } from '../boxes/kinds';
 import type { Kind } from './scale';
@@ -95,7 +98,7 @@ const SCALES: readonly [Kind, string][] = [
   ['log', 'Logarithmic'],
   ['percent', 'Percent'],
 ];
-export const PROFILES = { screen: 'Visible range', days: 'Daily' } as const;
+export const PROFILES = { screen: 'Visible range', days: 'Daily', sessions: 'Asia, London, New York' } as const;
 export const label = (iv: Interval) => (/[dw]$/.test(iv) ? iv.toUpperCase() : iv);
 export const useSlot = <T,>(slot: Slot<T>) => useSyncExternalStore(slot.watch, slot.read);
 export const Glyph = ({ d, size = 15 }: { d: string; size?: number }) => (
@@ -259,6 +262,15 @@ function View({
   usePlayAsked(m.id, play);
   useDrawAsked(box, stage, hold);
   const iv = played ? fitting(played) : chosen.step;
+  const [chooses, choosing] = useState(false);
+  useEffect(() => {
+    if (!stage || !chooses) return;
+    stage.askCandle((at) => {
+      choosing(false);
+      if (at !== null) replayFrom({ market: m.id, iv, at });
+    });
+    return () => stage.askCandle(null);
+  }, [stage, chooses, m.id, iv]);
   const setup = useMemo<Setup>(
     () => ({
       iv,
@@ -278,6 +290,7 @@ function View({
   // Keep the Stage instance alive across `<Activity mode="hidden">` -> `visible` flips (pausing all feeds/listeners/RAF while hidden)
   // so tab/focus switches (and Home <-> Desk when paired with `<Activity>`) never rebuild canvases or reset pan/zoom.
   const kept = useRef<{ plug: typeof plug; marketId: MarketId; hands: typeof hands; host: HTMLDivElement; stage: Stage } | null>(null);
+  const name = `chart:${box ?? ''}:${m.id}`;
   const build = useEffectEvent(() => {
     const hostEl = host.current!;
     const win = hostEl.ownerDocument.defaultView ?? window;
@@ -323,8 +336,12 @@ function View({
       );
       kept.current = { plug, marketId: m.id, hands, host: hostEl, stage: s };
       ready(s);
+      const look = cameAlong(name) as Look | undefined;
+      if (look) s.looksAgain(look);
     }
+    const ends = [staysFor(() => s.looks() === null), takesAlong(name, () => s.looks() ?? undefined)];
     return () => {
+      for (const end of ends) end();
       if (resumeRaf) win.cancelAnimationFrame(resumeRaf);
       s.pause();
       queueMicrotask(() => {
@@ -442,7 +459,7 @@ function View({
         <Indicators small={w < 420} chosen={chosen} set={set} m={m} since={() => hold('vwap')} />
         <Draw tool={tool} hold={hold} w={w} stage={stage} drawings={drawings} />
         <i className="grow" />
-        {w >= 440 && <Replays m={m} play={play} />}
+        {w >= 440 && <Replays m={m} play={play} iv={iv} stage={stage} choose={choosing} />}
         {w >= 440 && (
           <>
             <Tool name="minus" label="Zoom out" click={() => stage?.zoom(0.8)} />
@@ -512,6 +529,12 @@ function View({
             <Normal stage={stage} m={m} />
             {writing && <Note key={writing.id} stage={stage} d={writing} done={() => write(null)} />}
             {menu && <AtPrice {...menu} m={m} stage={stage} close={() => open(null)} />}
+            {chooses && (
+              <div className="replay" role="status">
+                <span>Press the last candle you want to see</span>
+                <Tool name="close" size={12} label="Cancel" click={() => stage.cancel()} />
+              </div>
+            )}
             {played && <Replay key={played.id} trade={played} stage={stage} m={m} close={() => play(null)} />}
           </>
         ) : (
@@ -846,7 +869,7 @@ function Legends({
         ))}
         {chosen.profile && (
           <div>
-            <Traded stage={stage} how={chosen.profile} set={set} />
+            <Traded stage={stage} how={chosen.profile} set={set} m={m} />
           </div>
         )}
         {chosen.studies
@@ -893,70 +916,6 @@ function Since({ stage, d, place }: { stage: Stage; d: Drawing; place: number })
         )}
       </button>
       <Tool name="close" size={10} label="Remove the VWAP" click={() => stage.drop(d.id)} />
-    </>
-  );
-}
-/** What a volume profile says, and how fine the candles are that it is worked out from. */
-function Traded({ stage, how, set }: { stage: Stage; how: NonNullable<Setup['profile']>; set: (p: Partial<ChartChoice>) => void }) {
-  const { place } = useSlot(stage.reading),
-    newest = useSlot(stage.profiled),
-    its = newest && (how === 'days' ? stage.profileAt(place) : newest),
-    at = its && pricesOf(its);
-  return (
-    <>
-      <Drop
-        say="Volume profile settings"
-        face={
-          <span>
-            Volume profile · {PROFILES[how]}{' '}
-            {at && its ? (
-              <>
-                <span style={{ color: plotInk.pale, marginInline: 7 }}>POC {stage.words(at.poc)}</span>{' '}
-                <span style={{ marginInlineEnd: 7 }}>
-                  VA {stage.words(at.low)} – {stage.words(at.high)}
-                </span>{' '}
-                <span>{stage.sourceOf(its)}</span>
-              </>
-            ) : (
-              how === 'days' && <span>Zoom in to see the days</span>
-            )}
-          </span>
-        }
-      >
-        {(close) => (
-          <>
-            <h4>Volume profile</h4>
-            {(['screen', 'days'] as const).map((one) => (
-              <button
-                type="button"
-                key={one}
-                aria-pressed={one === how}
-                className={one === how ? 'on' : ''}
-                onClick={() => {
-                  set({ profile: one });
-                  close();
-                }}
-              >
-                {PROFILES[one]}
-                {one === how && (
-                  <small>
-                    <Icon name="check" size={12} />
-                  </small>
-                )}
-              </button>
-            ))}
-            <hr />
-            <p className="pad muted">
-              POC is the price with the most volume. 70% of it is in the value area. Each candle’s volume is spread evenly from its low to
-              its high.
-            </p>
-            <button type="button" onClick={() => set({ profile: undefined })}>
-              Remove
-            </button>
-          </>
-        )}
-      </Drop>
-      <Tool name="close" size={10} label="Remove the volume profile" click={() => set({ profile: undefined })} />
     </>
   );
 }
@@ -1172,28 +1131,78 @@ function usePlayAsked(market: MarketId, play: (t: Played) => void) {
     play(asked);
   }, [asked, market, play]);
 }
-function Replays({ m, play }: { m: Market; play: (t: Played) => void }) {
-  const list = useTrades().filter((t) => t.market === m.id);
-  if (!list.length) return null;
+function Replays({
+  m,
+  iv,
+  play,
+  stage,
+  choose,
+}: {
+  m: Market;
+  iv: Interval;
+  play: (t: Played) => void;
+  stage: Stage | null;
+  choose: (on: boolean) => void;
+}) {
+  const { longAgo: kept, replayAt } = usePlug(),
+    // What is traded there can be held both ways. A coin that somebody owns can't.
+    longAgo = m.kind === 'perp' && kept,
+    past = useSlot(pastAsked),
+    trades = useTrades().filter((t) => t.market === m.id),
+    // Their own ended trades of now say what comes later. Those of the practice end with it.
+    list = replayAt === undefined ? trades : [];
+  if (!list.length && !longAgo) return null;
   return (
-    <Drop say="Play back a trade" face={<Icon name="history" size={14} />}>
+    <Drop say="Replay" face={<Icon name="history" size={14} />}>
       {(close) => (
         <>
-          <h4>Play back a trade</h4>
-          {list.slice(0, 12).map((t) => (
-            <button
-              type="button"
-              key={t.id}
-              onClick={() => {
-                play(t);
-                close();
-              }}
-            >
-              {t.side === 'long' ? 'Long' : 'Short'} {units(t.size)}
-              <span className="muted">{day(t.closedAt)}</span>
-              <small className={tone(t.result)}>{signed(t.result)}</small>
-            </button>
-          ))}
+          {longAgo && (
+            <>
+              <h4>Replay</h4>
+              {past && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    close();
+                    goOn();
+                  }}
+                >
+                  Go on where you were
+                  <small>{past.from.market.replace(/-PERP$/, '')}</small>
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={!stage}
+                onClick={() => {
+                  close();
+                  choose(true);
+                }}
+              >
+                From a candle…<small>{label(iv)}</small>
+              </button>
+            </>
+          )}
+          {list.length > 0 && (
+            <>
+              {longAgo && <hr />}
+              <h4>Play back a trade</h4>
+              {list.slice(0, 12).map((t) => (
+                <button
+                  type="button"
+                  key={t.id}
+                  onClick={() => {
+                    play(t);
+                    close();
+                  }}
+                >
+                  {t.side === 'long' ? 'Long' : 'Short'} {units(t.size)}
+                  <span className="muted">{day(t.closedAt)}</span>
+                  <small className={tone(t.result)}>{signed(t.result)}</small>
+                </button>
+              ))}
+            </>
+          )}
         </>
       )}
     </Drop>

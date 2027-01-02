@@ -2629,6 +2629,7 @@ BTC @ phone close → 25% | 50% | 75%
 BTC @ phone home → 5
 BTC @ phone own → 5
 BTC stop loss → 47,100 | −$539.91 | 6.3%
+BTC stop loss @ desk whole → 0.17
 BTC bought @ column room → −$63.93
 BTC bought @ column wide → −$63.93
 BTC bought @ glass home → $8,279.00
@@ -2662,9 +2663,8 @@ BTC moved down at least # from the daily open on # of the last # compl @ desk ma
 BTC moved down at least # from the daily open on # of the last # compl @ desk whole → 6.27% 0 89 6.27% 0 89
 BTC short #, ending not known → −$66.22
 BTC short, ~ → −$66.22
-BTC stop order → 0.17
+BTC take profit @ desk whole → 0.17
 BTC target → 55,500 | +$887.31 | 10.4%
-BTC target order → 0.17
 BTC trades → −$70.40
 BTC with a line at # → 47,000
 BTC ±#, ETH ±# → 2.8% 2.8%
@@ -3495,7 +3495,7 @@ SOL, BTC → −$0.36
 SOL-PERP → 151.30 | −3.07%
 SOL-PERP · #h → 50,250
 SOLSOL · Amount → −$0.07
-Saturday ~ @ phone home → $50,250
+Saturday ~ @ phone home → $50,250 | $3,127.4
 Select limit ETH #: on → 2911.6
 Sell # ETH at # or better. It has no stop loss. → 0.4 3,200
 Sell if it falls to → 2% | 3% | 5% | 8% | 12%
@@ -3747,7 +3747,7 @@ Uniswap @ glass own → −2.93% | 1.0×
 Until now # → 55,500 | 5% | 10% | 15% | 25% | 50% | 47,100 | 1% | 2% | 3% | 8% | 133.70 | 12%
 Until now #, # away. → 167.86 10.9%
 Median daily move → 2.8%
-Valid for → 25 | 18
+Valid for → 25 | 18 | 20 | 19
 Vol → 12.00
 Waiting for history → 81.40 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
 Waits # → 47,000
@@ -6613,8 +6613,8 @@ Everything you have @ glass home → $0.00
 Everything you have @ glass if → $0.00
 Everything you have @ glass money → $0.00
 Everything you have @ glass own → $0.00
-Everything you have @ phone home → $0 | 00 | $0.00
-Everything you have @ phone own → $0 | 00 | $0.00
+Everything you have @ phone home → $0 | 00
+Everything you have @ phone own → $0 | 00
 Everything, before fees → $0
 Fee @ glass if → $0.39 | $0.32 | $0.83 | $0.14 | $0.23 | $1.00
 Fees @ asked how → $0.00

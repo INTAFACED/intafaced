@@ -273,7 +273,8 @@ export default {
   'If all fill, your stop {each}, where now it {each2}.': 'Si se ejecutan todas, tu stop {each}, y ahora {each2}.',
   '{billsShortWords}, with {leaving} already on its way': '{billsShortWords}, con {leaving} ya en camino',
   'nobody knows': 'nadie lo sabe',
-  'Your limit is {shown} in 24 hours, so {held} has to wait.': 'Tu límite es de {shown} en 24 horas, así que {held} tienen que esperar.',
+  'At most {shown} can leave in 24 hours, so {held} has to wait.':
+    'Pueden salir como máximo {shown} en 24 horas, así que {held} tienen que esperar.',
   'Your limit for 24 hours holds back {held} for now.': 'Tu límite de 24 horas retiene {held} por ahora.',
   'Your limit for 24 hours holds back {held}.': 'Tu límite de 24 horas retiene {held}.',
   '{shown} of it can go {fromWhen}.': 'De ahí pueden salir {shown} {fromWhen}.',
@@ -1032,8 +1033,23 @@ export default {
   '{sum} kept.': '{sum} conservados.',
   'Paid by card.': 'Pagado con tarjeta.',
   'Paid by card, into your wallet.': 'Pagado con tarjeta, a tu billetera.',
-  'You can refund this in a few minutes, once the payment is confirmed for good.':
-    'Puedes reembolsarlo en unos minutos, cuando el pago quede confirmado del todo.',
+  'Your refund of {amount} leaves by itself around {time}, once the payment is confirmed.':
+    'Tu reembolso de {amount} sale solo alrededor de las {time}, cuando el pago quede confirmado.',
+  'Your refund of {amount} leaves by itself in a few minutes, once the payment is confirmed.':
+    'Tu reembolso de {amount} sale solo en unos minutos, cuando el pago quede confirmado.',
+  'Keep the app open.': 'Deja la app abierta.',
+  'Your refund of {amount} is approved.': 'Tu reembolso de {amount} está aprobado.',
+  'You can send it around {time}, once the payment is confirmed.':
+    'Puedes enviarlo alrededor de las {time}, cuando el pago quede confirmado.',
+  'You can send it in a few minutes, once the payment is confirmed.': 'Puedes enviarlo en unos minutos, cuando el pago quede confirmado.',
+  'Cancel the refund of {amount}': 'Cancelar el reembolso de {amount}',
+  'Sending your refund of {amount}…': 'Enviando tu reembolso de {amount}…',
+  'You get {amount} back.': 'Te devuelven {amount}.',
+  'It leaves around {time}, once your payment is confirmed.': 'Salen alrededor de las {time}, cuando tu pago quede confirmado.',
+  'It leaves in a few minutes, once your payment is confirmed.': 'Salen en unos minutos, cuando tu pago quede confirmado.',
+  'Until then the seller can still cancel it.': 'Hasta entonces el vendedor aún puede cancelarlo.',
+  'The seller still has to send it.': 'El vendedor aún tiene que enviarlos.',
+  'refund waits for the payment': 'el reembolso espera al pago',
   'Your refund of {sum} wasn’t sent.': 'Tu reembolso de {sum} no se envió.',
   'You can start it again in a few minutes.': 'Puedes empezarlo otra vez en unos minutos.',
   'Your refund of {sum} isn’t sent yet.': 'Tu reembolso de {sum} aún no se envió.',

@@ -6,6 +6,7 @@ import { ticketChoice, visibleTickets, type TicketChoice } from './ticket-target
 import { MovingStop } from './parts/StopKeys';
 import type { RowHold } from './parts/RowExit';
 // The line at the last trade is where you can try a different future and see what it would cost you.
+import { deskOf } from './one-click-send';
 import { recordOf, sharedAtStart, useCame } from './parts/shared-link';
 import { useMeant } from './asked';
 import { useSuggestion } from '../../base/command/use-suggestion.ts';
@@ -18,6 +19,8 @@ import { keepsHere } from './parts/Keep';
 import { TARGETS } from './parts/Targets';
 import { waitsHere } from './waits';
 import { timedHere } from '../columns/spread';
+import { useWentOn } from '../../base/go-on';
+import { staysFor } from '../../base/renews';
 import { bringWayOut } from '../../base/way-out';
 import { toldOf } from './told';
 import { heldOf, TicketLink, useLink } from './Link';
@@ -32,6 +35,7 @@ import {
   useContext,
   useEffect,
   useEffectEvent,
+  useInsertionEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -99,6 +103,8 @@ import { Pulse } from './after';
 import { finish, useFinish, type FinishId } from './look/finish';
 import mark from './mark.svg';
 import { LeftToday } from './LeftToday';
+import { usePast } from './past/now.ts';
+import { PastSwitch } from './past/Switch.tsx';
 import { useRecorded } from './recorded/now';
 import { Times } from './recorded/Times';
 import { recordedOn } from '../../base/recorded';
@@ -142,6 +148,10 @@ const ReviewModal = later<ComponentProps<typeof import('./Review').Review>>(
   () => import('./Review').then((m) => m.Review),
   (p) => p.close,
 );
+const GoOnModal = later<ComponentProps<typeof import('./Review').GoOn>>(
+  () => import('./Review').then((m) => m.GoOn),
+  (p) => p.close,
+);
 const PastReceiptModal = later<ComponentProps<typeof import('./Review').PastReceipt>>(
   () => import('./Review').then((m) => m.PastReceipt),
   (p) => p.close,
@@ -154,6 +164,7 @@ const PriceFromModal = modalLater<ComponentProps<typeof import('./PriceFrom').Pr
   import('./PriceFrom').then((m) => m.PriceFrom),
 );
 const RiskModal = modalLater<Record<string, never>>(() => import('./Review').then((m) => m.Risk));
+const LeaveModal = modalLater<Record<string, never>>(() => import('./Leave').then((m) => m.WalkAway));
 const SettingsModal = modalLater<Record<string, never>>(() => import('./Settings').then((m) => m.Settings));
 const ShortcutsModal = modalLater<{ guide: boolean }>(() => import('./Workspace').then((m) => m.Shortcuts));
 const MorningModal = modalLater<ComponentProps<typeof import('./Morning').Morning>>(() => import('./Morning').then((m) => m.Morning));
@@ -266,6 +277,7 @@ function SearchModal({
 /** All that closes, turns, cancels and protects here, loaded before anybody presses (`base/way-out.ts`). */
 const WAY_OUT = [
   ReviewModal.prefetch,
+  LeaveModal.prefetch,
   PastReceiptModal.prefetch,
   EditModal.prefetch,
   EditMarginModal.prefetch,
@@ -474,7 +486,8 @@ function Top() {
     asked = useSuggestion(p),
     /* a replay is over: nothing there needs them now */ asks = p.replayAt === undefined ? asked : null,
     /* a replay has its own way Home above the desk */ says = connected && p.replayAt === undefined,
-    recorded = useRecorded();
+    recorded = useRecorded(),
+    past = usePast();
   return (
     <header className="topbar">
       <button
@@ -488,7 +501,7 @@ function Top() {
         <img src={mark} alt="" />
         {says ? 'Home' : <span role="tooltip">Home</span>}
       </button>
-      <nav>{recorded ? <recorded.Bar now={recorded} /> : <DeskBar />}</nav>
+      <nav>{recorded ? <recorded.Bar now={recorded} /> : past ? <past.Bar now={past} /> : <DeskBar />}</nav>
       <button
         className="search"
         aria-label="Search"
@@ -1326,6 +1339,7 @@ function WorkspaceApp({
     return () => clearTimeout(t);
   }, []);
   useEffect(() => bringWayOut(WAY_OUT), []);
+  useWentOn(p, !!under, (goOn) => show((now) => now ?? { goOn, back: true }));
   const { reader: reads } = reader;
   useEffect(() => {
     let gone = false,
@@ -1348,6 +1362,13 @@ function WorkspaceApp({
       stop();
     };
   }, [reads]);
+  // What a reload would lose: a window that stands open, a half-written order, words that nobody has read yet.
+  const holdsOn = useEffectEvent(
+    () => !!modal || !!(notice.words && !notice.good) || !!deskOf(p).said() || p.replayAt !== undefined || p.mode === 'watching',
+  );
+  useEffect(() => staysFor(() => holdsOn()), []);
+  // Also while the desk rests behind Home, where an effect of the other kind would have ended.
+  useInsertionEffect(() => staysFor(() => drafts.any()), [drafts]);
   const shutModal = useCallback(() => show(null), []);
   useShutBehind(!!modal || under);
   return (
@@ -1405,6 +1426,7 @@ function WorkspaceApp({
               </Card>
             )}
             {modal === 'risk' && <RiskModal shut={shutModal} props={{}} />}
+            {modal === 'leave' && <LeaveModal shut={shutModal} props={{}} />}
             {modal === 'flow' && <FlowBox />}
             {modal &&
               typeof modal === 'object' &&
@@ -1434,6 +1456,8 @@ function WorkspaceApp({
                     },
                   }}
                 />
+              ) : 'goOn' in modal ? (
+                <GoOnModal {...modal} close={shutModal} />
               ) : 'receipt' in modal ? (
                 <PastReceiptModal kept={modal.receipt} close={shutModal} />
               ) : (
@@ -1503,23 +1527,24 @@ function Desktop({ plug, version, ...rest }: ProductProps & { version: FinishId;
       <DeskEntrance>{plug.looking ? <AccountScope source={plug.looking} {...rest} /> : <WorkspaceApp {...rest} />}</DeskEntrance>
     </Engine.Provider>
   );
-  return plug.replay && plug.replayAt === undefined && recordedOn() ? (
-    <Times
-      plug={plug}
-      leave={rest.leave}
-      ahead={rest.ahead}
-      recorded={(then, market) => (
-        <Engine.Provider value={then}>
-          <DeskEntrance>
-            <RecordedWorkspace market={market} leave={rest.leave} bolder={rest.bolder} />
-          </DeskEntrance>
-        </Engine.Provider>
+  const then = (past: Plug, market: string) => (
+    <Engine.Provider value={past}>
+      <DeskEntrance>
+        <RecordedWorkspace market={market} leave={rest.leave} bolder={rest.bolder} />
+      </DeskEntrance>
+    </Engine.Provider>
+  );
+  if (plug.replayAt !== undefined) return now;
+  return (
+    <PastSwitch plug={plug} draw={then}>
+      {plug.replay && recordedOn() ? (
+        <Times plug={plug} leave={rest.leave} ahead={rest.ahead} recorded={then}>
+          {now}
+        </Times>
+      ) : (
+        now
       )}
-    >
-      {now}
-    </Times>
-  ) : (
-    now
+    </PastSwitch>
   );
 }
 /** Its market stays its own: the address goes on saying which one the desk of now shows. */

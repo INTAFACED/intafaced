@@ -44,7 +44,11 @@ class Seen extends PhoneStage {
   }
 }
 const xOf = (place: number): number => stage.where(place);
-const make = (studies: readonly Used[] = [], positions: readonly Position[] = []): Seen => {
+const make = (
+  studies: readonly Used[] = [],
+  positions: readonly Position[] = [],
+  quote = live(partial<Quote>({ mark: '1002', last: '1002' })),
+): Seen => {
   const host = document.createElement('div');
   Object.defineProperties(host, { clientWidth: { value: 374 }, clientHeight: { value: 300 } });
   host.getBoundingClientRect = () => new DOMRect(0, 0, 374, 300);
@@ -61,7 +65,7 @@ const make = (studies: readonly Used[] = [], positions: readonly Position[] = []
     [sheet(0), sheet(1), sheet(2)],
     partial<Plug>({
       candles: () => Object.assign(live<readonly Candle[]>(candles), { older: () => Promise.resolve((older++, false)) }) as never,
-      quote: () => live(partial<Quote>({ mark: '1002', last: '1002' })),
+      quote: () => quote,
       positions: live(positions),
       orders: live([]),
       fills: live([]),
@@ -96,6 +100,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   stage.end();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -123,6 +128,25 @@ it('goes through the past under a finger, back to now, and says the candle that 
   for (let t = 64; t < 3000; t += 16) stage.frame(t);
   expect(xOf(200)).toBeCloseTo(before, 0);
   expect(stage.away.read()).toBe(false);
+});
+// Catches: figures above the candles that stay behind, while the candle, a line or a profile under them has long gone on.
+it('writes the figures above the candles again when the price goes on and nobody touches the chart', () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: 239.5 * 900_000 });
+  let last = '1002',
+    heard = (): void => {};
+  stage = make([], [], {
+    read: () => ({ is: 'known', value: partial<Quote>({ mark: last, last }), at: 0 }),
+    watch: (f) => {
+      heard = f;
+      return () => {};
+    },
+  });
+  for (let t = 16; t < 400; t += 16) stage.frame(t);
+  said[2] = [];
+  last = '1005';
+  heard();
+  for (let t = 400; t < 2000; t += 16) stage.frame(t);
+  expect(words(2)).toContain('1,005.0');
 });
 // Catches: their stop, target or order missing from the chart, under the desk's name, or a press on it that means another line.
 it('shows what is theirs under the phone’s own words, and finds the line under a finger', () => {

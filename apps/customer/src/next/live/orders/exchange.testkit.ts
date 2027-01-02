@@ -121,6 +121,8 @@ export function exchange() {
     /** How many reads of its fills don't show the last ones yet. */
     fillsBehind: 0,
     submits: 0,
+    /** After so many, the file that signs is gone: what the browser says then. */
+    goneAfter: null as { submits: number; why: string } | null,
     /** Whether INTAFACED may set a stop on each part that fills. */
     stopsAllowed: true,
     /** The most this wallet agreed to as our fee, in hundredths of a percent. */
@@ -886,7 +888,10 @@ export function exchange() {
   const acting = (session: object | null) => ({
     owner: OWNER,
     venue,
-    sign: async () => ({ status: 'signed', signature: '0x1' }),
+    sign: async () => {
+      if (state.goneAfter && state.submits >= state.goneAfter.submits) throw new TypeError(state.goneAfter.why);
+      return { status: 'signed', signature: '0x1' };
+    },
     connect: async () => ({ ok: true }),
     session: () => session,
     say: (words: string) => words,

@@ -18,6 +18,8 @@ One page for the firm (`/desk`), for whoever approves (`/approve/<code>`) and fo
 
 - **What stands there is what the service says.** The limits come from `/v1/config`, what the wallet holds from `/v1/firm`, and "not known" is never shown as zero. An answer that fails leaves the page as it was.
 - **A row says what arrived.** When USDC refuses somebody, the row in the list says "3 of 4 paid, 1 came back" with the amount that was really paid, so "Paid so far" is the sum of the rows.
+- **A person is an address.** Two lines with one address are two payments to one person. The service's `people` counts lines, so the page calls that number payments and counts the people itself (`peopleIn`).
+- **The list of all payouts says of a draft what the draft says.** When only the second person is missing, its row has the sum and nothing to fix (`asTheyStand`).
 - **What needs somebody stands on top of the list:** to fix, came back, changed since it was read, then to read. Each part keeps the order of the file. While a line is wrong, the sum of what can be read stays, and the page says how many amounts are missing in it.
 - **A personal page leads to one payment.** `proofUrl` is what USDC did with this person's address, on our own practice network a page with this one transfer. The whole transaction is the desk's: in practice its link carries a seal that only this server can make. On a public network anybody can look up all of it, without names. The page says that to the firm before it pays, and to the person.
 - **Whoever has a desk in this browser is greeted by its name.** Only the name and the wallet's address are kept there, never a key of ours.
@@ -100,6 +102,17 @@ A line: `listed`, `waiting`, `sending`, `seen`, `paid`, `refused` (USDC refused 
 | `PAYOUT_DESK_RELAY_RETRY_SECONDS`, `..._BUMP_SECONDS`                                          | 30, 60                    | first wait before a retry, and before a higher fee                                                                                                                                                                                                                                                 |
 | `PAYOUT_DESK_WEBHOOK_RETRY_SECONDS`                                                            | 5 s to 1 day, 7 retries   |                                                                                                                                                                                                                                                                                                    |
 | `PAYOUT_DESK_TEST_*`, `PAYOUT_DESK_STOP_AT`                                                    | blank                     | local try-out and tests; refused elsewhere                                                                                                                                                                                                                                                         |
+
+## Inside the app
+
+With `PAYOUT_DESK_IN_APP=on` this is a second server on a database of its own, behind the app's front door at `/api/payouts`, and it serves the calls in `packages/payout-desk-contract/src/room.ts` and nothing else: no key, no page, no sign-in with a wallet. The account opens the desk, and the wallet that the app gave it pays. It runs only with a network of ours on this machine, whose dollars `PAYOUT_DESK_TOKEN` names. The service puts its contract there by itself: the same code with that dollar's address in it (`src/chain/place.ts`).
+
+- **Whose it is** stands in `src/room/desks.ts`. One desk for each account. The second person is a name that the owner typed, and nobody looks it up: the answer is the same whether or not somebody is called that. The link opens for whoever is signed in under that name, and for everybody else it leads nowhere. What isn't theirs answers like what isn't there.
+- **The dollars** are promised at svc-money when the owner signs, before the signature is kept (`src/room/promises.ts`), and that is asked again right before each time it is sent. So the same dollar is never in a payout and in another payment. What may leave a wallet in a day holds here too.
+- **A frozen account** can't ask, sign or approve. What somebody signed before a freeze is withdrawn, also when the freeze has ended since (`src/room/held.ts`). The same list goes on only with new signatures. Only the one whose account it is reads that it was frozen. The second person gets the same word, `stopped`, for every payout that was taken back, also when its owner did it.
+- **Not there yet:** putting aside a second person who has joined, paying by name, and a wallet that somebody brought.
+
+It refuses to start without `PAYOUT_DESK_MONEY_URL`, `IDENTITY_URL`, `PROTOCOL_URL`, `LEDGER_URL`, `INTERNAL_SERVICE_SECRET` and the front door's key. Desks that were opened at the address of its own stay there, with their wallet and everything they paid.
 
 ## Who may open a desk
 

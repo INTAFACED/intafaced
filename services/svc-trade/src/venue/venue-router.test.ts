@@ -9,6 +9,7 @@ import type { PreparedVenueAction } from '@intafaced/venue-contracts';
 import { HttpUserVenue } from './http-user-venue.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate, type VenueRoutingGate } from './venue-listing.js';
+import { sentUnanswered } from './lost-answer.testkit.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor } from './user-venue-door.js';
 import { UserVenueRouter } from './venue-router.js';
@@ -156,7 +157,7 @@ describe('UserVenueRouter', () => {
       return b.prepare(USER, { owner, signer: { role: 'owner', address: owner }, intent });
     };
     const lost = await make('lost');
-    await store.signOnce(USER.userId, lost.actionKey, await sign(lost.prepared), new Date(TEST_NOW_MS));
+    await sentUnanswered(store, USER.userId, lost.actionKey, await sign(lost.prepared), new Date(TEST_NOW_MS));
     const unsigned = await make('unsigned');
 
     const [a] = router({}, store).doors;

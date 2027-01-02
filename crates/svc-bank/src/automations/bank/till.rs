@@ -280,6 +280,7 @@ pub(super) fn listed<'n>(
         ("sales", Json::Array(sales)),
         ("drawer", drawer),
         ("cash", cash),
+        ("asks", super::asks::at_till(d, at)?),
     ]))
 }
 
@@ -289,7 +290,7 @@ fn being_paid(d: &Deps<'_>, user: &str) -> Result<Vec<String>, Refusal> {
         c.query(
             "SELECT DISTINCT t.id::text FROM bank.till_sales t JOIN bank.shop_payments p ON p.code=t.code JOIN bank.bank_orders o ON o.plan=p.plan
              WHERE t.user_id=$1 AND t.code IS NOT NULL AND t.arrived_ms IS NULL AND t.closed_ms IS NULL
-             AND o.stage NOT IN ('cancelled','returned','stopped')",
+             AND NOT bank.never_paid(o.stage)",
             &[&user],
         )
         .map(|rows| rows.iter().map(|r| r.get(0)).collect())

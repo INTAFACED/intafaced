@@ -13,13 +13,14 @@
  * - `hands`: what can be brought about in the partner's test place. `lose(op)`: the next one is done and its answer never comes. `silent(on)`: no answer to
  *   anything. `clock(ms)`: its time goes on. `leave(rupiah)`: so much is left. `market()`: hundredths of a rupiah for a dollar, from another source.
  *   `forge(ref)`: a stranger says that this one is paid. `back(ref)`: what it paid comes back. One that is missing leaves its questions unasked.
+ * - `offers`: `{ tills: false }` for one that only pays. Questions about shops of its own aren't its job then.
  * - `close()`.
  */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { QUESTIONS, sitAll } from './questions.mjs';
+import { sitAll } from './questions.mjs';
 
 const [file, ...how] = process.argv.slice(2);
 if (!file) throw new Error('Which partner? node src/exam/exam.mjs src/exam/pretend.mjs');
@@ -43,12 +44,13 @@ const WORDS = new Map([
   [false, 'WRONG  '],
   [null, 'unasked'],
 ]);
-const count = (is) => said.filter((one) => one.isRight === is).length;
-const lines = said.flatMap(({ asks, isRight, why }, n) => [
-  `${String(n + 1).padStart(2)}  ${WORDS.get(isRight)}  ${asks}`,
+const its = said.filter((one) => one.isJob !== false);
+const count = (is) => its.filter((one) => one.isRight === is).length;
+const lines = said.flatMap(({ asks, isRight, isJob, why }, n) => [
+  `${String(n + 1).padStart(2)}  ${isJob === false ? 'not its' : WORDS.get(isRight)}  ${asks}`,
   `             ${why}`,
 ]);
 const end = count(false) > 0 ? 'Failed' : count(null) > 0 ? 'Not finished' : 'Passed';
-const sum = `${end}: ${count(true)} of ${QUESTIONS.length} right, ${count(false)} wrong, ${count(null)} unasked.`;
+const sum = `${end}: ${count(true)} of ${its.length} right, ${count(false)} wrong, ${count(null)} unasked.${its.length < said.length ? ` ${said.length - its.length} not its job.` : ''}`;
 process.stdout.write([`The exam of ${partner.name}. ${about}`.trim(), '', ...lines, '', sum, ''].join('\n'));
 process.exitCode = count(false) > 0 ? 1 : count(null) > 0 ? 2 : 0;

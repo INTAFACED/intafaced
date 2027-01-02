@@ -68,6 +68,12 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
       'Inbox row bank.shop.other_number for the owner of a shop whose name stands in a code that pays another number, once per number',
   },
   {
+    event: 'shopRefundAsked',
+    durable: 'notify-shop-refund-asked',
+    subject: 'intafaced.bank.shop_refund.requested',
+    effect: 'Inbox row bank.shop.refund_asked for the owner of a shop whose cashier asks for a refund, once per ask',
+  },
+  {
     event: 'billExpired',
     durable: 'notify-bill-expired',
     subject: 'intafaced.bank.bill.expired',

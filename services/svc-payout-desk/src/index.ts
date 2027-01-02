@@ -1,5 +1,7 @@
+import { freezeReader, patiently, stopReader } from '@intafaced/feature-kit';
+import { moneyDoor } from '@intafaced/money-contract';
 import Fastify from 'fastify';
-import type { App } from './app.js';
+import type { App, Room } from './app.js';
 import { Chain } from './chain/chain.js';
 import { CHAIN } from './chain/network.js';
 import { Lines } from './chain/line.js';
@@ -9,13 +11,17 @@ import { readChain, sameContract, searchMissing } from './chain/scanner.js';
 import { readSettings } from './env.js';
 import { Practice } from './practice.js';
 import { readiness } from './readiness.js';
+import { dollarAt, makeReady } from './room/network.js';
+import { People, whoReader } from './room/people.js';
+import { Promises } from './room/promises.js';
+import { registerRoom } from './room/routes.js';
 import { registerApi } from './routes/api.js';
 import { registerPages } from './routes/pages.js';
 import { armStopPoint } from './stop-point.js';
 import { openDatabase } from './store/db.js';
 import { Webhooks } from './webhooks/deliver.js';
 
-const { env, node, practice, relayer: relayerAccount, contract, settings } = readSettings();
+const { env, node, practice, relayer: relayerAccount, contract, settings, room: inApp } = readSettings();
 armStopPoint(env.PAYOUT_DESK_STOP_AT, env.APP_ENV);
 
 const server = Fastify({
@@ -26,16 +32,28 @@ const server = Fastify({
     serializers: { req: (req) => ({ method: req.method, route: req.routeOptions?.url }) },
   },
 });
-const chain = new Chain(node, env.PAYOUT_DESK_LOG_RANGE, contract);
+if (inApp !== null && relayerAccount !== null) await makeReady(node, { dollar: inApp.token, contract, relayer: relayerAccount.address });
+const dollar = inApp === null ? undefined : await dollarAt(node, inApp.token);
+const chain = new Chain(node, env.PAYOUT_DESK_LOG_RANGE, { contract, dollar });
 await chain.checkAtBoot();
 const practised = practice ? await Practice.begin(node, relayerAccount?.address, settings.limits.perPayout) : null;
 
+const sql = openDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX);
+const service = 'svc-payout-desk';
+const room: Room | null = inApp && {
+  who: whoReader(inApp.trust, env.SERVICE_NAME),
+  people: new People({ identityUrl: inApp.identity, protocolUrl: inApp.protocol, log: server.log }),
+  promises: new Promises({ sql, door: moneyDoor({ url: inApp.money, secret: inApp.secret, service }), contract, log: server.log }),
+  freeze: patiently(freezeReader({ url: inApp.identity, secret: inApp.secret, service, timeoutMs: 2_000 })),
+  stop: stopReader({ url: inApp.ledger }),
+};
 const app: App = {
-  sql: openDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX),
+  sql,
   chain,
   lines: new Lines(chain),
   settings,
   practice: practised,
+  room,
   log: server.log,
   head: 0n,
   synced: false,
@@ -78,7 +96,10 @@ function loop(name: string, everyMs: number, work: () => Promise<void>): Promise
 
 server.get('/health', async () => ({ ok: true, service: env.SERVICE_NAME }));
 server.get('/ready', async (_req, reply) => {
-  const { ready, why, cursor, unclear } = await readiness(app, Math.max(60_000, env.PAYOUT_DESK_POLL_MS * 10));
+  const seen = await readiness(app, Math.max(60_000, env.PAYOUT_DESK_POLL_MS * 10));
+  const { cursor, unclear } = seen;
+  const why = seen.why ?? (room?.promises.told === false ? 'svc-money has not heard yet what is promised' : null);
+  const ready = why === null;
   return reply.status(ready ? 200 : 503).send({
     ready,
     why,
@@ -94,8 +115,11 @@ server.get('/ready', async (_req, reply) => {
     relayerAccountShared: app.relayerShared || app.numberTaken,
   });
 });
-registerApi(server, app);
-registerPages(server, app, env.PAYOUT_DESK_TEST_WALLET_RPC);
+// One of the two. Behind the app's front door nobody signs in with a wallet or uses a key, and there is no page.
+if (room === null) {
+  registerApi(server, app);
+  registerPages(server, app, env.PAYOUT_DESK_TEST_WALLET_RPC);
+} else registerRoom(server, app, room);
 
 const loops = [
   // One after the other: the relayer only works on a fresh picture, and in a loop of its own it would hardly ever meet one on a slow node.
@@ -104,6 +128,7 @@ const loops = [
     await relayer?.tick();
   }),
   loop('search', env.PAYOUT_DESK_POLL_MS, () => searchMissing(app)),
+  ...(room === null ? [] : [loop('promises', 2_000, () => room.promises.round())]),
   loop('webhooks', Math.min(env.PAYOUT_DESK_POLL_MS, 1_000), () => webhooks.tick()),
 ];
 // Usually the first round takes a moment only. After a long time away it does not hold up the pages.

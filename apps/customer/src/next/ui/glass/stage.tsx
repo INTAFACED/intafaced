@@ -44,7 +44,7 @@ import { MoneyIn, TO_PAYMENT, isMoney, moneyFrom } from './stage-money.tsx';
 import { Own } from './stage-own.tsx';
 import { brief, useStageKeys, type RoomProps } from './stage-keys.ts';
 import { ShareTrade, TakenForm } from './stage-taken.tsx';
-import { LostIs, Receipt, Review, ReviewSale, SoldSlip } from './stage-sure.tsx';
+import { LeaveIs, LostIs, Receipt, Review, ReviewSale, SoldSlip } from './stage-sure.tsx';
 import { useOn } from '../columns/kept.ts';
 import './stage.css';
 export { brief, useStageKeys, type RoomProps };
@@ -104,7 +104,7 @@ function useCoin(trail: readonly Page[], always: boolean): string | null {
 }
 
 /** The pages where something is held. */
-const HELD: ReadonlySet<string> = new Set(['sure', 'suresell', 'suremoney', 'surepay']);
+const HELD: ReadonlySet<string> = new Set(['leave', 'sure', 'suresell', 'suremoney', 'surepay']);
 /** A panel that opens with a review comes without its rise: what is held stands where it stays. */
 const useStill = (trail: readonly Page[]): string => useState(() => (HELD.has(trail.at(-1)!.k) ? ' still' : ''))[0];
 export function Stage(p: Props): JSX.Element {
@@ -242,6 +242,8 @@ function own(p: Page): JSX.Element | null {
       return <OrderForm id={p.id} />;
     case 'fromwallet':
       return p.id ? <GlassWalletOrder id={p.id} /> : <GlassWalletPlace />;
+    case 'leave':
+      return <LeaveIs />;
     case 'sure':
       return <Review draft={p.draft} said={p.said} />;
     case 'suresell':

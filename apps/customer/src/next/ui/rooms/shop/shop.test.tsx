@@ -6,7 +6,7 @@ import { bookFile, monthOf, named } from '../../../live/rooms/shop/file.ts';
 import { HOLD } from '../../../base/use-hold.ts';
 import { still } from '../../../base/known.ts';
 import type { Plug } from '../../../plug.ts';
-import type { Book, Cashier, Gap, Guests, Shop, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
+import type { Book, Cashier, Gap, Guests, RefundAsk, Shop, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
 import { YourShop } from './laptop.tsx';
 import { asCode } from './shop.tsx';
 import { leftOf } from './back.tsx';
@@ -323,6 +323,51 @@ it('shows what went back, and offers the rest to the owner alone', async () => {
   expect(cashier.host.textContent).toContain('received');
   expect(cashier.host.textContent).not.toContain('Give money back');
   await cashier.close();
+});
+// Catches: a guest who waits at the till because only the owner can give back, a second ask after a lost answer, and a refund that goes out under two numbers.
+it('lets a cashier ask the owner, and the owner gives back exactly that under the number of the ask', async () => {
+  const ask = { id: '5c3f2222-30b9-4155-8813-ba61ff346495', sale: id, minor: '40500', by: 'Made', atMs: now, no: false },
+    dayOf = (me: string | null, asks: RefundAsk[]) => ({ checked: true, shop, me, staff: [], sales: [paid], asks });
+  let asks: RefundAsk[] = [];
+  const askBack = vi
+      .fn<ShopPart['askBack']>()
+      .mockRejectedValueOnce(new Error('Not asked yet. Press again: the owner is asked once.'))
+      .mockImplementation(async (one) => void (asks = [{ ...ask, ...one }])),
+    made = await draw(id, { ...till([]), askBack, day: async () => dayOf('Made', asks) });
+  await made.press('Ask the owner for a refund');
+  await made.write('45.001');
+  expect(made.host.textContent).toContain('Only Rp 45,000 of this sale can still go back.');
+  await made.write('40.500');
+  await made.press('Ask for Rp 40,500 back');
+  expect(made.host.textContent).toContain('Not asked yet.');
+  await made.press('Ask for Rp 40,500 back');
+  const [first, second] = askBack.mock.calls.map(([one]) => one);
+  expect(first).toEqual(second);
+  expect(first).toMatchObject({ sale: id, minor: '40500' });
+  expect(made.host.textContent).toContain('The owner was asked to give Rp 40,500 back. Nothing has gone back yet.');
+  expect(made.host.textContent).not.toContain('Ask the owner for a refund');
+  await made.close();
+
+  asks = [ask];
+  const giveBack = vi.fn<ShopPart['giveBack']>(async () => ((asks = []), 'done')),
+    owner = await draw(id, { ...till([]), giveBack, day: async () => dayOf(null, asks) });
+  expect(owner.host.textContent).toContain('Made asks to give Rp 40,500 back.');
+  expect(owner.host.textContent).toContain('refund asked for');
+  await hold(owner.host);
+  expect(giveBack.mock.calls).toEqual([[{ id: ask.id, sale: id, minor: '40500' }]]);
+  expect(owner.host.textContent).not.toContain('Made asks');
+  await owner.close();
+
+  asks = [ask];
+  const sayNo = vi.fn<ShopPart['sayNo']>(async () => void (asks = [])),
+    no = await draw(id, { ...till([]), sayNo, day: async () => dayOf(null, asks) });
+  await no.press('Don’t give it back');
+  expect(sayNo).toHaveBeenCalledWith(ask.id);
+  await no.close();
+  const told = await draw(id, { ...till([]), day: async () => dayOf('Made', [{ ...ask, no: true }]) });
+  expect(told.host.textContent).toContain('The owner said no to giving Rp 40,500 back.');
+  expect(told.host.textContent).toContain('Ask the owner for a refund');
+  await told.close();
 });
 // Catches: a day that closes over a rupiah nobody can explain, and one press that makes two days.
 it('closes the day only when every rupiah is explained, and once after a lost answer', async () => {

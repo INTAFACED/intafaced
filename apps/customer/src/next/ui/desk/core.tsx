@@ -25,6 +25,7 @@ export type Popup =
   | 'search'
   | 'settings'
   | 'risk'
+  | 'leave'
   | 'keys'
   | 'flow'
   | 'watch'
@@ -35,6 +36,8 @@ export type Popup =
   | { margin: Position }
   | { morning: import('../columns/morning').MorningOpen }
   | { receipt: import('./after/receipt').Kept }
+  /** An order that stayed here because a file didn't come. `back`: the page has loaded again since. */
+  | { goOn: Draft; back: boolean }
   /** A price of another market than the ticket's. `from`: the ticket's market when it was pressed. */
   | { pressed: { price: Dec; market: MarketId; side?: 'long' | 'short' | undefined; breaks?: boolean | undefined }; from: MarketId };
 export type Intent = {

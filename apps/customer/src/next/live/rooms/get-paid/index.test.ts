@@ -1,10 +1,11 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import type { Came, Morning, Offer, Page, Purchase, ToSend, ToSign } from '@intafaced/get-paid-contract';
 import type { SignRequest, SignResult } from '../../../../features/protocol/plain';
 import type { ApiClient, ApiResult } from '../../../../shared/api';
 import type { Paid } from '../../moves/sending/send';
 import type { Reading } from '../../services';
 import type { Store } from '../../store';
+import { isHeld } from '../../../base/renews.ts';
 import { rememberLink } from '../../../get-paid/whose.ts';
 import { createGetPaid } from './index.ts';
 
@@ -122,6 +123,7 @@ function room(
     ward = MAY,
     paid = { is: 'sent', hash: '0xabc' } as Paid,
     count = 7 as number | null,
+    /** The wallet that the app made: it sends without a window. */ quiet = false,
   } = {},
 ) {
   const sent: { call: unknown; owner: string; count: number }[] = [];
@@ -142,6 +144,7 @@ function room(
       sign: async (request) => (signed.push(request), signs),
       reach: async () => null,
       next: async () => count,
+      quiet: () => quiet,
       pay: async (call, owner, number) => (sent.push({ call, owner, count: number }), paid),
       alone: async (_, work) => ({ done: await work() }),
       read: (() => store<Reading<unknown>>({ data: morning, failure: null, at: 1 })) as never,
@@ -416,6 +419,53 @@ it('what the seller gives back leaves their own wallet after one yes, and only e
   const there = room(answers(null), { morning });
   expect(await there.part.giveBack(payment, '50')).toEqual({ done: { id: 'b' } });
   expect(there.sent).toEqual([]);
+});
+
+// Catches: a refund that leaves while the sale can still be undone, one that is forgotten once it can't, and one that goes twice because the till looked
+// at it too, or because our service wasn't ready at the first try.
+it('given back before the sale is final it is only signed, and leaves by itself once it is', async () => {
+  const { words, payment, morning } = await refund(),
+    send = await handed(IDS[0]),
+    early: Came = { ...payment, final: false },
+    until = iso(Date.now() + 600_000);
+  let reads = 0,
+    tries = 0;
+  const answers: Answers = (path) => {
+    if (path.endsWith('/send'))
+      return ++tries === 1
+        ? { ok: false, reason: 'error', code: 'get_paid.refund_waits', message: 'It waits.' }
+        : ok({ back: { id: 'b' }, send });
+    if (path.endsWith('/back')) return ok({ back: { id: 'b' }, toSign: words });
+    if (path.endsWith('/sign')) return ok({ id: 'b' });
+    const waits = ++reads < 3;
+    return ok({
+      came: [
+        waits
+          ? { ...early, left: '0', toSend: null, waiting: [{ back: 'b', amount: '50' }] }
+          : { ...early, final: true, left: '0', toSend: { back: 'b', amount: '50', until, over: false } },
+      ],
+    });
+  };
+  const own = room(answers, { morning, quiet: true });
+  expect(await own.part.giveBack(early, '50')).toEqual({ done: { id: 'b' } });
+  expect([own.signed.length, own.sent.length]).toEqual([1, 0]);
+  own.part.follow?.(CODE);
+  // An old page that renewed itself now would forget it, and they are told that it leaves while the app is open.
+  expect(isHeld()).toBe(true);
+  const now = () => {
+    const is = own.part.leaving?.read();
+    return is && 'value' in is ? is.value : null;
+  };
+  // Turned away once, asked whether it may go, and handed out: three questions, and one payment.
+  await vi.waitFor(() => expect([tries, own.sent.length, now()]).toEqual([3, 1, []]));
+  await vi.waitFor(() => expect(isHeld()).toBe(false));
+  expect(own.sent.map(({ call }) => call)).toEqual([{ chainId: network.chainId, to: TOKEN, data: send.data, value: '0x0' }]);
+  // A wallet that they brought is never opened by itself.
+  const brought = room(answers, { morning });
+  expect(await brought.part.giveBack(early, '50')).toEqual({ done: { id: 'b' } });
+  brought.part.follow?.(CODE);
+  expect(brought.asked.map((a) => a.path.split('/').at(-1))).toEqual(['back', 'sign']);
+  expect([brought.signed.length, brought.sent.length]).toEqual([1, 0]);
 });
 
 // Catches: “refunded” for one that their wallet turned down or lost, and a second signature where the first still counts.

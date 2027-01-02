@@ -52,6 +52,8 @@ mod partner_account_closure;
 mod partner_account_recovery;
 #[path = "partner_book_lasts_db.rs"]
 mod partner_book_lasts_db;
+#[path = "partner_connection_db.rs"]
+mod partner_connection_db;
 #[path = "partner_db.rs"]
 mod partner_db;
 #[path = "partner_probe.rs"]
@@ -90,6 +92,10 @@ mod spending_day_db;
 mod spending_list_db;
 #[path = "store_pg.rs"]
 mod store_pg;
+#[path = "straight_db.rs"]
+mod straight_db;
+#[path = "till_asks_db.rs"]
+mod till_asks_db;
 #[path = "till_cash_db.rs"]
 mod till_cash_db;
 #[path = "till_days_db.rs"]

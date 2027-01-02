@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { incomingBook } from './incoming.mjs';
 import { wordBook, wordFor } from './partner-words.mjs';
-import { RUPIAH_PER_DOLLAR, fits, isClosed, readShopCode, sampleCodes, shopOf } from './shops.mjs';
+import { fits } from './connect/code.mjs';
+import { RUPIAH_PER_DOLLAR, isClosed, readShopCode, sampleCodes, shopOf } from './shops.mjs';
 import { rateBook } from './rates.mjs';
 import { refundBook } from './refunds.mjs';
 import { dateOf, dayOf, rupiahBook } from './rupiah.mjs';

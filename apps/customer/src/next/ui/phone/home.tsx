@@ -131,8 +131,7 @@ import { Small, useSinceTone } from '../glass/small.tsx';
 import { useFreshLeverage, useWould, type TradeThen } from '../glass/would.ts';
 import { useOpens, type Any } from './opens.ts';
 import { BehindSheet, Pane } from './pool.tsx';
-import { Lead } from './room-lead.tsx';
-import { Scrub } from './scrub.tsx';
+import { Scrub, TotalAlone } from './scrub.tsx';
 import { useKept } from '../columns/kept.ts';
 import { byItsStop } from '../columns/trade-line.ts';
 import { Today, useVisits } from '../columns/today.tsx';
@@ -410,7 +409,6 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
   const plug = usePlug(),
     open = useOpens(),
     isNew = useDoorsOn(first),
-    everything = useKnown(plug.account)?.everything,
     [all, show] = useState(false),
     draft = useFresh(),
     fresh = reading ? null : draft;
@@ -544,9 +542,9 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
             <Balance />
           </Pane>
         </>
-      ) : isNew && everything && !scenario ? (
+      ) : isNew && !scenario ? (
         <>
-          <Lead label="Everything you have" figure={<Cents of={cash(everything)} />} />
+          <TotalAlone />
           <Pane label="Where to begin" className="ft-begin">
             <TwoDoors phone first={first} go={open} />
           </Pane>
@@ -612,7 +610,9 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
             <p className="words">Loading positions…</p>
           ) : null}
           {!reading && !scenario && trades.length ? <ToEntry review={(draft) => open({ k: 'sure', draft })} /> : null}
-          {!reading && !scenario && (trades.length || fresh) ? <AllEnds close={(draft) => open({ k: 'sure', draft })} /> : null}
+          {!reading && !scenario && (trades.length || fresh) ? (
+            <AllEnds close={(draft) => open({ k: 'sure', draft })} leave={() => open({ k: 'leave' })} />
+          ) : null}
           <Holds name="open-trades-phone" waits={!!expected || unsure} />
         </Pane>
       ) : null}
@@ -1076,15 +1076,6 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
     </Pane>
   );
 }
-const Cents = ({ of }: { of: string }): JSX.Element => {
-  const [whole, cents] = of.split('.');
-  return (
-    <>
-      {whole}
-      {cents ? <i>{`.${cents}`}</i> : null}
-    </>
-  );
-};
 /** The price moves, and with it the figure and the move it stands for. */
 const Cost = ({ need }: { need: Need }): JSX.Element => {
   const plug = usePlug();
