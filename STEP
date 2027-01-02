@@ -1,4 +1,10 @@
-await t.go('/money'); await page.waitForTimeout(3000);
-print(await t.back(871));
-await page.waitForTimeout(5000);
-const y = await page.locator('body').innerText(); print(y.slice(y.indexOf('You can spend'), y.indexOf('You can spend')+300));
+await page.getByRole('button', {name:/^BitcoinBTC/}).first().click(); await page.waitForTimeout(5000);
+const d = page.getByRole('dialog', {name:'Buy BTC'});
+await d.getByRole('textbox', {name:/You pay/}).fill('10820'); await page.waitForTimeout(3000);
+await d.getByRole('button', {name:/Review|Buy/}).last().click(); await page.waitForTimeout(4000);
+const b = d.getByRole('button', {name:'Hold to buy BTC'});
+await b.hover(); await page.mouse.down(); await page.waitForTimeout(2000); await page.mouse.up();
+await page.waitForTimeout(8000);
+await page.keyboard.press('Escape'); await page.waitForTimeout(1000);
+await page.goto(new URL('/my/money', page.url()).href); await page.waitForTimeout(8000);
+const y = await page.locator('body').innerText(); print(y.slice(y.indexOf('You can spend'), y.indexOf('You can spend')+500));
