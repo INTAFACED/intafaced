@@ -76,7 +76,7 @@ export default {
     {
       title: 'Tell us that something is wrong',
       has: [
-        'Type `this is weird` and what it was, or `bug:` and what happened. It reaches us, and it never becomes an order. Never write a password or a key.',
+        'Press **Feedback**, or type `bug:` and what happened in Search. It reaches us, and it never becomes an order. Never write a password or a key.',
       ],
     },
     {

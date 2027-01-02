@@ -43,7 +43,7 @@ export default {
             ['Add', `Press + at the top, or ${key('Alt+N')}.`],
             ['More', 'The three dots on a panel: **Duplicate**, **Own window** for a second screen, **Close**, **Replace panel**.'],
             ['Keep it', `Press ${key('Alt+S')} and give it a name.`],
-            ['Take it back', `${key('Alt+Z')}`],
+            ['Take it back', `${key('Alt+Z')}, also a panel you closed.`],
           ],
         },
         'Changing the layout never touches an order, not even a half-written one. Your desks are there on your other computers too.',
@@ -74,14 +74,14 @@ export default {
             [key('Mod+/'), 'All keys'],
           ],
         },
-        'There you can also change a key, or switch the trading keys off. A key only fills in the ticket or opens a review. While you type in a field, no key does anything else.',
+        'There you can also change a key, or switch the trading keys off. A key only fills in the ticket or opens a review. In a field, keys only type.',
       ],
     },
     {
       title: 'Typing on a chart',
       has: [
         `Press a chart: its frame shows that it has the keyboard. ${key('15')} ${key('Enter')} gives 15-minute candles, ${key('SOL')} ${key('Enter')} opens SOL. Your order hears nothing until ${key('Esc')}.`,
-        'For a limit order press the price scale, then type a size.',
+        `For a limit order press the price scale, then type a size. ${key('Alt+A')} sets an alert where the pointer is, ${key('Alt+R')} goes back to the newest candle. ${key('Mod+Z')} takes back what you last did on that chart.`,
       ],
     },
     {
@@ -91,7 +91,7 @@ export default {
           facts: [
             [
               'After an order nothing opens over your desk.',
-              'What it did stands in the line at the foot for a few seconds. A refusal, a part fill, a missing stop or a lost answer stays there until you dismiss it. Press it to read all of it. On the phone it is a row at the foot.',
+              'What it did stands in the line at the foot for a few seconds. A refusal, a part fill, a missing stop or a lost answer stays there until you dismiss it. Press it to read it. On the phone it is a row at the foot.',
             ],
             [
               'One-click trading sends without a review.',
@@ -101,8 +101,6 @@ export default {
               'Max slippage is yours to set.',
               'In Desk settings, or on the worst price in the ticket. A tighter limit can leave part of an order unfilled.',
             ],
-            ['A narrow window has its own arrangement.', 'Your wide one is still there when you make it wide again.'],
-            ['Closed a panel by mistake?', `${key('Alt+Z')} brings it back.`],
           ],
         },
       ],

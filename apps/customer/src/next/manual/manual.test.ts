@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
+import { GOOD, friendsWords } from '../ui/you/kept/ends.ts';
 import { firstQuestion, LEAST } from '../base/first-order.ts';
 import { PAGES, pageOf } from './index.ts';
 import { PARTS, type Block, type Page } from './kinds.ts';
@@ -26,6 +27,7 @@ const textIn = (of: Block): string[] =>
 const textOf = (page: Page): string[] => [
   page.title,
   page.opens,
+  ...(page.answers ?? []).flatMap(({ title, says }) => [title, says]),
   ...page.parts.flatMap(({ title, has }) => [title, ...has.flatMap(textIn)]),
 ];
 const found = (page: Page, mark: RegExp): string[] => [...textOf(page).join('\n').matchAll(mark)].map((hit) => hit[1]!);
@@ -45,7 +47,9 @@ it('keeps every page short, linked and asked for by words of its own', () => {
   const wrong: string[] = [],
     asked = new Map<string, string>();
   for (const page of PAGES) {
-    const words = textOf(page).join(' ').split(/\s+/).length,
+    const words = textOf({ ...page, answers: [] })
+        .join(' ')
+        .split(/\s+/).length,
       links = [...page.next, ...found(page, /\]\(([\w-]+)\)/g)];
     if (words > 500) wrong.push(`${page.id} has ${words} words, 500 at most`);
     if ((page.opens.match(/[.?!](?= |$)/g) ?? []).length > 2) wrong.push(`${page.id} opens with more than two sentences`);
@@ -73,6 +77,15 @@ it('works out its examples with the sums of the app', () => {
   expect(rows('fees').map((row) => row[2])).toEqual(['$0.70', '$0.70', '$2.40', '$3.80']);
 });
 
+// Catches: "four friends are best" here, while the app asks for five (2 January).
+it('asks for as many friends as the app does, and says what they can do', () => {
+  const words = textOf(pageOf('protected')!).join(' '),
+    said = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'],
+    [lost, , stolen] = [...friendsWords(GOOD).matchAll(/\d+/g)].map(([n]) => said[Number(n)]);
+  expect(words).toContain(`Of ${said[GOOD]}, ${lost} are enough if you lose the phone, and ${stolen} if somebody stole your main key.`);
+  expect(words.toLowerCase()).toContain(`${said[GOOD]} are best`);
+});
+
 // Catches: somebody new who is told to type their loss where the form asks how much to buy, so that $20 of loss becomes $20 of size, or the other way round.
 it('leads a first order by what its form asks, and a loss only after the unit is changed', () => {
   const page = pageOf('first-trade')!,
@@ -94,9 +107,10 @@ it('leads a first order by what its form asks, and a loss only after the unit is
 // Catches: a layout key that does something else now: they stand in one switch and have no list to take them from.
 it('teaches only layout keys that the desk listens to', () => {
   const listens = readFileSync(join(NEXT, 'ui/desk/boxes/keys.ts'), 'utf8');
+  const chart = readFileSync(join(NEXT, 'ui/desk/chart/Chart.tsx'), 'utf8');
   const taught = PAGES.flatMap((page) => found(page, /\[\[(?:Alt|⌥) ?([A-Z])\]\]/g));
-  expect(new Set(taught)).toEqual(new Set(['N', 'S', 'Z']));
-  expect(taught.filter((letter) => !listens.includes(`case 'Key${letter}'`))).toEqual([]);
+  expect(new Set(taught)).toEqual(new Set(['A', 'N', 'R', 'S', 'Z']));
+  expect(taught.filter((letter) => !listens.includes(`case 'Key${letter}'`) && !chart.includes(`'Key${letter}'`))).toEqual([]);
 });
 
 // Catches: a "?" that opens a page which isn't there.

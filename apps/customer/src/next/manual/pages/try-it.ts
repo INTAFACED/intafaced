@@ -24,6 +24,18 @@ export default {
     'tour',
     'show me around',
   ],
+  answers: [
+    {
+      title: 'One account to trade and pay from',
+      says: 'You trade futures on crypto, US stocks, gold and oil here, and pay people from the same account. The prices are real. The dollars come from us and aren’t.',
+      asked: ['what is this', 'what is this app', 'what is this site', 'what is intafaced', 'what is this for', 'what can i do here'],
+    },
+    {
+      title: 'You don’t need to. These dollars come from us',
+      says: 'Real money can’t be added here. For more to trade with, open your account and press **Get more**.',
+      asked: ['can i add real money', 'can i use real money', 'how do i add real money', 'can i put in my own money'],
+    },
+  ],
   about: [
     'More dollars or a fresh start',
     'Look at a public account',

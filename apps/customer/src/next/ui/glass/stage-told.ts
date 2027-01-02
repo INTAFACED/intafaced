@@ -30,7 +30,7 @@ import { coinAtStops, forced, ifMoved } from '../../base/if-moved.ts';
 import { boughtGain, madeBy, madeSince, sinceWords } from '../../base/made.ts';
 import { asksSpend, canSpend } from '../../base/can-spend.ts';
 import { asksToLeave, leaveTitle } from '../../base/leave-words.ts';
-import { pageAsked, pageHow } from '../../base/manual.ts';
+import { pageAsked, pageHow, questionAsked } from '../../base/manual.ts';
 import { isOld, oldSince } from '../../base/old.ts';
 import { ageNow } from '../../base/prices.ts';
 import { whoIn } from '../../base/command/match.ts';
@@ -178,6 +178,8 @@ function howTo(plug: Plug, t: string): Asked | null {
 
 // ---------------------------------------------------------------- words of the trade
 export const wordIs = (t: string): Asked | null => {
+  const own = questionAsked(t);
+  if (own) return { ...read(own.title, [own.opens], null), manual: own.id };
   if (!/^(what('?s| is| are| does)|whats|explain|define|meaning of|how (do|does|is))\b/.test(t) || /\b(i|my|me)\b/.test(t)) return null;
   const w = wordIn(t),
     asked = pageAsked(t),

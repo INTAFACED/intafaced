@@ -37,7 +37,7 @@ import { trailLine, watchLine } from './newer-lines.ts';
 import { targetsLine } from './several-targets.ts';
 import { term } from './terms.ts';
 import { asksSpend, canSpend, spendLive } from '../can-spend.ts';
-import { manual, pageAsked } from '../manual.ts';
+import { manual, pageAsked, questionAsked } from '../manual.ts';
 import { addLine, orderLine } from './what-is-there.ts';
 import { realMoney } from './plain-questions.ts';
 import { numbersIn, priceWord, whichDollars } from './numbers.ts';
@@ -901,7 +901,8 @@ function spending(s: Seen, asked: string): Said | null {
 }
 /** What a word means, and the way to its page in the manual. */
 function explained(asked: string): Said | null {
-  const word = term(asked),
+  const own = questionAsked(asked),
+    word = own ? null : term(asked),
     page = pageAsked(asked) ?? (word && pageAsked(`what is ${word.title}`)),
     more: readonly Act[] = page ? [{ id: 'manual', title: 'Read more', do: { to: 'go', run: () => manual.open(page.id) } }] : [];
   return word ? { ...word, more } : page && { title: page.title, note: page.opens, more };

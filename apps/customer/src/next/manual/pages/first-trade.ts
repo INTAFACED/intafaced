@@ -58,6 +58,48 @@ export default {
     'perp',
     'futures',
   ],
+  answers: [
+    {
+      title: 'Start with one small trade',
+      says: 'Open a market, press **Long** or **Short**, choose $100 and read the review. Nothing is sent before you confirm it.',
+      asked: [
+        'how do i start',
+        'where do i start',
+        'what do i do first',
+        'how do i trade',
+        'how do i make a trade',
+        'how do i place an order',
+      ],
+    },
+    {
+      title: 'You start slightly in the minus',
+      says: 'The fee is taken when a trade opens. A market order can also fill a little worse than the last price.',
+      asked: [
+        'why am i down right after i bought',
+        'why am i down after buying',
+        'why is my trade red already',
+        'why does my trade start negative',
+        'why am i losing already',
+      ],
+    },
+    {
+      title: 'No. You trade its price',
+      says: 'A long or a short follows the price and owns nothing. To own a coin, open it and press **Buy**.',
+      asked: ['do i own the coin', 'do i own the bitcoin', 'do i really own bitcoin'],
+    },
+    {
+      title: 'You trade its price, not the share',
+      says: 'Type the company in Search, such as Tesla, and press **Long** or **Short**. You own no share and get no dividend.',
+      asked: [
+        'how do i buy stocks',
+        'can i buy stocks',
+        'how do i buy a stock',
+        'how do i buy shares',
+        'how do i trade stocks',
+        'are there stocks here',
+      ],
+    },
+  ],
   about: ['First order', 'Order ticket', 'The one review', 'Positions'],
   opens:
     'A long makes money when the price rises, and a short when it falls. Your first order asks how much to buy or short: that is the size of the trade, not what you can lose.',

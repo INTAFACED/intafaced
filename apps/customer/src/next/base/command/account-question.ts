@@ -61,7 +61,7 @@ function span(q: Question, now: number): ActivityAsk {
 
 // Some tickers are also ordinary words in account questions.
 const ordinaryWords = new Set(
-  'i a in on it my am me all the us is up go now will one to so at an for do was ist bin wie mir die der und mit im ich wo aus auf von no or and if this can you open money safe long short trade risk sleep time day fee gas last today free only move own just live first near are keep not off out down red yes cash cost did what how when where why which could would that get make has been got paid say any more than bank fees order orders bed away still big worth week well with stop auto save help'.split(
+  'i a in on it my am me all the us is up go now will one to so at an for do was ist bin wie mir die der und mit im ich wo aus auf von no or and if this can you open money safe long short trade risk sleep time day fee gas last today free only move own just live first near are keep not off out down red yes cash cost did what how when where why which could would that get make has been got paid say any more than bank fees order orders bed away still big worth week well with stop auto save help app tab browser page phone laptop computer'.split(
     ' ',
   ),
 );
@@ -574,7 +574,14 @@ export function accountQuestion(s: Seen, names: Shelf, text: string): Row | null
     const all = primary.intent === 'balance' && !primary.trading;
     if (!all && ['balance', 'result', 'fees', 'funding', 'withdrawable', 'liquidation'].includes(primary.intent) && answer(s, names, text))
       return null;
-    const own = read(s, names, primary);
+    const read_ = read(s, names, primary),
+      // "Is my money safe" asks about more than trades, so an account without any is no "Yes" to it.
+      own =
+        primary.intent === 'safety' &&
+        /\b(?:money|dollars|funds|cash)\b/i.test(text) &&
+        /^Yes\. (?:You have no|Nothing is)/.test(read_.title)
+          ? { ...read_, title: read_.title.slice(5), note: 'Against a stranger: type “what protects my money”.' }
+          : read_;
     return besideTheirs(s.plug) ? { ...own, title: `${primary.de ? 'Dein eigenes Konto' : 'Your own account'}: ${own.title}` } : own;
   }
   // "How much to buy" is what the first order's form asks, and the page that explains it stands in the list.

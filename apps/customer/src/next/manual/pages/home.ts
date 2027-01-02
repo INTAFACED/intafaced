@@ -25,6 +25,12 @@ export default {
   opens: 'Home adds up everything you have and says what needs you. If nothing does, you can close it.',
   parts: [
     {
+      title: 'Before your first order',
+      has: [
+        'Home opens with two doors. **I’m new** buys a little Bitcoin that sells by itself if the price falls too far. **I trade already** leads to the charts, or copies your positions from Hyperliquid.',
+      ],
+    },
+    {
       title: 'What stands there',
       has: [
         {

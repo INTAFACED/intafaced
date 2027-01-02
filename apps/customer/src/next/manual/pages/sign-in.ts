@@ -25,6 +25,25 @@ export default {
     'recovery codes',
     'sign-in lock',
   ],
+  answers: [
+    {
+      title: 'Bring a friend makes your link',
+      says: 'Open your account, press **Bring a friend**, then **Make my link**. You see how many joined, never who. It pays no reward.',
+      asked: [
+        'how do i invite a friend',
+        'can i invite a friend',
+        'can i invite friends',
+        'how do i invite someone',
+        'how do i bring a friend',
+        'how do i refer a friend',
+      ],
+    },
+    {
+      title: 'Can’t get in? sets a new one',
+      says: 'It stands on the sign-in page. A link comes by mail, and the new password signs you out everywhere else. You can also sign in with a code from your mail.',
+      asked: ['i forgot my password', 'how do i reset my password', 'what if i forget my password'],
+    },
+  ],
   about: ['Sign in and sign up', 'Get back in', 'Lock on sign-in changes'],
   opens:
     'You sign in with a code from your mail, a passkey, a password, or a wallet. If one of them is gone, another one still opens the account.',

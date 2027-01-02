@@ -27,6 +27,21 @@ export default {
     'delete my account',
     'delete account',
   ],
+  answers: [
+    {
+      title: 'You and our staff',
+      says: 'Nobody else here sees your trades. A link you share shows one trade. At the exchange, whoever knows your wallet’s address can look its trades up.',
+      asked: [
+        'who can see my trades',
+        'who sees my trades',
+        'who can see my account',
+        'who can see my balance',
+        'can other people see my trades',
+        'are my trades private',
+        'are my trades public',
+      ],
+    },
+  ],
   about: [
     'Help and support',
     'Manual',

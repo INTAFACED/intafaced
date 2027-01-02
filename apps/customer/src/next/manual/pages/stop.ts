@@ -40,6 +40,17 @@ export default {
     'auto-sell',
     'auto-close',
   ],
+  answers: [
+    {
+      title: 'Yes, also with the phone off',
+      says: 'The exchange holds your stop loss. If our server holds it instead, the trade says so, and it needs us to be up.',
+      asked: [
+        'does my stop work when the app is closed',
+        'does my stop work with the app closed',
+        'is my stop active when my phone is off',
+      ],
+    },
+  ],
   about: ['Stop and target', 'Trailing stop', 'Stop to entry with fees'],
   opens:
     'A stop loss closes your trade by itself when the price goes against you as far as you allowed. A trailing stop does the same, and moves along while the price goes your way.',

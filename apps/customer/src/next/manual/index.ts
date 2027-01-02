@@ -91,4 +91,12 @@ export const PAGES: readonly Page[] = [
   leaders,
 ];
 export const pageOf = (id: string): Page | undefined => PAGES.find((one) => one.id === id);
-export const HEADS: readonly Head[] = PAGES.map(({ id, title, opens, asked }) => ({ id, title, opens, asked }));
+/** Search draws no bold names. */
+const bare = (text: string): string => text.replace(/\*\*|\u2060/g, '');
+export const HEADS: readonly Head[] = PAGES.map(({ id, title, opens, asked, answers }) => ({
+  id,
+  title,
+  opens,
+  asked,
+  answers: answers?.map((one) => ({ ...one, says: bare(one.says) })),
+}));

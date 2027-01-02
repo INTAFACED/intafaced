@@ -45,6 +45,13 @@ export default {
     'liquidated',
     'margin call',
   ],
+  answers: [
+    {
+      title: 'No more than is in your trading account',
+      says: 'Isolated risks only the margin of that trade. Cross risks all free money in Trading. Your wallet and savings never stand behind a trade.',
+      asked: ['can i lose more than i put in', 'can i lose more than i have', 'can i lose all my money', 'can i go into debt'],
+    },
+  ],
   about: ['Leverage and margin'],
   opens:
     'Leverage opens a larger position with a small margin. At the liquidation price that margin no longer covers the loss, and the exchange closes the position.',

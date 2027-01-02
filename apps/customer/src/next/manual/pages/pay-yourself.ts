@@ -18,6 +18,7 @@ export default {
             'Press **Set my Friday** and **Confirm**. It says which Friday is the first.',
           ],
         },
+        'You needn’t wait for it: if the last seven days made enough, one button pays you for this week now. The Friday after counts only what you win from then on.',
         '**Compare** shows what your last 90 days would have paid you, as soon as you have closed a trade.',
       ],
     },

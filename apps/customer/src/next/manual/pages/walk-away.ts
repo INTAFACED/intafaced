@@ -18,6 +18,21 @@ export default {
     'notifications',
     'push notifications',
     'messages on my phone',
+    'telegram',
+    'connect telegram',
+  ],
+  answers: [
+    {
+      title: 'Switch on Alerts on this device',
+      says: 'Open the app on the phone and type notifications in Search. On an iPhone, add it to the Home Screen first and open it from there.',
+      asked: [
+        'how do i get alerts on my phone',
+        'how do i turn on notifications',
+        'how do i get notifications',
+        'how do i get notifications on my phone',
+        'can my phone warn me',
+      ],
+    },
   ],
   about: ['Can I walk away?', 'Am I protected?', 'Urgent notices', 'Price alerts', 'Messages and how they arrive'],
   opens:
@@ -35,7 +50,6 @@ export default {
             ['“… is due today”', 'names a [big date](chart).'],
           ],
         },
-        'For any other Hyperliquid address, type `can i sleep`.',
       ],
     },
     {
@@ -53,9 +67,10 @@ export default {
             'Open the app on your phone and sign in. On an iPhone, press Share and **Add to Home Screen** first, and open it from there.',
             'In Search, type `notifications`.',
             'Switch on **Alerts on this device**, and press Allow when the phone asks.',
-            'After your first trade or alert the app may ask you by itself: press **Yes, tell me**. Once the first message has come, press **I saw it**.',
+            'Once the first message has come, press **I saw it**.',
           ],
         },
+        'Or get them in Telegram: in the same place press **Your Telegram chat**, then **Open Telegram**. Our bot tells you of alerts, filled orders and trades in danger. It can’t trade.',
       ],
     },
     {
@@ -88,7 +103,7 @@ export default {
           ],
         },
         'Press **Set the alert**. It rings once. With the app closed it reaches only the devices you allowed above. Alerts lists them all.',
-        'On the desk it makes a sound too, as loud as you choose under Alerts. After a reload it stays quiet until you click the page once.',
+        'On the desk it makes a sound too, as loud as you choose under Alerts.',
       ],
     },
     {
