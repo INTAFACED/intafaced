@@ -1,10 +1,8 @@
 const q = async (f) => { try { return await f(); } catch (e) { return 'ERR ' + String(e.message).split('\n')[0].slice(0,160); } };
 const p = t.page;
-await q(() => p.setViewportSize({ width: 1710, height: 980 }));
-await t.snap('home');
-await t.go('/markets').catch((e) => print('go ' + e.message.slice(0,120)));
-await p.waitForTimeout(1500);
-print(await q(() => p.getByText('Bitcoin', { exact: true }).first().click({ timeout: 4000 })));
-await p.waitForTimeout(1500);
-await t.snap('coin');
-print((await p.locator('button:visible').allInnerTexts()).map((x) => x.replace(/\s+/g,' ')).filter((x) => /long|short|buy|trade/i.test(x)).slice(0,20).join(' | '));
+print(await q(() => p.getByRole('button', { name: /^Bitcoin\s*BTC/ }).first().click({ timeout: 4000 })));
+print(await q(() => p.getByRole('button', { name: 'Buy', exact: true }).first().click({ timeout: 4000 })));
+await p.waitForTimeout(2000);
+print(p.url());
+await t.snap('form');
+print((await p.locator('.form').first().innerText({timeout:3000}).catch(()=>'no form')).replace(/\n+/g,' | ').slice(0,900));
