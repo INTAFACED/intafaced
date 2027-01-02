@@ -1,0 +1,14 @@
+const out = [];
+out.push(await t.long('BTC', 1000));
+const pg = t.page || page;
+const h = await t.holdBack('fee-tier', { fail: 503 });
+await pg.reload(); await t.draws(30); await new Promise(r=>setTimeout(r,4000));
+await t.go('/'); await new Promise(r=>setTimeout(r,5000)); await t.draws(60);
+await t.snap('l-home-fee-unread');
+const txt = async () => (await pg.locator('body').innerText()).replace(/\s+/g,' ');
+const a = (await txt()).slice(0,900);
+try { out.push(await h.letGo()); } catch (e) { out.push(e.message.slice(0,300)); }
+const t0 = Date.now(); let b='';
+for (let i=0;i<30;i++){ await new Promise(r=>setTimeout(r,2000)); await t.draws(5); b=await txt(); if(!/couldn’t read your fee/.test(b)) break; }
+await t.snap('l-home-fee-back');
+return JSON.stringify({out, a, secs:(Date.now()-t0)/1000, b:b.slice(0,900)});
