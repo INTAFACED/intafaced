@@ -200,7 +200,7 @@ import {
   type MarketClaim,
   type MarketHolder,
 } from './market-claim.js';
-import { assertNotSentAlready, SameOrderSent } from './same-order.js';
+import { assertNotSentAlready, lastAlike, SameOrderSent, SameOrderUnseen } from './same-order.js';
 import { takesStopOff } from './stops-by-key.js';
 import { inExitLane, requestLane } from './venue-lane.js';
 
@@ -1137,14 +1137,23 @@ function reviewTime(at: string | null | undefined): Date | null {
   return new Date(at);
 }
 
+/** So long the same order waits for the last one to show at the exchange. */
+const SHOWS_WITHIN_MS = 60_000;
+
 const saidOnce = (error: unknown) =>
-  error instanceof SameOrderSent
+  error instanceof SameOrderUnseen
     ? new UserVenueDoorError(
-        'this same order was already sent after you opened this review, so it is not sent twice. To place it once more, review it again. Nothing was sent',
+        'this same order was sent less than a minute ago and the exchange does not show it yet. Check your positions and open orders first. Nothing was sent',
         'trade.venue_same_order_sent',
         409,
       )
-    : error;
+    : error instanceof SameOrderSent
+      ? new UserVenueDoorError(
+          'this same order was already sent after you opened this review, so it is not sent twice. To place it once more, review it again. Nothing was sent',
+          'trade.venue_same_order_sent',
+          409,
+        )
+      : error;
 
 function assertRequestDeadline(requestDeadline: string | null | undefined, now: Date): void {
   const at = parseRequestDeadline(requestDeadline);
@@ -4082,10 +4091,9 @@ export class UserVenueDoor {
       finalIntent = forLeader.intent;
       await this.assertConfirmed(confirmed(finalIntent), key);
       if (reviewedAt) {
-        assertNotSentAlready(
-          { businessKey: key, prepared: { intent: finalIntent, account, venueId: venue.venue.id } },
-          await this.deps.store.signedSince(principal.userId, reviewedAt),
-        );
+        const mine = { businessKey: key, prepared: { intent: finalIntent, account, venueId: venue.venue.id } };
+        assertNotSentAlready(mine, await this.deps.store.signedSince(principal.userId, reviewedAt));
+        await this.assertLastOneShows(venue, principal.userId, mine);
       }
       prepared = await venue.prepare(account, signer, finalIntent, landBy);
       // Behind it, because only what will be signed can show that this is a way out. Nothing is kept or shown before it is allowed.
@@ -4282,6 +4290,18 @@ export class UserVenueDoor {
       if (error instanceof ReviewRefused || error instanceof VenueRefusalError) return false;
       throw error;
     }
+  }
+
+  /**
+   * The exchange can take an order and show it only later. Until it does, another device of the same person sees no trade and asks for it again, so the
+   * same order waits for the first one to show. Everything else goes out: another order, a close, a stop.
+   */
+  private async assertLastOneShows(venue: UserVenue, userId: string, mine: Parameters<typeof assertNotSentAlready>[0]): Promise<void> {
+    const last = lastAlike(mine, await this.deps.store.signedSince(userId, new Date(this.deps.now().getTime() - SHOWS_WITHIN_MS)));
+    if (!last) return;
+    const { account, venueId } = last.row.prepared;
+    const shown = await venue.orderByClientId(account, venueClientOrderId(venueId, last.order.clientOrderKey)).catch(() => null);
+    if (!shown?.value) throw new SameOrderUnseen(last.row.businessKey);
   }
 
   private async marketClaim(venue: UserVenue, action: ClaimedAction, caller: DoorCaller | undefined): Promise<MarketClaim | null> {
