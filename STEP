@@ -1,9 +1,7 @@
-await page.getByRole('tab', {name:/^History/}).or(page.getByRole('button', {name:/^History/})).first().click(); await page.waitForTimeout(3000);
-await page.getByRole('tab', {name:/^Orders/}).or(page.getByRole('button', {name:/^Orders/})).first().click().catch(()=>{}); await page.waitForTimeout(3000);
-await t.snap('history-orders');
-const x = await page.locator('body').innerText(); const i = x.indexOf('Placed'); print(x.slice(i-100, i+400).replace(/\n/g,' · '));
-print('PRICE/CLOCK', new Date().toISOString(), await page.evaluate(()=>new Date().toISOString()));
-const p = await home('phone'); await p.page.waitForTimeout(5000);
-await p.go('/activity').catch(()=>{}); await p.page.waitForTimeout(4000);
-await p.snap('phone-activity-refused');
-const y = await p.page.locator('body').innerText(); print('PHONE', (y.match(/[^\n]*(refused|away|Ended|Placed)[^\n]*/gi)||['none']).join(' || '));
+globalThis.o = await kit.another('laptop', 'older', { older: true });
+globalThis.mm = await kit.another('laptop', 'biller');
+for (const x of [o, mm]) await x.page.waitForTimeout(1000);
+await o.page.goto(new URL('/my/pay', o.page.url()).href); await o.page.waitForTimeout(6000);
+await o.page.getByRole('button', {name:'Let others find me'}).click(); await o.page.waitForTimeout(3000);
+await o.snap('findme');
+print((await o.page.locator('button:visible, input:visible').evaluateAll(x=>x.map(e=>(e.getAttribute('aria-label')||e.innerText||e.placeholder||'').replace(/\n/g,' ').slice(0,40)))).filter(Boolean).slice(8,30).join(' | '));
