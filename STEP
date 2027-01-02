@@ -1,5 +1,8 @@
 const hold = async (name, ms=2500) => { const b = page.getByRole('button',{name}).first(); const bb = await b.boundingBox(); await page.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(ms); await page.mouse.up(); };
 const body = async () => page.locator('body').innerText();
-await page.getByRole('button',{name:'Review Enter'}).click(); await page.waitForTimeout(3000); const x = await kit.pressable(page); print(JSON.stringify(x).slice(-300));
-const b = page.getByRole('button',{name:/Hold to|^Buy .*(BTC|\$)|Confirm/}).last(); const label = (await b.innerText()).split('\n')[0]; print(label); if (/Hold/.test(label)) await hold(label); else await b.click(); await page.waitForTimeout(6000);
-await page.goto('https://app.local-test.invalid/my/borrow'); await page.waitForTimeout(5000); await t.snap('g-borrow2'); let all = await body(); print(all.slice(all.indexOf('Borrow against'), all.indexOf('Borrow against')+1200)); print(JSON.stringify(await kit.pressable(page)).slice(-500));
+let sent=[]; const onr=(r)=>{ if (r.method()==='POST') sent.push(r.url().replace(/^https?:\/\/[^/]+/,'').split('?')[0]); }; page.on('request', onr);
+const box = page.getByRole('textbox',{name:'Borrow against BTC $'}); await box.fill('20'); await page.waitForTimeout(1500); await box.press('Enter'); await page.waitForTimeout(4000);
+print('after Enter:', sent.join(' ')||'nothing posted'); sent=[];
+await page.getByRole('button',{name:/Hold to borrow/}).click(); await page.waitForTimeout(4000); print('after one click:', sent.join(' ')||'nothing posted'); sent=[];
+await t.snap('g-borrow-before'); await hold(/Hold to borrow/); await page.waitForTimeout(8000); print('after hold:', sent.join(' ')); page.off('request', onr);
+await t.snap('g-borrow-after'); const all = await body(); print(all.slice(all.indexOf('Borrow'), all.indexOf('Borrow')+900));
