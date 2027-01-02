@@ -1,0 +1,5 @@
+await t.long('BTC', 500, { stop: false });
+console.log(page.viewportSize(), page.url());
+await t.ask('buy 0.06 btc over 180 minutes');
+await t.snap('ask-spread');
+console.log((await page.locator('.found, .inkbody').filter({ visible: true }).last().innerText()).slice(0, 900));
