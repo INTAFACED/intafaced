@@ -65,7 +65,7 @@ import { asksHow, asksToDo, inOurWords } from './our-words.ts';
 import { asksLeverage, asksMissed, asksNext, asksPastWithdrawal, asksTaxes, asksWhatLeaves, questionOf } from './question-words.ts';
 import { ownMoney } from './own-money.ts';
 import { STOP_ENTRY, typedRow, typedToo, WHAT_IF } from './typed.ts';
-import { billRow } from './bill-said.ts';
+import { billRow, potRow } from './bill-said.ts';
 import { dateRows, isDate } from './date-said.ts';
 import { closeBy } from './close-by.ts';
 import { OWN_TILLS, PAYS_ME, placesNamed } from './room-names.ts';
@@ -1193,7 +1193,7 @@ function findAll(s: Seen, words: string): readonly Group[] {
   // What isn't here is said plainly, before a reader makes another order out of half of the words.
   if (lacking(s, words)) return closeBy(s, words);
   // A bill to keep in mind is no payment, and no question about what was paid.
-  const bill = billRow(s, words);
+  const bill = billRow(s, words) ?? potRow(s, words);
   if (bill) return [{ title: TITLES.go, rows: [bill] }];
   const text = words.trim(),
     asked = text.replace(SCAN, ''),
@@ -2135,6 +2135,7 @@ export function again(s: Seen, r: Row, typed: string): Row | null {
   }
   if (r.id === 'said') return saidRow(s, text);
   if (r.id === 'bill') return billRow(s, typed);
+  if (r.id === 'pot') return potRow(s, typed);
   if (isDate(r)) return dateRows(s, typed)?.find(({ id }) => id === r.id) ?? null;
   if (r.typed) {
     const names = marketsOf(s.plug),

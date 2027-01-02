@@ -578,6 +578,10 @@ const risk = createRisk({
     const now = safeMoneyStore.read();
     return now.is === 'known' ? now.value.target : null;
   },
+  safePots: () => {
+    const now = safeMoneyStore.read();
+    return now.is === 'known' ? now.value.pots : undefined;
+  },
   safeMoneyUnread: () => bills.read().is !== 'known' || (oneLineOn() && safeMoneyStore.read().is !== 'known'),
   have: money.have,
   platformFeeBps: () => venueStatus.read().up?.builder?.feeBps ?? null,
@@ -1397,6 +1401,8 @@ const safeMoney: SafeMoneyPart = {
   status: sentences.live((part) => part.safeMoney.status),
   line: sentences.live((part) => part.safeMoney.line),
   setTarget: (amount) => safeMoneyStore.setTarget(amount, Date.now()),
+  addPot: (name, amount) => safeMoneyStore.addPot?.(name, amount, Date.now()) ?? false,
+  removePot: (id) => safeMoneyStore.removePot?.(id, Date.now()) ?? false,
   checkMove(draft) {
     const here = sentences.here();
     if (here) return here.safeMoney.checkMove(draft);

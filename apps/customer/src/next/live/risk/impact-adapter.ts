@@ -13,6 +13,7 @@ import { MAIN, poolOf, type HurtAccount, type HurtMarket } from '../../../featur
 import type { VenueMarket, VenuePosition } from '../../../features/trade/venue-api';
 import type { Bill, Draft, DraftImpact, Known, Preview } from '../../plug';
 import type { Gap, Place } from '../../plug/money';
+import type { SafePot } from '../../plug/safe-money';
 import type { Have } from '../money/have';
 import type { Depth } from '../orders/cost';
 import { isVenueOrderWorking } from '../orders/order-status';
@@ -397,6 +398,7 @@ export interface LiveImpactInputs {
   readonly bills: readonly Bill[];
   /** Unified safe-money target (active when `one-line` is on). Protects safe money and upcoming bills in one calculation. */
   readonly safeMoneyTarget?: string | null;
+  readonly safePots?: readonly SafePot[] | undefined;
   /** True when safe money or upcoming bills could not be read from the account service (never act as if unset). */
   readonly safeMoneyUnread?: boolean;
   readonly draftBook: Depth | null;
@@ -414,6 +416,7 @@ interface SharedMemo {
   readonly platformFeeBps: string | null;
   readonly bills: readonly Bill[];
   readonly safeMoneyTarget: string | null;
+  readonly safePots: readonly SafePot[] | undefined;
   readonly safeMoneyUnread: boolean;
   readonly dayBucket: number;
   /** The account without the book of any market. */
@@ -470,6 +473,7 @@ function sharedOf(inputs: LiveImpactInputs): SharedMemo {
     lastShared.platformFeeBps === platBps &&
     lastShared.bills === inputs.bills &&
     lastShared.safeMoneyTarget === safeTarget &&
+    lastShared.safePots === inputs.safePots &&
     lastShared.safeMoneyUnread === safeUnread &&
     lastShared.dayBucket === dayBucket
   ) {
@@ -496,7 +500,7 @@ function sharedOf(inputs: LiveImpactInputs): SharedMemo {
   if (safeUnread) {
     cashReserve = 'invalid';
   } else if (safeTarget !== null) {
-    const resolved = resolveSafeTarget(safeTarget, inputs.bills, inputs.now);
+    const resolved = resolveSafeTarget(safeTarget, inputs.bills, inputs.now, inputs.safePots);
     if (resolved.status === 'unknown') {
       cashReserve = 'invalid';
     } else if (resolved.extraCushion > 0n) {
@@ -530,6 +534,7 @@ function sharedOf(inputs: LiveImpactInputs): SharedMemo {
     platformFeeBps: platBps,
     bills: inputs.bills,
     safeMoneyTarget: safeTarget,
+    safePots: inputs.safePots,
     safeMoneyUnread: safeUnread,
     dayBucket,
     shared,

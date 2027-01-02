@@ -74,7 +74,7 @@ export function assessSafeStatus(facts: SafeAccountFacts, precomputedBound?: Ret
     };
   }
 
-  const targetRes = resolveSafeTarget(facts.explicitTarget, facts.bills, facts.now);
+  const targetRes = resolveSafeTarget(facts.explicitTarget, facts.bills, facts.now, facts.pots);
   const effectiveTarget = targetRes.status === 'known' ? targetRes.effectiveTarget : null;
 
   let shortfall: bigint | null = null;
@@ -195,7 +195,7 @@ export function safeStartLine(facts: SafeAccountFacts, precomputedStatus?: SafeM
   // Stay completely silent while account balances are still loading.
   if (!facts.haveFresh) return null;
 
-  const targetRes = resolveSafeTarget(facts.explicitTarget, facts.bills, facts.now);
+  const targetRes = resolveSafeTarget(facts.explicitTarget, facts.bills, facts.now, facts.pots);
 
   // Malformed saved bill or corrupted saved target -> honest unknown.
   if (targetRes.status === 'unknown') {
@@ -339,7 +339,7 @@ export function checkSafeMove(facts: SafeAccountFacts, draft: SafeDraftMoveFact 
     return unreadMove('target', moveAmt, afterLoss, facts.settingUnreadReason);
   }
 
-  const targetRes = resolveSafeTarget(facts.explicitTarget, facts.bills, facts.now);
+  const targetRes = resolveSafeTarget(facts.explicitTarget, facts.bills, facts.now, facts.pots);
   if (targetRes.status === 'unset') return CLEAR_MOVE;
 
   if (targetRes.status === 'unknown') {

@@ -20,6 +20,7 @@ import { useKnown, useOpen, usePlug } from '../columns/kit.tsx';
 import { cash } from '../columns/figure.ts';
 import { plainly } from '../columns/number.ts';
 import { useAmount } from '../columns/which-number.tsx';
+import { Pots, underPots } from '../rooms/pots.tsx';
 import { Title } from './parts.tsx';
 import { Pane } from './pool.tsx';
 
@@ -63,6 +64,7 @@ export function BillsPane(): JSX.Element | null {
   const safeStatusState = useLive(safeEnabled && plug.safeMoney ? plug.safeMoney.status : NO_SAFE_STATUS);
   const safeStatus = safeStatusState.is === 'known' || safeStatusState.is === 'old' ? safeStatusState.value : undefined;
   const safeLine = useKnown(safeEnabled ? plug.safeMoney?.line : undefined);
+  const pots = useKnown(safeEnabled ? plug.safeMoney?.setting : undefined)?.pots;
   const saveError = useKnown(plug.safeMoney?.saveError);
   const account = useKnown(safeEnabled ? plug.account : undefined);
 
@@ -184,6 +186,11 @@ export function BillsPane(): JSX.Element | null {
     }
     const trimmed = safeInput.trim();
     if (!trimmed) {
+      const less = underPots(null, pots, safeStatus?.billsTotal);
+      if (less) {
+        setSafeErr(less);
+        return;
+      }
       plug.safeMoney!.setTarget(null);
       setSafeErr(null);
       setEditingSafe(false);
@@ -197,6 +204,11 @@ export function BillsPane(): JSX.Element | null {
     }
     if (!isDec(clean) || cmp(clean, '0') < 0) {
       setSafeErr('Enter a dollar amount of zero or more.');
+      return;
+    }
+    const less = underPots(clean, pots, safeStatus?.billsTotal);
+    if (less) {
+      setSafeErr(less);
       return;
     }
     if (!plug.safeMoney!.setTarget(clean)) {
@@ -365,7 +377,7 @@ export function BillsPane(): JSX.Element | null {
               <button type="submit" className="mb-save" disabled={!canSaveSafe}>
                 Keep separate
               </button>
-              {editingSafe && safeStatus?.explicitTarget ? (
+              {editingSafe && safeStatus?.explicitTarget && !pots?.length ? (
                 <button
                   type="button"
                   className="mb-add"
@@ -460,6 +472,9 @@ export function BillsPane(): JSX.Element | null {
               </button>
             ) : null}
           </div>
+        ) : null}
+        {safeStatus && !editingSafe ? (
+          <Pots target={safeStatus.target} billsNeed={safeStatus.billsTotal} c="mb" sub="ms-sub" field="mb-field" />
         ) : null}
         <div className="ms-sub">
           <div className="ms-sub-head">

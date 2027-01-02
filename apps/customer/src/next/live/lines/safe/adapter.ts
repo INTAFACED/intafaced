@@ -244,6 +244,7 @@ export function buildSafeFacts(get: Get, deps: SafeMoneyLiveDeps): SafeAccountFa
     signedIn,
     mode: deps.mode(),
     explicitTarget: setting.target,
+    ...(setting.pots ? { pots: setting.pots } : {}),
     bills: billsList,
     settingUnreadReason,
     haveFresh,
@@ -356,6 +357,8 @@ export function createSafeMoneyPart(deps: SafeMoneyLiveDeps): SafeMoneyPart {
     status,
     line,
     setTarget: (amount) => deps.store.setTarget(amount, (deps.now ?? Date.now)()),
+    addPot: (name, amount) => deps.store.addPot?.(name, amount, (deps.now ?? Date.now)()) ?? false,
+    removePot: (id) => deps.store.removePot?.(id, (deps.now ?? Date.now)()) ?? false,
     checkMove(draft: MoneyMove | null): SafeMoveCheck {
       const facts = buildSafeFacts(reading, deps);
       if (!draft) return checkSafeMove(facts, null);
