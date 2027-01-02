@@ -1,5 +1,5 @@
 const p=o.page;
-await p.getByRole('button',{name:'Book'}).click(); await p.waitForTimeout(3000); await o.snap('l24-book');
-const book=(await p.locator('body').innerText()).slice(0,900);
-await p.getByText('from a wallet').first().click(); await p.waitForTimeout(3500); await o.snap('l25-receipt');
-return {book, receipt:(await p.locator('body').innerText()).slice(0,900), buttons: await p.getByRole('button').allInnerTexts()};
+const url=p.url(); console.log(url.replace(/[A-Za-z0-9_-]{12,}/g,'…'));
+await p.reload(); await p.waitForTimeout(8000); await o.snap('l26-receipt-reload');
+const a=(await p.locator('body').innerText()).slice(0,900);
+return {a};
