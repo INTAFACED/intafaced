@@ -1,5 +1,2 @@
-const p = await home('phone');
-await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(3000);
-print(JSON.stringify(await t.long('BTC', 100)));
-await page.goto(new URL('/money', page.url()).href);
-for (const s of [3,8,15]) { await page.waitForTimeout(s === 3 ? 3000 : 6000); print(s, (await page.locator('.m-total').first().innerText()).replace(/\n/g,' ').slice(0,170)); }
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"plants":["a transfer nobody said yes to"]}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAizypYTXTIsPhgSMMEZTV\nSXPwYKG3aPtkxkrsP2zor9ls/g7SJJ0zoJwSULtETWwHRFLCFh8UmnHH0Q+nYDSV\n0vYBQ6gfRLF1ZBl+BFdL8Vr2BfZCTb1SpRrad37gjATmC91bMGt85NCcHXt4zUBM\nOutCpTc1h5oUn7L8Wkkn5vcbfAB8KCTPe79UOKFhWc/cxOecMCD+iT5F7kqQ6kZV\nhFSOn0DL2XMnZ4r0jow42wllnmUS+zrt3vxk6+BH0+RoI3IzGztSL74ujT6kPwey\nESpBa2sr59qGzpCWzzLvsTiXF/agVjiYw6bxjJ/Rh/AW1mndHRn4wrFnYpfIScgP\nt7Du3rILb5kNVI/Bck7vZ5+QX89hlbpFyFqpXxPiFTI2HSyHV+hqkfxsfsHWbbum\nkVzL9//+63OHY2mqPNfKvK4qQCQbuQYRm+ltUG7Ylw/n09XarurB2G2H6MtPCCgY\n5aqMnogJiHOfyrRmEGyEDUT+slSEtuL0Uh0zPreTmGFWwFTLO+5a1Az8ejsoYeo2\nbZLp1sRDrQTopO8FgdKGNGzeDq4lUGhaDvscEwdDRSgxT4t0YcnhD5TzTPfoowMj\ngW7+fS34lgmMOC+I7tv++0UE1oXPwChrUw5DrMaYL49C7BgTmVanSVkc2ubIuNwu\nnerk6NrHtgWsgetpyxFsDLcCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
