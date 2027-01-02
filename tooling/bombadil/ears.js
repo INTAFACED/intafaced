@@ -109,4 +109,11 @@
     },
     true,
   );
+  // Every wait on the page and since when. Looked at four times a second: one that ends and begins anew between two steps of the robot is two waits.
+  let waited = {};
+  window.__waits = () => {
+    const words = clean(document.body?.innerText).match(/\b(?:Loading|Reading|Checking|Waiting for|Opening|Sending)[^.…]{0,40}…/g) ?? [];
+    return (waited = Object.fromEntries(words.map((one) => [one, waited[one] ?? Date.now()])));
+  };
+  setInterval(window.__waits, 250);
 })();

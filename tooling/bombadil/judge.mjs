@@ -17,8 +17,8 @@ const SETTLES = 10_000;
 /** How many orders one yes sends, into a trade and out of one. */
 function allows({ words, label }) {
   const about = `${words} ${label ?? ''}`;
-  // Dollars that go somewhere are no order (moved.mjs).
-  if (/cancel/i.test(words) || wayOfYes({ words })) return { in: 0, out: 0 };
+  // Dollars that go somewhere are no order (moved.mjs). "Confirm close and cancel all" closes too.
+  if ((/cancel/i.test(words) && !/close/i.test(words)) || wayOfYes({ words })) return { in: 0, out: 0 };
   // One-click trading: one press is one order, and the way it goes stands in it.
   if (/^One (press|row): /.test(words)) return /: Close/.test(words) ? { in: 0, out: 1 } : { in: 1, out: 0 };
   if (/reverse/i.test(about)) return { in: 1, out: 1 };
@@ -124,7 +124,11 @@ export function judge({ at, positions, orders, yes, sent, elsewhere = 0, marks =
       .filter((o) => o.market === trade.market && o.role === 'stop_loss' && o.reduceOnly)
       .filter((o) => !o.waits || (o.parent && orders.some((p) => p.id === o.parent)))
       .reduce((sum, o) => sum + (units(o.left) ?? 0n), 0n);
-    const [open, sentWith] = [units(trade.size) ?? 0n, units(stop?.amount) ?? 0n];
+    // Of an order that is still filling only what filled: the rest lies in the book.
+    const rests = orders.find(
+      (o) => last && o.market === trade.market && !o.reduceOnly && !o.role && units(o.price) === units(main(last).price),
+    );
+    const [open, sentWith] = [units(trade.size) ?? 0n, (units(stop?.amount) ?? 0n) - (units(rests?.left) ?? 0n)];
     const has = covers > 0n && covers >= (open < sentWith ? open : sentWith);
     // What they did in this market afterwards may have taken the stop away. In another market it can't.
     const here = (intent) => !/"symbol"/.test(JSON.stringify(intent ?? '')) || JSON.stringify(intent).includes(`"${trade.market}"`);

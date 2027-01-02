@@ -63,10 +63,9 @@ const look = extract((state) => {
   const review = shown('dialog.review[open]')[0] ?? sheets.find((e) => e.querySelector('.hold-box')) ?? shown('.m-form.review')[0] ?? null;
   const body = text(document.body);
   const wide = document.documentElement.scrollWidth - window.innerWidth;
-  // Every wait on the page with the moment it began. One that counts its seconds aloud is told, not stuck.
-  const waits = body.match(/\b(?:Loading|Reading|Checking|Waiting for|Opening|Sending)[^.…]{0,40}…/g) ?? [];
-  const waited = Object.fromEntries(waits.map((words) => [words, window.__waited?.[words] ?? Date.now()]));
-  window.__waited = waited;
+  // Every wait on the page with the moment it began (ears.js). One that counts its seconds aloud is told, not stuck.
+  const waited = window.__waits?.() ?? {};
+  const waits = Object.keys(waited);
   const counts = /Nothing is sent yet, Esc stops it · \d+s/.test(body);
   const calmSince = truth ? truth.at - truth.calmFor : Date.now();
   const waiting = waits.find((words) => !counts && Date.now() - Math.max(waited[words], calmSince) > 20_000) ?? null;
@@ -107,6 +106,12 @@ const look = extract((state) => {
     shown('section.wallet strong data')[0]?.value ??
     inTrading ??
     (vessel('Trading') ? figure('.v-head strong', vessel('Trading')) : place('trading'));
+  // Home calls its line "Dollars in trading", and lists the coins that lie there by themselves.
+  const noCoins =
+    equity !== null &&
+    !shown('section.wallet strong data')[0] &&
+    !vessel('Trading') &&
+    /Dollars/.test(text(shown('[data-goes="place trading"]')[0]));
   const near = (one, other, part) => Math.abs(Number(one) - Number(other)) <= 1 + Math.abs(Number(other)) * part;
   const worthOf = (all) => all.reduce((sum, p) => sum + Number(p.size) * Number(p.mark), 0);
   const profit = (truth?.positions ?? []).reduce((sum, p) => sum + Number(p.pnl), 0);
@@ -187,7 +192,8 @@ const look = extract((state) => {
         ? Number(free) >= Number(truth.free) * 0.998 - 1 && Number(free) <= Number(truth.free) * 1.002 + 1 + worthOf(truth.positions) / 10
         : null,
     // What the account is worth, with what the open trades would make now and the coins that lie there.
-    worth: !hidden && equity !== null && truth?.total ? near(equity, Number(truth.total) + truth.coins + profit, 0.002) : null,
+    worth:
+      !hidden && equity !== null && truth?.total ? near(equity, Number(truth.total) + (noCoins ? 0 : truth.coins) + profit, 0.002) : null,
     // What was sent and isn't in a block yet lies in the wallet by the chain, and may be off it already on the page.
     wallet:
       !hidden && walletDollars !== null && truth?.wallet

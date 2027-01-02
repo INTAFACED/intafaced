@@ -106,8 +106,8 @@ const steps = extract((state) => {
     review: !!transfer || !!sheet?.querySelector('.hold-box') || all('dialog.review[open]').some((e) => e.checkVisibility()),
     mood: window.__truth?.mood ?? '',
     second: window.__truth ? ((window.__truth.at - window.__truth.began) / 1000) % 60 : 60,
-    // Something on the page has been waiting for a while (rules.ts writes down since when).
-    stuck: Object.values(window.__waited ?? {}).some((since) => Date.now() - since > 5000),
+    // Something on the page has been waiting for a while (ears.js knows since when).
+    stuck: Object.values(window.__waits?.() ?? {}).some((since) => Date.now() - since > 5000),
   };
 });
 const press = (is, as = 'Click') => offers(() => steps.current.found.filter((one) => one.is === is).map((one) => ({ [as]: one.at })));
