@@ -1,8 +1,5 @@
-await page.getByRole('button',{name:'Freeze'}).click(); await page.waitForTimeout(12000); await t.snap('card-frozen');
-const card=(await page.locator('main').first().innerText()).slice(0,500);
 const s = globalThis.seller, p = s.page;
-await p.getByPlaceholder('0').first().fill('12.34'); await p.getByPlaceholder('Coffee and a pastry').fill('Coffee');
-await p.getByRole('button',{name:'Show code'}).click(); await p.waitForTimeout(3000); await s.snap('seller-code');
-const body=(await p.locator('body').innerText());
-const hrefs=await p.locator('a').evaluateAll(a=>a.map(x=>x.href).filter(h=>/\/pay\//.test(h)));
-return card+'\n----\n'+body.slice(100,900)+'\n'+hrefs.join(' ')+'\n'+(await p.locator('button:visible').allInnerTexts()).join(' | ');
+await p.evaluate(()=>{ navigator.clipboard.writeText = async (x)=>{ window.__copied = x; }; });
+await p.getByRole('button',{name:'Copy link'}).click(); await p.waitForTimeout(500);
+globalThis.link = await p.evaluate(()=>window.__copied);
+return String(globalThis.link).replace(/#.*/,'#…').replace(/\/pay\/.*/, '/pay/…');
