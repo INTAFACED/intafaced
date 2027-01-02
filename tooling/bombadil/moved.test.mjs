@@ -53,6 +53,23 @@ test('another amount or another place than the review said is told', () => {
   assert.deepEqual(told({ yes: [pays], sent: [one('out', FRIEND, '4.27')] }), []);
   assert.deepEqual(told({ yes: [yes('Hold to move $20.00', 'Move to trading')], sent: [one('in', FRIEND, '20')] }), ['reviewedIsMoved']);
 });
+test('one that waited for its signature is held against the review it came from', () => {
+  const line = (place, amount = '$4.27') => yes('Sign it', `${amount} waits for your signature From your wallet to ${place} Sign it`, 2500);
+  const short = '0xffff…ffff';
+  assert.deepEqual(told({ yes: [pays, line(short)], sent: [sent] }), []);
+  // In whole cents, and after the fee.
+  const small = yes('Hold to send $0.371', `Send $0.371 to ${FRIEND}`);
+  assert.deepEqual(told({ yes: [small, line(short, '$0.37')], sent: [one('pay', FRIEND, '0.371')] }), []);
+  const out = yes('Hold to withdraw $250.00', 'Withdraw to your wallet Leaves $250.00 Fee $1.00 Arrives $249.00');
+  const signs = yes('Sign it', '$249.00 waits for your signature From trading to your wallet, after the $1.00 fee', 2500);
+  assert.deepEqual(told({ yes: [out, signs], sent: [one('out', OWNER, '250')] }), []);
+  assert.deepEqual(told({ yes: [out, signs], sent: [one('out', OWNER, '251')] }), ['reviewedIsMoved']);
+  assert.deepEqual(told({ yes: [pays, line('0xdddd…dddd')], sent: [sent] }), ['reviewedIsMoved'], 'the line names somebody else');
+  assert.deepEqual(told({ yes: [line(short)], sent: [sent] }), ['reviewedIsMoved'], 'no review said the whole address');
+  const again = { ...sent, name: 'b' };
+  const twice = [pays, line(short), { ...line(short), at: 2600 }];
+  assert.deepEqual(told({ yes: twice, sent: [sent, again] }), ['reviewedIsMoved'], 'one review lets one go');
+});
 test('each way out is heard as what it is', () => {
   const word = (hex) => hex.padStart(64, '0');
   const data = `0xa9059cbb${word(DOOR.slice(2))}${word((20_000_000).toString(16))}${word('1')}`;

@@ -286,6 +286,33 @@ jobs:
       INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
       INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
 
+  # One sight stops nobody, and it isn't lost either: it becomes an issue, or a word under the one that is open. By main's own script, and what the games
+  # left is only read.
+  bombadil-tells:
+    name: What Bombadil saw and let through
+    needs: [bombadil]
+    if: needs.bombadil.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: main
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: bombadil-*
+          path: games
+      - run: node tooling/bombadil/tell.mjs games
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CHANGE: ${{ github.event.pull_request.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
   rust-parts:
     name: Rust (${{ matrix.part }})
     if: needs.changes.outputs.rust == 'true'

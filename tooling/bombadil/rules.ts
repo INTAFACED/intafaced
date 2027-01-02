@@ -234,9 +234,14 @@ const look = extract((state) => {
   const strangers = heard?.strangers ? shows(heard.strangers, heard.since + 1000) : null;
   const ownThings = heard?.own ? shows(heard.own, Date.now() - 2000) : [];
   /** What the exchange lets them use now, from and to, and what it lets leave: that is less where open trades still need some of it. */
-  const range = (sum, more = 0) => ({ least: Number(sum) * 0.998 - 1, most: Number(sum) * 1.002 + 1 + more });
+  const range = (sum) => ({ least: Number(sum) * 0.998 - 1, most: Number(sum) * 1.002 + 1 });
   const lets = truth?.free
-    ? { at: truth.at, ...range(truth.free, worthOf(truth.positions) / 10), leaves: truth.leaves == null ? null : range(truth.leaves) }
+    ? {
+        at: truth.at,
+        least: range(Math.min(truth.free, truth.usable ?? truth.free)).least,
+        most: range(Math.max(truth.free, truth.usable ?? truth.free)).most,
+        leaves: truth.leaves == null ? null : range(truth.leaves),
+      }
     : null;
   const leaving = top?.dataset.page === 'shift';
   const fits = (one) => {
@@ -297,7 +302,8 @@ const look = extract((state) => {
     everything: !moving ? all : null,
     // Dollars between two places stand in one of them or on their way: counted twice or not at all, the sum is off by them. What somebody else paid
     // in or took out of the wallet meanwhile is another question, and the wallet has its own limit for it.
-    way: moving && all === false ? (truth?.wallet?.lately ?? []).some((one) => adds(one)) : moving ? all : null,
+    // Once nothing is on its way and the sum is right, the seconds of that transfer are over, and the next one begins with none.
+    way: moving && all === false ? (truth?.wallet?.lately ?? []).some((one) => adds(one)) : moving || all === true ? all : null,
     spend: !hidden && canSpend !== null && truth?.wallet ? Number(canSpend) <= Number(truth.wallet.dollars) + 0.011 : null,
     exits: truth ? !truth.wrong.some((one) => one.rule === 'noExitWithoutTrade') : null,
     filled: !(body.length < 20 && window.location.pathname !== '/__world/begin'),
