@@ -1,6 +1,8 @@
 t = await open('phone');
 const p = t.page;
-await p.getByRole('button',{name:'−1%'}).click();
+await t.snap('12a-phone-allow-stops');
+await p.getByRole('button',{name:'Allow stops'}).click();
+await p.waitForTimeout(3000);
 await p.getByRole('button',{name:'Review'}).click();
 await p.waitForTimeout(2500);
 await t.snap('12-phone-review-postonly');
