@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Candle, Known, Live, Market, Plug, Quote } from '../../../plug.ts';
 import type { Hands } from '../parts.ts';
 import { Picked } from './Drawn.tsx';
-import { Slot } from './loop.ts';
+import { Slot } from './slot.ts';
 import { shared, Stage, type Ears, type Setup } from './stage.ts';
 
 const partial = <T,>(fields: Partial<T>): T => fields as T;
