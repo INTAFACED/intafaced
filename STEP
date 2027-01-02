@@ -1,5 +1,5 @@
-const o = globalThis.__b;
-const b = o.page.getByRole('button', { name: /INTAFACED.*Frozen|Pay by card/ }).first();
-print(await b.count(), (await b.innerText().catch(e=>e.message)).slice(0,200), await b.getAttribute('aria-label').catch(()=>null));
-await b.evaluate((e) => e.scrollIntoView({ block: 'center' })); await kit.wait(2000);
-await o.snap('p-pay-card');
+const o = globalThis.__b; const hold = globalThis.__hold;
+await o.page.getByRole('button', { name: /^T trader_18adb19f4502/ }).first().click(); await kit.wait(3000);
+print(JSON.stringify(await kit.pressable(o.page)).slice(-500));
+const amt = o.page.getByRole('textbox', { name: /^They get/ });
+if (!(await amt.count())) { const again = o.page.getByRole('button', { name: /^Pay @/ }).first(); if (await again.count()) { await again.click(); await kit.wait(2000); print(JSON.stringify(await kit.pressable(o.page)).slice(-500)); } }
