@@ -1,10 +1,9 @@
-const press = page.getByRole('button', { name: /^Take it out of savings first/ });
-await press.dblclick();
+await page.getByPlaceholder(/last four/i).fill('2222').catch(async () => page.getByRole('textbox', { name: /last four/i }).fill('2222'));
+const box = page.getByRole('checkbox'); if (await box.count()) await box.last().check().catch(()=>{});
+const btn = page.getByRole('button', { name: /^Hold to send \$25/ }).last();
+await btn.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
 const log = [];
-for (let i = 0; i < 10; i++) { await page.waitForTimeout(2000); const b = await page.locator('body').innerText(); const p = b.slice(b.lastIndexOf('Pay by name'), b.lastIndexOf('Transfers')); log.push(p.replace(/\n+/g,' | ').slice(-330)); if (await page.getByRole('button', { name: /^Review/ }).count()) break; }
-await t.snap('savings-ready');
-await page.getByRole('button', { name: /^Review/ }).last().click().catch(e => log.push(e.message.slice(0,100)));
-await page.waitForTimeout(2500);
-const c = await page.locator('body').innerText();
-await t.snap('savings-review');
-return { log: [...new Set(log)], review: c.slice(c.lastIndexOf('Send to this address'), c.lastIndexOf('Send to this address')+900) };
+for (let i = 0; i < 12; i++) { await page.waitForTimeout(4000); const b = await page.locator('body').innerText(); const s = b.indexOf('Export as a file'); log.push(b.slice(s+16, s+200).replace(/\n+/g,' | ')); if (/Final on the network/.test(b)) break; }
+const b = await page.locator('body').innerText();
+await t.snap('savings-paid');
+return { log: [...new Set(log)], spend: b.slice(b.indexOf('You can spend'), b.indexOf('You can spend')+120), recent: b.slice(b.indexOf('Recent transfers'), b.indexOf('Recent transfers')+330) };
