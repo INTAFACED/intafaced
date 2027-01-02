@@ -504,7 +504,8 @@ function read(s: Seen, names: Shelf, q: Question): Row {
     id: 'question',
     title,
     ...(q.intent === 'sold' && { exact: true as const }),
-    note: '',
+    // What is published in the night they ask about. The answer stays what it is.
+    note: (q.intent === 'sleep' && !q.de && answer === found && facts.walk?.ahead) || '',
     means: asks
       ? `${means}|fall`
       : leaves

@@ -244,6 +244,7 @@ export function LeavingLine() {
           <b className={w.is === 'go' ? 'pos' : 'warn'}>{w.words}.</b> {w.line}
         </p>
       )}
+      {w?.ahead && <p>{w.ahead}</p>}
       {(!w || l.words !== '') && <p className={w && 'muted'}>{staysWords(l, w)}</p>}
       {!watching && <WalkFix w={w} fix={there ? null : d} then={review} />}
     </div>

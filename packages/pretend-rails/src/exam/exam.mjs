@@ -11,7 +11,8 @@
  * To let another partner sit it, write one file like `pretend.mjs`. Its `name` is shown, and its `open(folder)` gives:
  * - `ask(question)`: the questions of svc-bank's own connection (`crates/svc-bank/src/automations/bank/`). It fails with `NoAnswer` when none came.
  * - `hands`: what can be brought about in the partner's test place. `lose(op)`: the next one is done and its answer never comes. `silent(on)`: no answer to
- *   anything. `clock(ms)`: its time goes on. `leave(rupiah)`: so much is left. One that is missing leaves its questions unasked.
+ *   anything. `clock(ms)`: its time goes on. `leave(rupiah)`: so much is left. `market()`: hundredths of a rupiah for a dollar, from another source.
+ *   `forge(ref)`: a stranger says that this one is paid. `back(ref)`: what it paid comes back. One that is missing leaves its questions unasked.
  * - `close()`.
  */
 import { mkdtempSync, rmSync } from 'node:fs';

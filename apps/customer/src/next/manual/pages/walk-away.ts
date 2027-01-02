@@ -38,10 +38,11 @@ export default {
               'names what is missing, such as a trade without a [stop loss](stop-loss), and what a very bad day would cost. One button sets it right, after a review.',
             ],
             ['“I couldn’t read…”', 'means that nobody can say right now. Take it as a no.'],
+            ['“… is due today”', 'names a [big date](chart).'],
           ],
         },
         'For any other Hyperliquid address, type `can i sleep`.',
-        'This is about protection. It doesn’t say that the price will go your way.',
+        'No answer says that the price will go your way.',
       ],
     },
     {

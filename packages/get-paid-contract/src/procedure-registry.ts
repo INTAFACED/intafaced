@@ -13,6 +13,7 @@ const part_procedures: readonly ProcedureRecord[] = [
   m_procedures.OFFER_CHANGE,
   m_procedures.OFFER_SIGN,
   m_procedures.SALE_READ,
+  m_procedures.BY_HAND_TAKE,
   m_procedures.BOOK_READ,
   m_procedures.MOVED_READ,
   m_procedures.MEMBERS_READ,

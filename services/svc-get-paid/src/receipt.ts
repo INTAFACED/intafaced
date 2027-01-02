@@ -58,6 +58,7 @@ async function receiptOf(app: App, { offer, backs }: Whole, paid: PaymentRow): P
             ['Transaction', 'Transacción', paid.seen_tx ?? ''] as const,
           ]),
       ['Payment ID', 'N.º de pago', paid.id],
+      ...(paid.hand_tx !== null && !isStray(paid) ? [['Note', 'Nota', 'Sent by transfer / Enviado por transferencia'] as const] : []),
       ...(isStray(paid) ? [['Note', 'Nota', 'Came besides the sale / Llegó además de la venta'] as const] : []),
       ...returned.map((b) => ['Refunded', 'Devuelto', `${toAmount(cameUnits(b))} ${coin}, ${day(b.seen_at)} UTC`] as const),
     ],

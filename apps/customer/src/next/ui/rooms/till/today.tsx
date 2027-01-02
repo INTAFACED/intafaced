@@ -51,7 +51,7 @@ export function dayOf({ came, more, since, undone = [] }: Pick<Morning, 'came' |
 }
 const stateOf = (one: Came, { say, money }: Speech = ENGLISH): string =>
   !one.final
-    ? say('just paid')
+    ? say('received')
     : !isZero(one.backComing)
       ? say('going back')
       : isZero(one.back)
@@ -112,7 +112,7 @@ export function Today({ day, to }: { day: Day; to(where: string): void }): JSX.E
           {isZero(returned)
             ? ''
             : ` · ${say('{taken} taken, {returned} given back', { taken: money(cash(took)), returned: money(cash(returned)) })}`}
-          {unsure ? ` · ${say('{n} more just paid', { n: unsure })}` : ''}
+          {unsure ? ` · ${say('{n} more received', { n: unsure })}` : ''}
         </p>
         {earlier ? <p>{say('It’s in your wallet, and in no day of the shop’s book.')}</p> : null}
         {old ? <p role="status">{say('Couldn’t check just now. A new sale can be missing here.')}</p> : null}

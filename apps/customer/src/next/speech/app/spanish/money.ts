@@ -39,6 +39,59 @@ export default {
   'All in Spending. {cash} in {name}. Pay only uses your INTAFACED wallet.':
     'Todo en Spending. {cash} en {name}. Pay solo usa tu billetera de INTAFACED.',
   'All in Spending. {cash} in {name}. Move it to Spending to pay.': 'Todo en Spending. {cash} en {name}. Muévelo a Spending para pagar.',
+  '{name} is a smart account, and Pay can’t take its signature. Open your INTAFACED wallet to pay.':
+    '{name} es una cuenta inteligente, y Pay no acepta su firma. Abre tu billetera de INTAFACED para pagar.',
+  '{name} can’t be checked right now, so nothing goes from it. Try again in a moment.':
+    'No se puede comprobar {name} ahora, así que no sale nada de ahí. Inténtalo de nuevo en un momento.',
+  'Repeating payments go from your INTAFACED wallet. Open it, or pay once.':
+    'Los pagos que se repiten salen de tu billetera de INTAFACED. Ábrela o paga una sola vez.',
+  'Payment links go from your INTAFACED wallet. Open it, or pay by name.':
+    'Los enlaces de pago salen de tu billetera de INTAFACED. Ábrela o paga por nombre.',
+  '{name} asks twice the first time: to connect it, and to pay.': '{name} pregunta dos veces la primera vez: para conectarla y para pagar.',
+  '{name} has {cash}.': '{name} tiene {cash}.',
+  '{name} has {cash}, and this needs {needs}.': '{name} tiene {cash}, y esto necesita {needs}.',
+  'There are no dollars in {name}.': 'No hay dólares en {name}.',
+  'In {name}': 'En {name}',
+  'From {name}': 'Desde {name}',
+  'From {name}.': 'Desde {name}.',
+  '{name} is {cash} short.': 'A {name} le faltan {cash}.',
+  '{name} can’t be read right now.': 'No se puede leer {name} ahora.',
+  '{name} has {cash} now, {cash2} after': '{name} tiene {cash} ahora, {cash2} después',
+  '{cash} in {name}. {name2} asks twice the first time: to connect it, and to pay.':
+    '{cash} en {name}. {name2} pregunta dos veces la primera vez: para conectarla y para pagar.',
+  '{cash} in your INTAFACED wallet. Open it to pay with that': '{cash} en tu billetera de INTAFACED. Ábrela para pagar con eso',
+  'In {name}, {cash} in your INTAFACED wallet. Open it to pay with that':
+    'En {name}; {cash} en tu billetera de INTAFACED. Ábrela para pagar con eso',
+  'All in {name}. {cash} in your INTAFACED wallet. Open it to pay with that.':
+    'Todo en {name}. {cash} en tu billetera de INTAFACED. Ábrela para pagar con eso.',
+  '{cash} in {name}. {cash2} in your INTAFACED wallet. Open it to pay with that.':
+    '{cash} en {name}. {cash2} en tu billetera de INTAFACED. Ábrela para pagar con eso.',
+  'Not paid: the wallet was disconnected': 'Sin pagar: la billetera se desconectó',
+  'Nothing was sent, and this one never goes out. Until you leave it, its amount still counts in your limit. Leave it, then make a new payment.':
+    'No se envió nada, y este pago ya no sale. Hasta que lo dejes, su importe cuenta en tu límite. Déjalo y haz un pago nuevo.',
+  'Not paid: the wallet was disconnected. Leave it, or make a new payment. Nothing happens automatically.':
+    'Sin pagar: la billetera se desconectó. Déjalo o haz un pago nuevo. No pasa nada automáticamente.',
+  'You confirmed this payment before. Look at it in your list. Nothing more was sent.':
+    'Ya confirmaste este pago. Míralo en tu lista. No se envió nada más.',
+  'Another wallet is open now. Nothing was sent. Review it again.':
+    'Ahora está abierta otra billetera. No se envió nada. Revísalo de nuevo.',
+  'This is paid from a different wallet. Open that one, then review it again. Nothing was sent.':
+    'Esto se paga desde otra billetera. Abre esa y revísalo de nuevo. No se envió nada.',
+  'This wallet isn’t connected to your account any more. Nothing was sent. Review it again.':
+    'Esta billetera ya no está conectada a tu cuenta. No se envió nada. Revísalo de nuevo.',
+  'Pay can’t take the signature of a smart account. Nothing was sent. Open your INTAFACED wallet to pay.':
+    'Pay no acepta la firma de una cuenta inteligente. No se envió nada. Abre tu billetera de INTAFACED para pagar.',
+  'Another account here pays from this wallet. Nothing was sent. Open your INTAFACED wallet to pay.':
+    'Otra cuenta de aquí paga con esta billetera. No se envió nada. Abre tu billetera de INTAFACED para pagar.',
+  'Another account here pays from {name}. Open your INTAFACED wallet to pay.':
+    'Otra cuenta de aquí paga con {name}. Abre tu billetera de INTAFACED para pagar.',
+  'Not paid: the wallet was disconnected before it went out. Nothing was sent. Make a new payment.':
+    'No se pagó: la billetera se desconectó antes de que saliera. No se envió nada. Haz un pago nuevo.',
+  'Not paid: your account was frozen. Nothing was sent. Open it again to pay it now.':
+    'No se pagó: tu cuenta estaba congelada. No se envió nada. Ábrelo de nuevo para pagarlo ahora.',
+  '{name} wasn’t connected. Nothing was sent.': '{name} no se conectó. No se envió nada.',
+  '{name} pays this one. Open that wallet to stop it. Nothing changed.':
+    '{name} paga este. Abre esa billetera para detenerlo. No cambió nada.',
   'Pay only uses your INTAFACED wallet, and {name} is open.': 'Pay solo usa tu billetera de INTAFACED, y está abierta {name}.',
   'Your limit for {n} hours holds back {cash} for now.': 'Tu límite de {n} horas retiene {cash} por ahora.',
   'Your limit for {n} hours holds back {cash}.': 'Tu límite de {n} horas retiene {cash}.',
@@ -1814,7 +1867,6 @@ export default {
   'Take a payment of your own': 'Aceptar un pago propio',
   'What your buyer sees': 'Lo que ve tu comprador',
   'closed, not paid': 'cerrado, sin pagar',
-  'just paid': 'recién pagado',
   'once you confirm, after the fee': 'cuando confirmes, después de la comisión',
   'Seller since {day}': 'Vende desde el {day}',
   'Withdraw {n} {name} to your everyday wallet {name2}': 'Retirar {n} {name} a tu billetera diaria {name2}',

@@ -1,3 +1,5 @@
+import { readAs } from './amounts.js';
+import { readable } from './arrived.js';
 import { h, Lens, Mark, put, short } from './kit.js';
 import { csvOf } from './csv.js';
 import { D } from './money.js';
@@ -14,8 +16,9 @@ const FIELD = (code) =>
       : code.startsWith('reference')
         ? 'reference'
         : null;
-/** The two ways that a doubtful amount can be meant, and an amount without its currency, are one press away. */
-const offers = (x) => {
+/** The two ways that a doubtful amount can be meant, and an amount without its currency, are one press away. So is one like 1.234,56, which has one meaning. */
+const offers = (x, l) => {
+  if (x.code === 'amount_has_comma') return [...new Set(['point', 'comma'].map((way) => readAs(way, l.amount)).filter((v) => v !== null))];
   const m =
     x.code === 'amount_two_ways'
       ? /Write (\d+), or (\d+(?:\.\d+)?)\.$/.exec(x.message)
@@ -42,8 +45,16 @@ export function List(p, { mine = false, before = null, marks = new Map(), sort =
           again.hidden = !edited(p);
           const n = edited(p);
           again.firstChild.textContent = `${some(n, 'line')} changed, not checked yet`;
+          const { sum, missing } = readable({ lines: p.lines.filter((l) => !edit.out.has(l.line)) }, amountNow);
+          put(again.children[1], `${plain(sum)} USDC${missing ? ` without ${some(missing, 'amount')}` : ''}`);
         }
       : null;
+  /** What a line pays as it stands here now. One that is written in a way with two meanings is none yet. */
+  const amountNow = (l) => {
+    const own = edit.cells.get(l.line)?.amount;
+    if (own === undefined) return read_(l, p);
+    return /^(0|[1-9]\d{0,11})(\.\d{1,6})?$/.test(own) && !/^[1-9]\d{0,2}\.\d{3}$/.test(own) ? own : null;
+  };
   const Cell = (l, f, bad) => {
     const own = edit.cells.get(l.line)?.[f] ?? l[f] ?? '',
       box = h(
@@ -199,7 +210,7 @@ export function List(p, { mine = false, before = null, marks = new Map(), sort =
               null,
               h('span', null, x.message),
               mine && edit
-                ? offers(x).map((v) =>
+                ? offers(x, l).map((v) =>
                     h(
                       'button.press.quiet',
                       {
@@ -224,6 +235,7 @@ export function List(p, { mine = false, before = null, marks = new Map(), sort =
       'div.recheck',
       { hidden: true },
       h('b', null, ''),
+      h('span.then'),
       err,
       edit
         ? Act(
@@ -256,7 +268,12 @@ export function List(p, { mine = false, before = null, marks = new Map(), sort =
   ].filter(Boolean);
   if (!of_.some(([k]) => k === S.filter)) S.filter = 'all';
   const list = h('div.list', { 'data-keep': 'list' }),
-    lines = sort ? [...p.lines].sort(sort) : p.lines,
+    /** What needs somebody stands first, each part in the order of the file: to fix, came back, changed since it was read, to read. */
+    rank = (l) => {
+      const has = problems.get(l.line) ?? [];
+      return (mine && has.some((x) => x.level === 'error')) || isBack(l) || marks.has(l) ? 0 : has.length ? 1 : 2;
+    },
+    lines = (sort ? [...p.lines].sort(sort) : [...p.lines]).sort((a, b) => rank(a) - rank(b)),
     fill = () => {
       const f = S.find.trim().toLowerCase(),
         some_ = lines

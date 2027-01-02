@@ -8,6 +8,7 @@
  * Whoever needs a field that is missing adds it here, optional, with a comment, and says so in the report. Nobody renames
  * or removes one alone: this file is the same in the app and in the design ground.
  */
+import type { BigDates } from './plug/big-dates.ts';
 import type { CopyPart } from './plug/copy.ts';
 import type { FollowPart } from './plug/follow.ts';
 import type { LabPart } from './plug/lab.ts';
@@ -1433,6 +1434,8 @@ export interface Plug {
    * desk is open. A market that can't be told is missing. Empty: this exchange notes none.
    */
   interestSince?: Live<Readonly<Record<number, Readonly<Record<MarketId, InterestSince>>>>>;
+  /** When rate decisions, inflation and jobs are published (`base/big-dates.ts` says them). Null: this stack asks no publisher. */
+  dates?: Live<BigDates | null>;
 
   /** The market that stands large on the glass now: its candles are asked for before all others. Null: none does. */
   glass?(market: MarketId | null): void;

@@ -1,0 +1,26 @@
+.gr-loose {
+  display: grid;
+  gap: 12px;
+  text-align: start;
+}
+.gr-loose h3,
+.gr-loose p {
+  margin: 0;
+}
+.gr-loose h3 {
+  font-size: 15px;
+  font-weight: 500;
+}
+.gr-loose > div {
+  display: grid;
+  gap: 8px;
+}
+.gr-loose > div > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px;
+}
+.gr-loose button {
+  width: 100%;
+  min-height: 44px;
+}

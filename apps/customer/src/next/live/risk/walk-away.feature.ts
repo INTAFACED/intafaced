@@ -23,6 +23,7 @@ export default {
     'apps/customer/src/next/live/orders/read-back.ts',
     'apps/customer/src/next/base/walked.ts',
     'apps/customer/src/next/ui/columns/walk.tsx',
+    'apps/customer/src/next/live/risk/dates-ahead.ts',
     'apps/customer/walk-away.html',
     'apps/customer/src/next/night/judge.ts',
     'apps/customer/src/next/ui/night/index.tsx',

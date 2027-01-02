@@ -1030,7 +1030,7 @@ function walkAway(plug: Plug, t: string): Asked | null {
   const ready = plug.mode === 'watching' ? undefined : w.ready;
   return read(
     w.words,
-    [w.line, ...(beside && !beside.includes(w.line) ? [beside] : [])],
+    [w.line, ...(w.ahead ? [w.ahead] : []), ...(beside && !beside.includes(w.line) ? [beside] : [])],
     ready
       ? [leaveTitle(ready), { k: 'leave' }]
       : fix

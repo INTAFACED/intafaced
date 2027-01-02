@@ -23,25 +23,30 @@ const numbersOf = (said, isRight) => said.flatMap((one, n) => (one.isRight === i
 const ALL = QUESTIONS.map((_, n) => n + 1);
 
 describe('the exam for payment partners', { concurrency: 3 }, () => {
-  for (const how of ['ever', 'day'])
-    test(`the pretend partner passes where a number is good for: ${how}`, async (t) => {
+  for (const how of ['ever', 'day', 'slow'])
+    test(`the pretend partner passes: ${how}`, async (t) => {
       const said = await sits(t, pretend, how);
       assert.deepEqual(numbersOf(said, true), ALL, JSON.stringify(said));
     });
 
   // An exam that lets one of these through proves nothing about a partner. Each has to fail at its own question, and for its own reason.
   const fails = {
-    midnight: [[2, 9], /Rp 128,406 have left it for a payment of Rp 64,203/],
-    again: [[1, 2, 5, 9], /Rp 195,002 have left it for a payment of Rp 97,501/],
+    midnight: [[2, 13], /Rp 128,406 have left it for a payment of Rp 64,203/],
+    again: [[1, 2, 5, 13], /Rp 195,002 have left it for a payment of Rp 97,501/],
     silence: [[3], /nobody answers, and it says “stopped”/],
     no: [[4], /after a late cancel it says “stopped”/],
-    yes: [[5, 9], /have left it for a payment that was cancelled/],
-    refund: [[6, 9], /Rp 80,005 came back for two parts of Rp 50,003/],
-    empty: [[7, 8], /it has Rp 10,000 and says yes to Rp 10,001/],
-    last: [[8], /the same rupiah are set aside for both/],
-    file: [[9], /the lines of .* come to/],
-    twice: [[9], /its file has 2 lines for .*, not 1/],
-    unasked: [[9], /-Rp 5,000 under .*, and nobody asked for that/],
+    yes: [[5, 13], /have left it for a payment that was cancelled/],
+    refund: [[6, 13], /Rp 80,005 came back for two parts of Rp 50,003/],
+    empty: [[11, 12], /it has Rp 10,000 and says yes to Rp 10,001/],
+    last: [[12], /the same rupiah are set aside for both/],
+    file: [[13], /the lines of .* come to/],
+    twice: [[13], /its file has 2 lines for .*, not 1/],
+    unasked: [[13], /-Rp 5,000 under .*, and nobody asked for that/],
+    slow: [[7], /the slowest tenth (69|7\d) s or more, and after 20 s it is in doubt, so people would pay twice\. It needs (90|100) s/],
+    margin: [[8], /it gives Rp 18,336 for a dollar, and the market Rp 18,522/],
+    fixed: [[8], /Rp 20,000 cost 27\.8% more than at the market’s rate/],
+    stranger: [[9, 12], /a stranger said that it is paid, and it believed that/],
+    silentback: [[10, 13], /its rupiah are back, and it says “arrived”/],
     nameless: [ALL, /doesn’t say which national number the shop has/],
   };
   assert.deepEqual(Object.keys(fails), Object.keys(broken.WAYS));
@@ -63,7 +68,7 @@ describe('the exam for payment partners', { concurrency: 3 }, () => {
     const ends = (name) => spawnSync(process.execPath, [at('./exam.mjs'), at(name)], { encoding: 'utf8' });
     const [good, bad] = [ends('./pretend.mjs'), ends('./broken.mjs')];
     assert.deepEqual([good.status, bad.status], [0, 1], good.stderr + bad.stderr);
-    assert.match(good.stdout, /\nPassed: 9 of 9 right/);
-    assert.match(bad.stdout, /\nFailed: 7 of 9 right, 2 wrong/);
+    assert.match(good.stdout, /\nPassed: 13 of 13 right/);
+    assert.match(bad.stdout, /\nFailed: 11 of 13 right, 2 wrong/);
   });
 });
