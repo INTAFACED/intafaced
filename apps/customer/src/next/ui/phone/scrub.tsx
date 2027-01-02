@@ -11,7 +11,7 @@ import { SOME, Unread, useCounted, useGap, useHad, useLeftOut, useNoLine, usePar
 import { useContext, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { add, cmp, toPixel } from '../../base/dec.ts';
 import { usePart } from '../../base/use-live.ts';
-import { hasApart, totalOf } from '../../base/total.ts';
+import { hasApart, isPartTotal, totalOf } from '../../base/total.ts';
 import type { Dec, Point } from '../../plug.ts';
 import { HouseIs, seenOf, useKnown, usePlug } from '../columns/kit.tsx';
 import { cash, pct, rough, tone } from '../columns/figure.ts';
@@ -86,6 +86,7 @@ export function Scrub(): JSX.Element {
     }),
     only = usePartOnly(),
     all = only ? null : known(read),
+    isPart = known(usePart(seenOf(plug).account, isPartTotal)) === true,
     span = useSyncExternalStore(line.watch, () => line.span),
     m = useSyncExternalStore(line.watch, () => line.moment),
     scenario = useScenario(),
@@ -143,15 +144,19 @@ export function Scrub(): JSX.Element {
   };
   const came = useOutside();
   const pts = useMemo<readonly Point[]>(() => {
-    const from = Date.now() - ms;
-    return (points ?? []).filter((p) => p.t >= from && p.v > 0);
-  }, [points, ms]);
+      const from = Date.now() - ms;
+      // the last of them is now, and while a place is missing that one may lack it too
+      return (points ?? []).filter((p, i, all) => p.t >= from && p.v > 0 && !(isPart && i === all.length - 1));
+    }, [points, ms, isPart]),
+    // While a place is missing in the total, the line and its scale end at the last point that counted everything.
+    open = total !== null && isPart && pts.length > 1,
+    end = open ? pts.at(-1)!.v : total;
   // ---- the picture
   // The past has its own scale, so that a quiet week still shows its shape. The line and the dot on its end read it from the same place, and both move when the total moved by what an eye can see.
-  const see = total ? seeing(total) : 1,
-    near = total === null ? null : Math.round(total / see);
+  const see = end ? seeing(end) : 1,
+    near = end === null ? null : Math.round(end / see);
   const past = useKept([pts, see, near, H], () => {
-    const now = total ?? 0,
+    const now = end ?? 0,
       all_ = pts.map((p) => p.v).concat(now),
       least = Math.max(now * 0.012, 1);
     let lo = Math.min(...all_),
@@ -180,9 +185,9 @@ export function Scrub(): JSX.Element {
       (n) => ({ n, flat: ifEach(plug, n, MOVES, one) }),
     ),
     [, settle] = useReducer((n: number) => n + 1, 0);
-  useOn([w, then, ahead, past, pts, plug, came, inked, turn, away, under, l, noLine, blank, covered, one, right], () => {
+  useOn([w, then, ahead, past, pts, open, plug, came, inked, turn, away, under, l, noLine, blank, covered, one, right], () => {
     const cv = ink.current;
-    if (covered || !cv || !w || total === null) return;
+    if (covered || !cv || !w || end === null) return;
     const s = devicePixelRatio || 1;
     cv.width = Math.round(w * s);
     cv.height = Math.round(H * s);
@@ -200,8 +205,10 @@ export function Scrub(): JSX.Element {
     g.textBaseline = 'alphabetic';
     g.lineJoin = 'round';
     g.lineCap = 'round';
-    const L = pts.map((p) => [Math.max(0, here - ((Date.now() - p.t) / ms) * here), y(p.v)] as const).concat([[here, past.end]]);
-    if (L.length > 2) {
+    const L = pts
+      .map((p) => [Math.max(0, here - ((Date.now() - p.t) / ms) * here), y(p.v)] as const)
+      .concat(open ? [] : [[here, past.end]]);
+    if (pts.length > 1) {
       const first = [-4, L[0]![1]] as const,
         all_ = [first, ...L],
         fill = g.createLinearGradient(0, TOP, 0, H);
@@ -209,7 +216,7 @@ export function Scrub(): JSX.Element {
       fill.addColorStop(1, tint('t3', 0));
       g.beginPath();
       path(all_);
-      g.lineTo(here, H);
+      g.lineTo(L.at(-1)![0], H);
       g.lineTo(-4, H);
       g.closePath();
       g.fillStyle = fill;
@@ -250,12 +257,12 @@ export function Scrub(): JSX.Element {
         low = pts.reduce((x, p) => (p.v < x.v ? p : x));
       g.fillStyle = tint('t2', 0.62);
       // A height that is the figure above, or a line that never moved, needs no second word.
-      const flat = top.v - low.v < total * 0.0005;
+      const flat = top.v - low.v < end * 0.0005;
       for (const [p, up] of [
         [top, true],
         [low, false],
       ] as const) {
-        if (flat || (away && !up) || Math.abs(p.v - total) < (hi - lo) * 0.05) continue;
+        if (flat || (away && !up) || (!open && Math.abs(p.v - end) < (hi - lo) * 0.05)) continue;
         const X = Math.max(0, here - ((Date.now() - p.t) / ms) * here);
         const said = dollars(p.v, 0),
           half = g.measureText(said).width / 2,
@@ -498,7 +505,7 @@ export function Scrub(): JSX.Element {
         {w && total !== null && (ahead || m.is !== 'if') ? (
           <>
             <i className="s-rule" style={{ transform: `translateX(${x}px)` }} />
-            <i className="s-dot" style={{ transform: `translate(${x}px,${dotY}px)` }} />
+            {open && m.is === 'now' ? null : <i className="s-dot" style={{ transform: `translate(${x}px,${dotY}px)` }} />}
           </>
         ) : null}
         {!scenario && m.is === 'if' && ends ? (

@@ -2,6 +2,7 @@
 import { overviewSchema, planSchema, toSignSchema, type SignPart, type ToSign } from '@intafaced/savings-contract';
 import { z } from 'zod';
 import { walletTypedData } from '../../../../features/trade/venue-api';
+import { savesFromOurs } from '../../../base/brought';
 import type { Refused } from '../../../plug';
 import type { SavingsPart } from '../../../plug/rooms/savings';
 import { maybeSavings } from '../../money/savings';
@@ -55,9 +56,13 @@ export function createSavings(deps: RoomDeps): SavingsPart {
     owner: userId,
     wallet: address,
     now,
+    ...(deps.brought && { brought: deps.brought }),
+    openOurs: async () => void (await deps.openOurs?.()),
     on: ({ keep, most }) =>
       press(deps, ({ left }) =>
         during(async ({ person, mine }) => {
+          const other = deps.brought?.read();
+          if (other) return no('next.savings_ours', `${savesFromOurs(other)} Nothing was signed.`);
           const id = crypto.randomUUID(),
             words = await sure(() => call(wordsSchema, '/v1/plans', { id, keep, most }));
           if (!words.ok) return refusalOf(words);
@@ -85,8 +90,10 @@ export function createSavings(deps: RoomDeps): SavingsPart {
         const { toSign, overview } = answer.data;
         if (toSign.length === 0) return null;
         // Savings that lie at the wallet they had before are ended by that one, whichever is open here.
-        const by = overview.elsewhere,
-          wrong = await wrongStop(toSign, { person: by ?? person, dollars: overview.dollars });
+        const by = overview.elsewhere;
+        // Those at the wallet we made are off as well, and one they brought can't sign for it.
+        if (!by && deps.brought?.read()) return null;
+        const wrong = await wrongStop(toSign, { person: by ?? person, dollars: overview.dollars });
         if (wrong) return no('next.savings_differ', `Your savings are off. ${wrong}`);
         const signed = await signAll(toSign, mine, { by });
         const [stop] = 'refused' in signed ? [] : signed;

@@ -13,6 +13,10 @@ test('what sends an order or keeps a stop is played on the desk and on the phone
   for (const file of ['apps/customer/src/next/live/orders/engine.ts', 'services/svc-trade/src/venue/user-venue-door.ts'])
     assert.deepEqual((await at(file)).slice(0, 2), ['Desk', 'Phone'], file);
 });
+// Catches: new words in the review of a cancel, played only where hardly anybody cancels an order, because only the record of margin named the file.
+test('what the review of a cancel says is played where orders are cancelled', async () => {
+  assert.deepEqual((await at('apps/customer/src/next/live/orders/plan.ts')).slice(0, 2), ['Desk', 'Phone']);
+});
 test('what moves dollars, or adds up what somebody has, is played in the money rooms', async () => {
   for (const file of ['apps/customer/src/next/live/moves/sending/book.ts', 'apps/customer/src/next/live/money/have.ts'])
     assert.ok((await at(file)).includes('Money rooms'), file);

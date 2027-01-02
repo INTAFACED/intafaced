@@ -7529,8 +7529,8 @@ ui/desk/Moved.tsx
   Buy Sell# → size
   order moved orders moved of moved → words
 ui/desk/PriceFrom.tsx
+  # at ### now# → mark
   # at risk → size
-  # now# → mark
   #% of free money → size
   =at → v
   Stop entry Limit → price
@@ -11662,7 +11662,6 @@ ui/glass/stage-deal.tsx
 ui/glass/stage-forms.tsx
    size for each take profit.This # can’t be read as a price.# → plain#0:words
   # away → pct·1 ×2 | way | far
-  # for one, or press on the → mark
   # from here → pct·1 | away
   # left · Fill unknown → filled.remaining | filled
   # of → filled
@@ -11726,6 +11725,7 @@ ui/glass/stage-forms.tsx
   Begins at #, then → price
   Behind() → plain#0:words
   Details → mark
+  Exchange() priced#1 → mark
   Exchange() → plain#0:words
   Fee → fee
   Free to use → free | after | before
@@ -15237,6 +15237,9 @@ ui/rooms/pay/received-invoice.ts
   =due → due
   =price → amount
   readInvoice() → add#0:key
+ui/rooms/pay/shop-joins.tsx
+  =amount → amount
+  onChange=<input → target.value | target
 ui/rooms/pay/shop-pay.tsx
   # is on its way from Tradi → arrives
   # leaves Trading and → leaves ×2
@@ -15776,8 +15779,10 @@ ui/rooms/till/again.tsx
   key=<button → amount
   onceEach() → plain#0:amount
 ui/rooms/till/counter.tsx
-  .amount → amount
+  .amount → amount ×2
   =amount → amount
+  Start() typedAs#0 → amount
+  amount=<Joins → amount
   later=<NameFirst → add#0:user
   onChange=<input → target.value ×2 | target ×2
   pick=<SellAgain → amount
@@ -17198,7 +17203,7 @@ ui/glass/deal-chart.tsx → 1 | 3
 ui/glass/door.tsx → 1 | 1
 ui/glass/found.tsx → 25 | 5
 ui/glass/hero-ink.ts → 2 | 0
-ui/glass/hero.tsx → 14 | 6
+ui/glass/hero.tsx → 15 | 6
 ui/glass/home-detail.tsx → 0 | 1
 ui/glass/home.feature.ts → 0 | 1
 ui/glass/home.tsx → 8 | 18
@@ -17280,7 +17285,7 @@ ui/phone/roll.tsx → 0 | 1
 ui/phone/room-activity.tsx → 2 | 6
 ui/phone/room-markets.tsx → 0 | 2
 ui/phone/room-money.tsx → 20 | 26
-ui/phone/scrub.tsx → 34 | 8
+ui/phone/scrub.tsx → 35 | 8
 ui/phone/sent.tsx → 1 | 0
 ui/phone/sheet.tsx → 2 | 0
 ui/phone/study-stage.ts → 0 | 2
@@ -17347,11 +17352,12 @@ ui/rooms/pay/invoice.tsx → 0 | 9
 ui/rooms/pay/laptop.tsx → 0 | 1
 ui/rooms/pay/next.tsx → 10 | 3
 ui/rooms/pay/open.tsx → 1 | 2
-ui/rooms/pay/parts.tsx → 34 | 19
+ui/rooms/pay/parts.tsx → 34 | 20
 ui/rooms/pay/pay-from.tsx → 1 | 4
 ui/rooms/pay/phone.tsx → 2 | 3
 ui/rooms/pay/prepared.ts → 5 | 3
 ui/rooms/pay/received-invoice.ts → 1 | 3
+ui/rooms/pay/shop-joins.tsx → 3 | 1
 ui/rooms/pay/shop-pay.tsx → 0 | 20
 ui/rooms/pay/shops-paid.ts → 1 | 0
 ui/rooms/pay/state.ts → 8 | 13
@@ -17396,6 +17402,7 @@ ui/rooms/shop/shop.tsx → 2 | 7
 ui/rooms/shop/staff.tsx → 0 | 1
 ui/rooms/till-sound.tsx → 1 | 0
 ui/rooms/till/again.tsx → 1 | 0
+ui/rooms/till/asks.tsx → 0 | 1
 ui/rooms/till/counter.tsx → 3 | 1
 ui/rooms/till/dollars.tsx → 0 | 2
 ui/rooms/till/fill.tsx → 0 | 2

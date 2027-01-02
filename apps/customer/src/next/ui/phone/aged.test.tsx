@@ -4,6 +4,7 @@ import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { still } from '../../base/known.ts';
+import { isWaking } from '../../base/prices.ts';
 import { clockTime } from '../../base/shared.ts';
 import { cell } from '../../live/cell.ts';
 import type { Account, Draft, Known, Market, Order, Plug, Preview, Quote, Said, Who } from '../../plug.ts';
@@ -11,6 +12,9 @@ import type { Asset, Figures, Found, MarketsPart } from '../../plug/markets.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { Times } from '../columns/times.tsx';
 import { DraftSum } from '../glass/sums.tsx';
+import { TwoDoors } from '../first/doors.tsx';
+import type { First } from '../first/entry.ts';
+import { OrderIs } from '../columns/lists.tsx';
 import { CoinSlim, PhoneCoin } from './coin.tsx';
 import { Top } from './forms.tsx';
 import { Dock } from './dock.tsx';
@@ -400,4 +404,47 @@ it('calls the price of a typed order by its time once it is old', () => {
   expect(box.textContent).not.toContain('Price now');
   expect(box.textContent).toContain(`Offline, prices of ${clockTime(NOON)}`);
   page.end();
+});
+
+// Catches: remembered prices 30s, 5m or 23h old shown without age during waking on PhoneCoin, Top, TwoDoors and OrderIs.
+it('shows the remembered time calmly on a phone coin page, order form, Buy Bitcoin door and order sheet from the first moment', () => {
+  const at30s = NOON - 30_000,
+    at5m = NOON - 5 * MIN,
+    at23h = NOON - 23 * 60 * MIN;
+  const first = partial<First>({ visitor: true, skipped: false, visible: false, copies: false, skip: vi.fn(), back: vi.fn() });
+  for (const [at, clock] of [
+    [at30s, clockTime(at30s)],
+    [at5m, clockTime(at5m)],
+    [at23h, `29 Dec, ${clockTime(at23h)}`],
+  ] as const) {
+    const remembered: Known<Quote> = { is: 'old', value: figures, at };
+    const coin = draw(<PhoneCoin id="BTC" at={0} />, remembered);
+    expect(note()).toBe(`Prices of ${clock}`);
+    expect(box.querySelector('.c-aged')!.classList.contains('warn')).toBe(!isWaking());
+    coin.end();
+
+    const form = draw(<Top face={null} name="Long BTC" sub="" market="BTC-PERP" />, remembered);
+    expect(note()).toBe(`Prices of ${clock}`);
+    expect(box.querySelector('.c-aged')!.classList.contains('warn')).toBe(!isWaking());
+    form.end();
+
+    const doors = draw(<TwoDoors phone first={first} go={vi.fn()} />, remembered);
+    expect(box.querySelector('.ft-door-do small')?.textContent).toContain(`at ${clock}`);
+    doors.set({ is: 'known', value: figures, at: NOON });
+    expect(box.querySelector('.ft-door-do small')?.textContent).not.toContain('at ');
+    doors.end();
+
+    const order = draw((plug) => {
+      const orders = still(
+        known([partial<Order>({ id: 'o1', market: 'BTC-PERP', side: 'buy', kind: 'limit', price: '47000', size: '0.1', filled: '0' })]),
+      );
+      return (
+        <HouseIs.Provider value={partial<House>({ plug: { ...plug, orders }, open: vi.fn() })}>
+          <OrderIs id="o1" />
+        </HouseIs.Provider>
+      );
+    }, remembered);
+    expect(note()).toBe(`Prices of ${clock}`);
+    order.end();
+  }
 });

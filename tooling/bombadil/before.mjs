@@ -20,7 +20,8 @@ const beside = ({ states }, folder) =>
 
 /** The rows of walk/day/bombadil.mjs this change has to pass: none for most. */
 export async function picks(files, world = null) {
-  const code = files.filter((file) => PLAYED.test(file) && !SAYS_NOTHING.test(file) && existsSync(file));
+  const exists = world?.exists ?? existsSync;
+  const code = files.filter((file) => PLAYED.test(file) && !SAYS_NOTHING.test(file) && exists(file));
   const robot = files.some((file) => ROBOT.test(file));
   if (!code.length) return robot ? ['Phone', 'Money rooms'] : [];
   world ??= await load(process.cwd());

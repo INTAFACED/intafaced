@@ -1,5 +1,6 @@
 /** What the Savings room is made of, the same on a laptop and on the phone: what there is, the switch, what moved, and a bad day to try out. */
 import { useState, useSyncExternalStore, type FormEvent, type JSX } from 'react';
+import { savesFromOurs } from '../../../base/brought.ts';
 import { noBetter } from '../../../base/cents.ts';
 import { dollarsIn } from '../../../base/command/numbers.ts';
 import { cmp } from '../../../base/dec.ts';
@@ -28,14 +29,18 @@ import {
 } from './words.ts';
 import './savings.css';
 
+const never = (): (() => void) => () => undefined;
 export function useSavings(engine: SavingsPart) {
   const user = useSyncExternalStore(engine.owner.watch, engine.owner.read, engine.owner.read),
     wallet = useSyncExternalStore(engine.wallet.watch, engine.wallet.read, engine.wallet.read),
+    brought = useSyncExternalStore(engine.brought?.watch ?? never, () => engine.brought?.read() ?? null),
     answer = useLive(engine.now),
     one = useOne();
   return {
     user,
     wallet,
+    /** A wallet they brought is open, which signs nothing for savings: its name. */
+    brought,
     now: 'value' in answer ? answer.value : null,
     /** Since when nothing new has come. */
     old: answer.is === 'old' ? answer.at : null,
@@ -135,6 +140,8 @@ export function Acts(at: { is: Savings; engine: SavingsPart; now: SavingsNow }):
     </div>
   );
 }
+/** As long as somebody takes for the second press of a double one. */
+const AGAIN_MS = 600;
 /** One sum and one press. The same form changes the level later. */
 export function Level({ is, engine, now }: { is: Savings; engine: SavingsPart; now: SavingsNow }): JSX.Element {
   const on = now.state === 'on' || now.state === 'starting',
@@ -148,7 +155,7 @@ export function Level({ is, engine, now }: { is: Savings; engine: SavingsPart; n
     busy = is.busy !== null,
     go = (e: FormEvent): void => {
       e.preventDefault();
-      if (!fits || !changed || busy) return;
+      if (!fits || !changed || busy || is.brought) return;
       void is.press('on', () => engine.on({ keep, most: now.offers.most })).then((done) => done && type(null));
     };
   return (
@@ -171,9 +178,28 @@ export function Level({ is, engine, now }: { is: Savings; engine: SavingsPart; n
             : (firstMove(now, keep) ?? 'Wallet balance can’t be read right now.')}
       </p>
       {on ? null : <p className="rk-note">Maximum in savings: {brief(now.offers.most)}. We pay the network fees.</p>}
+      {is.brought ? <p className="rk-note">{savesFromOurs(is.brought)}</p> : null}
       <div className="sv-do">
-        {changed ? (
-          <button type="submit" className="press" disabled={!fits || busy || now.asOf === null || now.held !== null}>
+        {is.brought ? (
+          // A button of its own: as the same one it would become "Turn on savings" during this very press, and confirm it.
+          <button
+            key="open"
+            type="button"
+            className="press"
+            disabled={busy}
+            onClick={() =>
+              void is.press('open', async () => {
+                await engine.openOurs?.();
+                // The second press of a double one would fall on "Turn on savings".
+                await new Promise((resolve) => setTimeout(resolve, AGAIN_MS));
+                return null;
+              })
+            }
+          >
+            Open your INTAFACED wallet
+          </button>
+        ) : changed ? (
+          <button key="on" type="submit" className="press" disabled={!fits || busy || now.asOf === null || now.held !== null}>
             {is.busy === 'on'
               ? 'Saving…'
               : now.state === 'must_sign' || now.state === 'stopping'

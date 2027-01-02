@@ -367,6 +367,9 @@ const look = extract((state) => {
     canSpend,
     falseZero: hidden ? null : (falseZeros[0]?.[0] ?? null),
     free,
+    // Which of the exchange's figures these two were held against: what may leave, and the account without its coins.
+    leaving,
+    noCoins,
     review: review ? { label: review.ariaLabel, words: text(review).slice(0, 600) } : null,
     nonsense: /(?:^|[\s($:])(?:NaN|undefined|null|Infinity)(?=$|[\s),.%])|\[object Object\]/.exec(body)?.[0] ?? null,
     crashed: /Something went wrong|Unexpected Application Error/.exec(body)?.[0] ?? null,

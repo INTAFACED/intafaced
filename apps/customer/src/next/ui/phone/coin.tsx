@@ -38,6 +38,7 @@ import { useUnconnected, Why } from '../columns/state.tsx';
 import { useOfDays, useOnce, useSellUnread } from '../columns/state-move.tsx';
 import { coinRisks, known, type Page, leadsTo } from '../columns/trail.ts';
 import { Lens, Track } from '../glass/parts.tsx';
+import { useAge } from '../../base/prices.ts';
 import { Aged } from './aged.tsx';
 import { PhoneCandles } from './candles.tsx';
 import { Finger } from './finger.tsx';
@@ -115,7 +116,8 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
     late = useOnce(unlooked && sellable && !sells && !shut && !visitor && mine.is !== 'loading' && !p, id);
   const lo = known(usePart(plug.quote(a?.main ?? ''), (x) => x.low24h)),
     hi = known(usePart(plug.quote(a?.main ?? ''), (x) => x.high24h)),
-    day = usePart(plug.quote(a?.main ?? ''), (x) => x.change24h);
+    day = usePart(plug.quote(a?.main ?? ''), (x) => x.change24h),
+    aged = useAge(plug.quote(a?.main ?? ''));
   useLayoutEffect(() => {
     const sheet = page.current?.closest<HTMLElement>('.sh');
     if (!sheet || !large) return;
@@ -254,23 +256,26 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
         </div>
         <div className="c-now">
           <strong>{day.is === 'unknown' ? 'No price right now' : <RollPrice id={a.main} />}</strong>
-          {known(day) ? (
-            <small>
-              <MovedIn live id={a.main} />
-            </small>
+          <Aged
+            id={a.main}
+            told
+            or={
+              known(day) ? (
+                <small>
+                  <MovedIn live id={a.main} />
+                </small>
+              ) : null
+            }
+          />
+          {!aged && lo && hi ? (
+            <span>
+              <small>{priced(m, lo)}</small>
+              <Between id={a.main} />
+              <small>{priced(m, hi)}</small>
+            </span>
           ) : null}
-          <span>
-            {lo && hi ? (
-              <>
-                <small>{priced(m, lo)}</small>
-                <Between id={a.main} />
-                <small>{priced(m, hi)}</small>
-              </>
-            ) : null}
-          </span>
         </div>
         <SpreadRows plug={plug} markets={a.markets} />
-        <Aged id={a.main} told />
         <LateHere markets={a.markets} />
         <ScanHere markets={a.markets} />
         <ReadyHere markets={a.markets} review={(draft) => go(sure(draft))} />

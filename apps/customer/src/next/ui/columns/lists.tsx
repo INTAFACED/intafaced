@@ -1,4 +1,5 @@
-import { someRead } from '../../base/known.ts';
+import { NOT_YET, someRead } from '../../base/known.ts';
+import { useAge } from '../../base/prices.ts';
 import { useClosedList } from '../columns/closed-list.ts';
 import type { Selection } from '../../base/period.ts';
 /** The lists: what happened, what comes next, and one order. */
@@ -390,6 +391,7 @@ export function OrderIs({ id }: { id: string }): JSX.Element {
     [text, set] = useState<string | null>(null),
     b = o ? baseOf(plug, o.market) : '';
   const gone = useRecord(o ? null : id);
+  const age = useAge(o ? plug.quote(o.market) : NOT_YET);
   if (gone)
     return (
       <>
@@ -430,9 +432,13 @@ export function OrderIs({ id }: { id: string }): JSX.Element {
         }
         figure={<Price live id={o.market} />}
         more={
-          <>
+          age ? (
+            <span className={age.quiet ? 'c-aged' : 'c-aged warn'} role="status">
+              {age.say}
+            </span>
+          ) : (
             <MovedIn live id={o.market} />
-          </>
+          )
         }
       />
       <div className="body">

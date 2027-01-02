@@ -11,6 +11,12 @@ export const SENTENCES = {
     'Take a payment': 'Cobrar',
     'Your buyer scans one code. The dollars (USDC) land in your wallet.':
       'Tu cliente escanea un solo código. Los dólares (USDC) llegan a tu billetera.',
+    'A customer here wants to pay you': 'Un cliente quiere pagarte acá',
+    'A customer here wants to pay you {amount}': 'Un cliente quiere pagarte acá {amount}',
+    'You are paid in dollars (USDC), into your own wallet. You need no card machine.':
+      'Cobrás en dólares (USDC), en tu propia billetera. No necesitás un lector de tarjetas.',
+    'Open an account, then show the customer your code.': 'Abrí una cuenta y mostrale tu código al cliente.',
+    'Open an account': 'Abrir una cuenta',
     Amount: 'Importe',
     'Amount in dollars': 'Importe en dólares',
     'Use a positive amount with up to two decimal places.': 'Escribí un importe mayor que cero, con dos decimales como máximo.',
@@ -31,6 +37,11 @@ export const SENTENCES = {
     'Not now': 'Ahora no',
     'What your buyer sees': 'Lo que ve tu cliente',
     'Simulated money. Not a real payment.': 'Dinero simulado. No es un pago real.',
+    'Waiting for {name}. Confirm there.': 'Esperando a {name}. Confirmá ahí.',
+    '{name} still shows an older question. Reject that one, then confirm this.':
+      '{name} todavía muestra una solicitud anterior. Rechazala y después confirmá esta.',
+    '{name} still shows a question you went back from. A yes to it now does nothing.':
+      '{name} todavía muestra una solicitud de la que te saliste. Si la aprobás ahora, no pasa nada.',
   },
   /** The code, and what becomes of the sale, for whoever sells. */
   sale: {

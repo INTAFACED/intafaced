@@ -324,13 +324,13 @@ export async function sign(request: SignRequest, chainId: number, by?: string, l
 
 /**
  * The wallet they brought shows a question and waits for their yes. `older`: another one that nobody here waits for any more stands before it. `left`: they
- * went back from this one, and a page can't take it away there. Null: it is asked for nothing. Our own wallet asks in this page, so nobody has to be sent to it.
+ * went back from this one, and a page can't take it away there. `stays`: nobody can go back from it here. Null: it is asked for nothing. Our own wallet asks in this page, so nobody has to be sent to it.
  */
-type Asking = { readonly name: string; readonly older: boolean; readonly left?: true };
+type Asking = { readonly name: string; readonly older: boolean; readonly left?: true; readonly stays?: true };
 export const askingThem = cell<Asking | null>({ is: 'known', value: null, at: 0 });
 /** One question after another can be open at once, so each takes back only its own word. */
 function whileAsking(name: string, older: boolean, work: () => Promise<SignResult>, left?: AbortSignal): Promise<SignResult> {
-  let mine: Asking = { name, older };
+  let mine: Asking = { name, older, ...(left ? {} : { stays: true }) };
   const say = (value: Asking | null): void => askingThem.set({ is: 'known', value, at: Date.now() }),
     isMine = (): boolean => {
       const now = askingThem.read();

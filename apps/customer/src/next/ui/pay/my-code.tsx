@@ -14,7 +14,7 @@ export function nameIn(text: string, origin: string): string | null {
     is = text.trim();
   return is.toLowerCase().startsWith(start) ? (/^([a-z0-9_]{3,32})\/?$/i.exec(is.slice(start.length))?.[1] ?? null) : null;
 }
-function Square({ of, label }: { of: string; label: string }): JSX.Element | null {
+export function Square({ of, label }: { of: string; label: string }): JSX.Element | null {
   const code = useMemo(() => squareCode(of), [of]);
   if (!code) return null;
   const n = code.length;
