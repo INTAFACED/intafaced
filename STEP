@@ -1,12 +1,19 @@
-const pg=t.page;
-await pg.keyboard.press('Escape');
-if(!(await pg.locator('.workArea .chart canvas').first().isVisible())) await pg.getByText('Desk',{exact:true}).first().click();
-await pg.waitForSelector('.workArea .chart canvas',{timeout:40000}); await pg.waitForTimeout(3000);
-const r={long:await t.long('BTC',1000,{stop:undefined})}; 
-await pg.waitForTimeout(3000);
-const c=pg.locator('.workArea .chart canvas[role=application]').first(); const b=await c.boundingBox();
-const sent=[]; pg.on('request',q=>{if(q.method()==='POST'&&/order|submit|protect/i.test(q.url()))sent.push(new URL(q.url()).pathname)});
-const marks=()=>pg.evaluate(()=>[...document.querySelectorAll('.workArea .chart button')].map(e=>e.getAttribute('aria-label')||e.textContent).filter(x=>/stop|entry|profit|order/i.test(x)).slice(0,8));
-r.marks=await marks();
-await t.snap('money-position');
-print(JSON.stringify({r,b},null,1));
+const pg=t.page; const r={};
+const sent=[]; pg.on('request',q=>{if(q.method()==='POST'&&/order|submit|protect|cancel|modif/i.test(q.url()))sent.push(new URL(q.url()).pathname)});
+const marks=()=>pg.evaluate(()=>[...document.querySelectorAll('.workArea .chart button')].map(e=>e.getAttribute('aria-label')||'').filter(x=>/^(stop|entry|new|take|alert)/i.test(x)).slice(0,8));
+const dialog=()=>pg.evaluate(()=>[...document.querySelectorAll('dialog[open],[role=dialog]')].map(e=>e.innerText.replace(/\s+/g,' ').slice(0,260)));
+const pull=async(a,z)=>{await pg.mouse.move(...a); await pg.mouse.down(); await pg.mouse.move(...z,{steps:10}); await pg.mouse.up(); await pg.waitForTimeout(1200)};
+const s=[615,546];
+for (const d of await pg.getByRole('button',{name:'Done'}).all()) if(await d.isVisible()) {await d.click(); break}
+await pull(s,[615,520]); r.pulled=await dialog(); await t.snap('stop-pulled');
+await pg.keyboard.press('Escape'); await pg.waitForTimeout(900); r.escaped=[await dialog(),await marks()]; r.sentBefore=[...sent];
+// a drawing tool over the stop and the entry
+await pg.mouse.click(330,420); await pg.keyboard.press('Alt+t'); await pull([300,300],[590,480]); r.drew=[await dialog(),await marks(),[...sent]];
+await pg.keyboard.press('Control+z'); 
+// again, with a yes
+await pg.mouse.move(400,300); await pg.waitForTimeout(600);
+await pull(s,[615,524]); r.again=await dialog();
+await pg.keyboard.press('Enter'); await pg.waitForTimeout(4000); r.yes=[await dialog(),await marks(),sent];
+await t.snap('stop-moved');
+// an entry pulled up asks for a target; by keys
+print(JSON.stringify(r,null,1));
