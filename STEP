@@ -1,9 +1,4 @@
-const around = () => page.evaluate(() => [...new Set([...document.querySelectorAll('div,span,p,button,li')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.x > 250 && r.x < 880 && r.y > 115 && r.y < 300 && (e.innerText || '').length < 160 && /VWAP|O\s*[\d,]{4}/.test(e.innerText || ''); }).map(e => e.innerText.replace(/\s+/g, ' ')))]);
-await page.mouse.move(560, 500); await page.waitForTimeout(300); print('candle', await around());
-await page.mouse.click(560, 500, { button: 'right' }); await page.waitForTimeout(500);
-await page.getByText('VWAP from this candle', { exact: false }).filter({ visible: true }).first().click(); await page.waitForTimeout(1500);
-print(await t.snap('vwap'));
-for (const x of [552, 560, 569, 577, 660, 727]) { await page.mouse.move(x, 300); await page.waitForTimeout(250); print(x, JSON.stringify(await around())); }
-await page.mouse.move(700, 820); await page.waitForTimeout(300); print('last', await around());
-await page.keyboard.press('Escape');
-print(await page.evaluate(() => Object.keys(localStorage).filter(k => /draw/i.test(k)).map(k => [k, localStorage[k].slice(0, 400)])));
+await page.getByRole('button', { name: 'Draw', exact: true }).filter({ visible: true }).first().click(); await page.waitForTimeout(700);
+print(await t.snap('draw-menu'));
+print('menu', await page.evaluate(() => [...document.querySelectorAll('[role=menu],[role=dialog],dialog,[popover]')].filter(e => e.getBoundingClientRect().width).map(e => e.innerText.replace(/\s+/g, ' ').slice(0, 2500))));
+print(await page.evaluate(() => [...document.querySelectorAll('button,[role^=menuitem]')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.x > 250 && r.x < 1150 && r.y > 120 && r.y < 790; }).map(e => (e.getAttribute('role') || 'b') + ':' + (e.getAttribute('aria-label') || e.innerText).replace(/\s+/g, ' ')).join(' | ')));
