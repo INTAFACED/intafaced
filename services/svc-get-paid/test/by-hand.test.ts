@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import * as call from '@intafaced/get-paid-contract';
-import { createTestClient, createWalletClient, http, parseAbi, parseEther, type Hex } from 'viem';
+import { createTestClient, createWalletClient, encodeFunctionData, http, parseAbi, parseEther, type Hex } from 'viem';
 import { baseSepolia } from 'viem/chains';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { USD } from './support/chain.js';
@@ -126,4 +126,44 @@ it('a transfer that the network takes back counts nowhere', async () => {
   const now = await until('the service to see it', () => sold(seller, offer.code), { good: (s) => there || (s.undone?.length ?? 0) === 1 });
   // What was on its way may stand in the first new block. Then it is paid as before, and never twice.
   expect(now.came.length).toBe(there ? 1 : 0);
+});
+
+// Catches: one transfer that pays two sales, because its transaction stands at another place in the block that took the place of its own.
+it('a transfer that lands again in another block is the same one, and pays nothing a second time', async () => {
+  const [seller, buyer, rival] = [await w.person('spoons'), await w.stranger(100), await w.stranger(100)];
+  const [one, other] = [await sale(seller), await sale(seller)];
+  const [mine, before] = [await own(buyer), await own(rival)];
+  const call15 = { address: USD, abi: ERC20, functionName: 'transfer', args: [seller.wallet.address, usd(15)] } as const;
+  const raw = await mine.signTransaction(
+    await mine.prepareTransactionRequest({ to: USD, data: encodeFunctionData(call15), gas: 100_000n }),
+  );
+  const tx = await mine.sendRawTransaction({ serializedTransaction: raw });
+  const [came] = await loose(seller, one.code);
+  await w.ok(seller, call.BY_HAND_TAKE, says(one.code, came, 'paid'));
+  const first = await w.chain.read.getTransactionReceipt({ hash: tx });
+
+  await w.chain.automine(false);
+  await w.chain.replace(Number((await w.chain.read.getBlockNumber({ cacheTime: 0 })) - first.blockNumber) + 1);
+  const fee = (await w.chain.read.getGasPrice()) * 20n;
+  await before.writeContract({
+    address: USD,
+    abi: ERC20,
+    functionName: 'transfer',
+    args: [seller.wallet.address, usd(14)],
+    gas: 100_000n,
+    maxFeePerGas: fee,
+    maxPriorityFeePerGas: fee,
+  });
+  await mine.sendRawTransaction({ serializedTransaction: raw });
+  await w.chain.mine(1);
+  await w.chain.automine(true);
+  const again = await w.chain.read.waitForTransactionReceipt({ hash: tx, pollingInterval: 30 });
+  expect([first.logs[0]?.logIndex, again.logs[0]?.logIndex]).toEqual([0, 1]);
+
+  expect(await loose(seller, other.code)).toMatchObject([{ amount: '14' }]);
+  await w.finish();
+  await until('it to be final', () => sold(seller, one.code), { good: (s) => s.came[0]?.final === true });
+  expect(await loose(seller, other.code)).toMatchObject([{ amount: '14' }]);
+  for (const log of [0, 1, 2])
+    expect(await w.no(seller, call.BY_HAND_TAKE, says(other.code, { ...came!, log }, 'paid'))).toMatch(/over|not_found/);
 });

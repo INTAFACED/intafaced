@@ -67,7 +67,8 @@ export class ByHand {
         await tx`
           INSERT INTO loose (tx, log, block, block_hash, at, from_wallet, to_wallet, units)
           VALUES (${one.tx}, ${one.log}, ${one.block}, ${one.blockHash}, ${times.get(one.blockHash) ?? 0n}, ${one.from}, ${one.to}, ${one.units.toString()})
-          ON CONFLICT (tx, log) DO UPDATE SET block = excluded.block, block_hash = excluded.block_hash, at = excluded.at`;
+          ON CONFLICT (tx, to_wallet, log) DO UPDATE SET block = excluded.block, block_hash = excluded.block_hash, at = excluded.at,
+            from_wallet = excluded.from_wallet, units = excluded.units`;
       const last = to < head.final.number ? to : head.final.number;
       await tx`INSERT INTO loose_until (block) VALUES (${last}) ON CONFLICT (one) DO UPDATE SET block = greatest(loose_until.block, excluded.block)`;
     });
@@ -77,7 +78,7 @@ export class ByHand {
 /** No payment of ours sent it, nobody has said yet what it was for, and it didn't come from another wallet of theirs. */
 const isLoose = (db: Db, owner: string) => db`
   NOT EXISTS (SELECT 1 FROM payments p WHERE p.seen_tx = l.tx AND p.hand_tx IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.hand_tx = l.tx AND p.hand_log = l.log)
+  AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.hand_tx = l.tx AND p.to_wallet = l.to_wallet AND p.hand_log = l.log)
   AND NOT EXISTS (SELECT 1 FROM people u WHERE u.user_id = ${owner} AND u.wallet = l.from_wallet)
   AND NOT EXISTS (SELECT 1 FROM own_wallets w WHERE w.user_id = ${owner} AND w.wallet = l.from_wallet)`;
 
@@ -124,7 +125,7 @@ export async function takeByHand(
     await oneAtATime(tx, `offer:${offer.id}`);
     await oneAtATime(tx, `hand:${sent}:${log}`);
     const [known] = await tx<{ id: string; offer_id: string; agreed: boolean }[]>`
-      SELECT id, offer_id, agreed FROM payments WHERE hand_tx = ${sent} AND hand_log = ${log} AND owner = ${who.id}`;
+      SELECT id, offer_id, agreed FROM payments WHERE hand_tx = ${sent} AND to_wallet = ${offer.to_wallet} AND hand_log = ${log} AND owner = ${who.id}`;
     if (known?.offer_id === offer.id && known.agreed === (as === 'paid')) return { payment: known.id };
     if (known) throw over('You have said already what this money was for.');
     const [one] = await tx<LooseRow[]>`

@@ -561,6 +561,7 @@ const refusedUntil = instantSchema.nullish();
 /** Dollars that came to the wallet by themselves. `same`: exactly what this one costs. Which sale it was for only the seller says. */
 export const looseSchema = z.object({
   tx: z.string().regex(/^0x[0-9a-f]{64}$/),
+  /** Which one of that transaction's payments to this wallet. */
   log: z.number().int().nonnegative(),
   from: addressSchema,
   amount: sumSchema,
