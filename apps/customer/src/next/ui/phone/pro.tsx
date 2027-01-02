@@ -515,12 +515,7 @@ function Form({ m, page, since, side: seat, other }: FormProps & { side: Side; o
                   />
                 )}
               </div>
-              <Num
-                label={selected ? 'How much to close' : byLoss ? 'Loss' : 'Size'}
-                value={t.sizeText}
-                counts={t.sizeCounts}
-                set={typed}
-              />
+              <Num label={selected ? 'How much to close' : byLoss ? 'Loss' : 'Size'} value={t.sizeText} counts={t.sizeCounts} set={typed} />
               <small>
                 {v?.size
                   ? (selected ? t.closeIn : t.unit) === 'base'

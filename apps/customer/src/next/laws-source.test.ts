@@ -12786,7 +12786,6 @@ ui/pay/glass.tsx
   You , not in it → shares
   Your part → each
   amount=<LimitNear → amount
-  most=<Share → amount
   of=<Before → before
   off=<Hold → ready
   onChange=<input → target.value ×2 | target ×4
@@ -12838,7 +12837,6 @@ ui/pay/phone.tsx
   Sure() → waits
   You , not in it → shares
   amount=<LimitNear → amount
-  most=<ShareLine → amount
   of # is in# They ask for this → each
   of=<Before → before
   off=<Hold → ready
