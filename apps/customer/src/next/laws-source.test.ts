@@ -7972,6 +7972,9 @@ ui/desk/boxes/own-place.ts
 ui/desk/boxes/place.ts
   place() → style.left
 ui/desk/boxes/places.ts
+  .x → max#0:HALF | min#1:x
+  .y → max#0:HALF | min#1:y
+  =on → by
   =s → min·0.35
   =suits → min·1 ×2
   =tree → add#0:tree | add#1:id | add#2:spot | add#3:r | add#4:know
