@@ -529,10 +529,6 @@ export default {
   '{keeps}The refund leaves your wallet right away.': '{keeps}El reembolso sale de tu billetera al momento.',
   '{keeps}The refund leaves your wallet once this payment is confirmed. Keep the money there until then.':
     '{keeps}El reembolso sale de tu billetera cuando se confirme este pago. Deja el dinero ahí hasta entonces.',
-  'The refund is about to leave. Keep {sum} in your wallet until then.':
-    'El reembolso está a punto de salir. Deja {sum} en tu billetera hasta entonces.',
-  'The refund leaves once this payment is confirmed, in a few minutes. Keep {sum} in your wallet until then.':
-    'El reembolso sale cuando se confirme este pago, en unos minutos. Deja {sum} en tu billetera hasta entonces.',
   '{sum} in your wallet, {sum2} in Spending.': '{sum} en tu billetera, {sum2} en Spending.',
   'Not authorized yet': 'Aún sin autorizar',
   'Awaiting funds': 'Esperando fondos',

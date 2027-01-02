@@ -63,7 +63,6 @@ it('the seller says which sale it was, once, and it is paid for good only when t
   const id = randomUUID();
   const { toSign } = await w.ok(seller, call.BACKS_CREATE, { params: { id: first.payment }, body: { id, amount: '5', left: '15' } });
   await w.ok(seller, call.BACK_SIGN, { params: { id }, body: await w.signed(seller.wallet, toSign) });
-  await sends(seller, (await w.ok(seller, call.BACK_SEND, { params: { id } })).send);
   await until('the refund', () => sold(seller, one.code), { good: (s) => s.came[0]?.back === '5' });
   expect([await w.balance(seller), await w.balance(buyer)]).toEqual([usd(10), usd(90)]);
 });

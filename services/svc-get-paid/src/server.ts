@@ -61,8 +61,8 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
     logger: { level: env.LOG_LEVEL, serializers: { req: (req) => ({ method: req.method, route: req.routeOptions?.url }) } },
   });
   const network = await Network.open(settings.network);
-  // In practice nobody has to keep a key: a new one gets its coins from the network at each start.
-  const key = settings.keys.relayer ?? (settings.practice ? generatePrivateKey() : null);
+  // In practice nobody has to keep a key: a new one gets its coins from the network at each start. A file of keys that names none means none.
+  const key = settings.keys.relayer ?? (settings.practice && env.GET_PAID_KEY_FILE === undefined ? generatePrivateKey() : null);
   const relayer = key === null ? null : privateKeyToAccount(key);
   let practice: Practice | null = null;
   if (settings.practice) {

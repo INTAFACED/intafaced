@@ -1039,6 +1039,11 @@ export default {
     'Tu reembolso de {amount} sale solo en unos minutos, cuando el pago quede confirmado.',
   'Keep the app open.': 'Deja la app abierta.',
   'Your refund of {amount} is approved.': 'Tu reembolso de {amount} está aprobado.',
+  'Your refund of {amount} is approved and leaves by itself in a moment.':
+    'Tu reembolso de {amount} está aprobado y sale solo en un momento.',
+  'Your wallet has less than your refund of {amount}.': 'Tu billetera tiene menos que tu reembolso de {amount}.',
+  'It leaves by itself once the money is there.': 'Sale solo en cuanto el dinero esté ahí.',
+  'It leaves by itself in a moment.': 'Salen solos en un momento.',
   'You can send it around {time}, once the payment is confirmed.':
     'Puedes enviarlo alrededor de las {time}, cuando el pago quede confirmado.',
   'You can send it in a few minutes, once the payment is confirmed.': 'Puedes enviarlo en unos minutos, cuando el pago quede confirmado.',

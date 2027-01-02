@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { feesFor, lowerHex, messageOf, Places, type Noted, type NotedWaiting, type Pause } from '@intafaced/feature-kit';
+import { feesFor, lowerHex, messageOf, Places, Refusal, type Noted, type NotedWaiting, type Pause } from '@intafaced/feature-kit';
 import { keccak256, type Address, type Hex, type PrivateKeyAccount } from 'viem';
 import { fund, letGo } from './address.js';
 import { staleSeconds, type App } from './app.js';
@@ -280,6 +280,7 @@ export class Watch {
     // Whoever signed and never sent it loses the sale to the next one, whether or not anything here can send.
     await this.judgeLate(head);
     if (relayer === null) return;
+    await this.takeOver(head);
     let work: Promise<void> | undefined;
     try {
       await app.sql.begin(async (tx) => {
@@ -293,6 +294,18 @@ export class Watch {
       await work?.catch(() => undefined);
     }
     app.sends = await this.howItGoes();
+  }
+  private tookOver = false;
+  /**
+   * What sellers signed while nobody here could send is ours to send from now on. It names its amount and its wallet, and the token takes its number once,
+   * so one that the seller's own wallet has sent after all isn't paid twice.
+   */
+  private async takeOver(head: Head): Promise<void> {
+    if (this.tookOver) return;
+    await this.app.sql`
+      UPDATE payments SET own_send = false
+      WHERE kind = 'back' AND own_send AND signature IS NOT NULL AND outcome IS NULL AND seen IS NULL AND dead_at IS NULL AND valid_before > ${head.time}`;
+    this.tookOver = true;
   }
   private async inTurn(tx: Db, work: (still: () => Promise<void>) => Promise<void>): Promise<void> {
     let lost = false;
@@ -393,7 +406,7 @@ export class Watch {
           places,
           still,
           // What somebody takes back goes in any case: it keeps their money where it is.
-          may: async () => stops !== null || free(p),
+          may: async () => stops !== null || ((await free(p)) && (await this.isOpen(p))),
           /**
            * This row has the last word before anything goes out: never one that was stopped a moment ago, never at a price that has just been signed
            * anew, and never for somebody who went out of the group since the judge looked, or of whom the chat hasn't said for a while that they are in it.
@@ -474,6 +487,18 @@ export class Watch {
       await sql`UPDATE payments SET sent_at = now(), problem = 'unasked' WHERE id = ${p.id} AND outcome IS NULL AND seen IS NULL`;
       return false;
     };
+  }
+  /** With real money the founders name the sellers, also for what goes back. It is counted right before it leaves. */
+  private async isOpen(p: PaymentRow): Promise<boolean> {
+    if (p.kind !== 'back') return true;
+    try {
+      await this.app.gate.take({ id: p.id, seller: termsOf(p).from, units: BigInt(p.units) });
+      return true;
+    } catch (err) {
+      if (!(err instanceof Refusal)) throw err;
+      await this.app.sql`UPDATE payments SET sent_at = now(), problem = 'paused' WHERE id = ${p.id} AND outcome IS NULL AND seen IS NULL`;
+      return false;
+    }
   }
   /**
    * A month waits for a new yes, and what was signed for it stays written down, because the token would still take it. What was to go back, or on from an

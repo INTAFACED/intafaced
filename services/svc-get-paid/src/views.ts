@@ -40,6 +40,7 @@ import {
   isDearer,
   isGone,
   isIn,
+  isOurs,
   isUndone,
   isNearEnd,
   isOnlyOnce,
@@ -72,22 +73,25 @@ export function transactionOf(app: App, tx: `0x${string}` | null): Payment['tran
   const { explorer } = app.network.at;
   return tx === null ? null : { hash: tx, url: explorer === null ? null : `${explorer.replace(/\/$/, '')}/tx/${tx}` };
 }
+/** Handed to our own network by our sender, which took it. A wallet can have sent one to another network under the same name, so its word doesn't count. */
+const isOut = (b: PaymentRow): boolean => !b.own_send && b.sent_tx !== null && b.problem === null;
 /** So much of a payment went back, and so much is on its way back. */
 function backsOf(pay: PaymentRow, backs: readonly PaymentRow[]) {
   const mine = backs.filter((b) => b.back_of === pay.id);
   const open = mine.filter((b) => !isIn(b) && !isGone(b) && b.signature !== null);
   const own = open.filter((b) => b.own_send);
-  const alive = own.filter(isToSend);
+  const alive = open.filter((b) => (b.own_send ? isToSend(b) : isOurs(b) && !isOut(b)));
   const there = mine.filter(isIn);
   return {
     back: sumOf(there.map(cameUnits)),
-    coming: sumOf(open.filter((b) => !b.own_send).map((b) => BigInt(b.units))),
-    // Signed for the seller's own wallet to send. Nobody is told that it is on its way before the network shows it, and it goes back nowhere else meanwhile.
-    kept: sumOf(own.map((b) => BigInt(b.units))),
-    own: alive.at(-1) ?? own.at(-1) ?? null,
-    /** Signed before the payment is there for good. It leaves after that, and until then its seller can take it back. */
-    waiting: pay.outcome === null ? alive : [],
+    coming: sumOf(open.filter(isOut).map((b) => BigInt(b.units))),
+    // Signed, and our network hasn't got it. Nobody is told that it is on its way before, and it goes back nowhere else meanwhile.
+    kept: sumOf(open.filter((b) => !isOut(b)).map((b) => BigInt(b.units))),
+    own: own.findLast(isToSend) ?? own.at(-1) ?? null,
+    /** Signed, and it leaves by our sender or after the payment is there for good. Until the payment is, its seller can take it back. */
+    waiting: alive.filter((b) => pay.outcome === null || !b.own_send),
     agreed: sumOf(alive.map((b) => BigInt(b.units))),
+    backByUs: alive.every((b) => !b.own_send),
     // Only what nothing can take back has reached them, and a second part isn't there because the first one is.
     backAt: there.every((b) => b.outcome === 'paid')
       ? isoOr(there.map((b) => b.seen_at).reduce((a, b) => (a === null || (b !== null && b > a) ? b : a), null))
@@ -102,7 +106,7 @@ function paymentOf(app: App, p: PaymentRow, { verdict, backs }: { verdict: Verdi
     now: byCard ? 1n : verdict.at,
     sends: byCard || p.own_send || p.agreed || app.sends === 'on',
   });
-  const { back, coming, backAt, agreed } = backsOf(p, backs);
+  const { back, coming, backAt, agreed, backByUs } = backsOf(p, backs);
   return {
     id: p.id,
     how: p.how,
@@ -120,7 +124,7 @@ function paymentOf(app: App, p: PaymentRow, { verdict, backs }: { verdict: Verdi
     back: toAmount(back),
     backComing: toAmount(coming),
     backAt,
-    ...(isIn(p) && agreed > 0n ? { backAgreed: toAmount(agreed) } : {}),
+    ...(isIn(p) && agreed > 0n ? { backAgreed: toAmount(agreed), ...(backByUs ? { backByUs: true as const } : {}) } : {}),
     ...finalIn(app, p),
   };
 }
@@ -190,8 +194,11 @@ export async function groupOf(app: App, g: GroupRow): Promise<Group> {
   };
 }
 
-/** What goes back leaves from the seller's own wallet, sent by it, so no key of ours has any part in it. */
-export const sellerSends = ({ settings }: App): boolean => settings.GET_PAID_SENDS === 'buyer';
+/**
+ * The seller signs what goes back, and that names the exact amount and the wallet it goes to. Whoever hands it to the network can change none of it, so
+ * ours does where we have a sender, which pays the fee and holds nobody's money. Only without one the seller's own wallet has to send it too.
+ */
+export const sellerSends = ({ settings, sends }: App): boolean => settings.GET_PAID_SENDS === 'buyer' && sends === null;
 /** Whoever pays this without an account sends it themselves. Later months are only ever ours to send: nobody opens their wallet for each. */
 export const theySend = ({ settings }: App, { kind }: Pick<OfferRow, 'kind'>): boolean =>
   settings.GET_PAID_SENDS === 'buyer' && kind !== 'member';
@@ -540,7 +547,15 @@ export const cameOf = (app: App, { w, p, at, back, coming, kept, own, waiting, b
   ...(sellerSends(app) && p.how === 'wallet' ? { ownBack: true as const } : {}),
   // Before the payment is there for good there is nothing to send, only what waits for that.
   toSend: own !== null && waiting.includes(own) ? null : toSendOf(app, own),
-  ...(waiting.length === 0 ? {} : { waiting: waiting.map((b) => ({ back: b.given ?? b.id, amount: toAmount(BigInt(b.units)) })) }),
+  ...(waiting.length === 0
+    ? {}
+    : {
+        waiting: waiting.map((b) => ({
+          back: b.given ?? b.id,
+          amount: toAmount(BigInt(b.units)),
+          ...(b.problem === 'money' ? { short: true as const } : {}),
+        })),
+      }),
   ...finalIn(app, p),
 });
 
@@ -775,7 +790,11 @@ function needsOf(
     // One that they only looked at, or cancelled, says nothing about what became of the others.
     const told = (b: PaymentRow) => b.no_code !== CANCELLED && (b.signature !== null || b.dead_at !== null);
     const last = w.backs.filter((b) => b.back_of === p.id && told(b)).at(-1);
-    const kept = last && (last.own_send && isGone(last) ? { words: 'your wallet never sent it' } : givenUp(last));
+    const kept =
+      last &&
+      (isGone(last) && last.signature !== null
+        ? { words: last.own_send ? 'your wallet never sent it' : 'it couldn’t be sent in time' }
+        : givenUp(last));
     if (kept && back + coming + ready < cameUnits(p))
       needs.push({
         what: 'back',

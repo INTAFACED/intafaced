@@ -5080,7 +5080,6 @@ live/rooms/get-paid/book-file.ts
 live/rooms/get-paid/index.ts
   () staysFor#0 → size
   .amount → amount ×4
-  .backComing → add#0:backComing | add#1:toSend.amount
   .done → done ×9
   .id → sold
   .network → value ×7 | done
@@ -5088,7 +5087,7 @@ live/rooms/get-paid/index.ts
   .says → done.says | done
   .to → leader.wallet ×2 | leader ×2 | to
   .toSign → done | max·1 | max#1:months
-  .value → value ×3
+  .value → value ×2
   =backFor → done
   =buy → done | amount
   =came → done
@@ -5097,6 +5096,7 @@ live/rooms/get-paid/index.ts
   =going → add#0:back ×2
   =handOver → done
   =into → value
+  =just → value
   =kept → amount
   =leader → trading.leader | value.trading | value
   =leavesByItself → from ×2
@@ -5110,7 +5110,6 @@ live/rooms/get-paid/index.ts
   =signOffer → done
   =stop → done
   =to → wallet
-  =until → value
   =withWallet → done
   sale:# → done
 live/rooms/get-paid/web.ts
@@ -14042,6 +14041,7 @@ ui/rooms/get-paid/receipt.tsx
   =canTrade → wallet
   =leaving → leaving
   =left → left
+  Cancel the refund of # → amount
   From wallet → wallet ×2
   From → from | amount
   Invoice → to
@@ -15736,7 +15736,7 @@ live/rooms/card/stop.ts → 1 | 2
 live/rooms/card/try.ts → 0 | 2
 live/rooms/fees/index.ts → 3 | 2
 live/rooms/get-paid/get-paid.feature.ts → 0 | 2
-live/rooms/get-paid/index.ts → 23 | 18
+live/rooms/get-paid/index.ts → 19 | 16
 live/rooms/get-paid/web.ts → 0 | 1
 live/rooms/group/index.ts → 12 | 17
 live/rooms/group/page.ts → 0 | 6

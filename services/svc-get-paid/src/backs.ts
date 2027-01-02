@@ -12,7 +12,7 @@ import { paidWallet, refundsFrom } from './paid-into.js';
 import { isOverdue, notFrozen, type Who } from './people.js';
 import { early, saidNo, unseen } from './promises.js';
 import { keepUp, oneAtATime, seenNow, withMoney } from './purse.js';
-import { CANCELLED, cameUnits, isGone, isIn, isToSend, termsOf, type PaymentRow } from './rows.js';
+import { CANCELLED, cameUnits, isGone, isIn, isOurs, isToSend, termsOf, type PaymentRow } from './rows.js';
 import { stir } from './shop-door.js';
 import { backOf, sellerSends } from './views.js';
 
@@ -79,7 +79,7 @@ export async function createBack(
         throw new Refusal('get_paid.back_cents', 'A sale goes back in whole cents. Nothing was sent.');
       await enough(units);
       const id = ownId(who.id, asked.id);
-      if (ownSend) await app.gate.check({ id, seller: from, units });
+      await app.gate.check({ id, seller: from, units });
       // Before the payment is there for good they sign it all the same. It stays here until then, and nobody is handed it (`sendBack`).
       const lasts = !ownSend ? DAY : pay.outcome === 'paid' ? READY : WAITS;
       const [last] = await tx<{ n: number }[]>`
@@ -151,7 +151,8 @@ export async function sendBack(app: App, who: Who, id: string): Promise<{ back: 
     const now = await mine(app.sql, who, id);
     return { back: await backOf(app, now.back, now.pay), send };
   };
-  if (isIn(back)) return said(null);
+  // Our sender takes it there by itself, also where a page of before still asks for it.
+  if (isIn(back) || isOurs(back)) return said(null);
   // A no that came while they waited has thrown the signature away.
   if (!isSigned(back)) throw (first.back.asks ? saidNo(back.no_code) : null) ?? over('There is nothing to send here.');
   if (!isToSend(back) || isGone(pay)) throw over('This refund is over. Nothing was sent. Start it again.');
