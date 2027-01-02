@@ -1,6 +1,3 @@
-globalThis.me = await kit.openTester({ size: 'laptop', shotName: (x) => `me-${x}.webp` });
-me.who = kit.freshTester();
-await me.page.goto('/');
-await me.page.waitForTimeout(1500);
-await me.snap('01');
-return me.who.email + ' ' + me.who.password;
+const s = Date.now();
+await me.page.getByText('Money', { exact: true }).first().click({ timeout: 8000 });
+const e = Date.now()-s; await me.page.waitForTimeout(700); await me.snap('02'); return e;
