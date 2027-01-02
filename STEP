@@ -1,6 +1,3 @@
-const base=new URL(page.url()).origin;const seen=new Set();page.on('request',r=>{const u=new URL(r.url());if(u.pathname.endsWith('/together'))u.searchParams.getAll('ask').forEach(x=>seen.add(x.split('?')[0]))});
-const look=async(p,n,ms=4500)=>{await page.goto(base+p,{waitUntil:'commit'});await page.waitForTimeout(ms);return (await page.evaluate(()=>document.body.innerText)).replace(/\s+/g,' ').replace(/^.*?Desk |^.*?(?=Trading account)/,'').slice(0,n)};
-for(const a of ['balances','positions','orders/open']){const h=await t.holdBack(a,{fail:503});
- print('##',a);print('H:',await look('/home',330));print('M:',await look('/money',420));print('D:',await look('/trade/futures?symbol=BTC-PERP',170));
- try{await h.letGo()}catch(e){print('letGo',e.message.slice(0,150))}}
-print([...seen].join(' | '));
+const base=new URL(page.url()).origin;const T=()=>page.evaluate(()=>document.body.innerText.replace(/\s+/g,' ').replace(/^.*?Desk /,'').slice(0,520));
+for(const s of ['/venue/status','/protectedAccount']){const re=new RegExp(s);const f=x=>x.fulfill({status:503,contentType:'application/json',body:'{}'});const m=u=>re.test(u.pathname);await page.route(m,f);
+await page.goto(base+'/money',{waitUntil:'commit'});for(const w of [6000,9000]){await page.waitForTimeout(w);print(s,w,await T())}await page.unroute(m,f)}
