@@ -1,5 +1,6 @@
-const p = ph2.page; await p.waitForTimeout(5000); const r=[];
-await ph2.snap('33-es-home');
-r.push((await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1800));
-r.push((await p.locator('button:visible').allInnerTexts()).join(' | ').replace(/\n/g,' ').slice(0,900));
+const p = ph2.page; const r=[];
+await p.locator('button:visible',{hasText:/^Irme$/}).first().click({timeout:8000}); await p.waitForTimeout(5000);
+await ph2.snap('34-es-walk-away');
+const d = p.locator('[role=dialog]:visible');
+r.push(((await d.count()) ? (await d.allInnerTexts()).join(' // ') : await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500));
 return r.join('\n');
