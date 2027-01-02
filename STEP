@@ -1,11 +1,7 @@
 const tp = await open('phone'); const ph = tp.page;
-await ph.getByRole('button', { name: 'Long', exact: true }).click(); await ph.waitForTimeout(1500);
 const errors = []; ph.on('pageerror', e => errors.push(e.message));
 const b = async () => await ph.getByText(/went wrong|Not an exact amount/i).count();
-const size = ph.getByRole('textbox', { name: 'Size', exact: true });
-if (await size.count()) await size.fill('300');
-const box = ph.getByRole('checkbox', { name: 'Trailing stop' });
-if (await box.count() && !(await box.isChecked())) await box.click();
-await ph.waitForTimeout(800);
-const sel = ph.locator('select:has(option[value="quote"])').filter({ has: ph.locator('option', { hasText: /^\$$|USDC/ }) });
-print(await ph.locator('select').evaluateAll(x => x.map(s => [s.getAttribute('aria-label'), s.value, [...s.options].map(o=>o.value+':'+o.text).join(',').slice(0,120)])));
+await ph.locator('select[aria-label="Distance in"]').selectOption('price'); await ph.waitForTimeout(800);
+const f = ph.getByRole('textbox', { name: /Stop loss distance/ });
+for (const v of ['', 'h', '12,5168.3', '-', '.', '3']) { await f.fill(v); await ph.waitForTimeout(600); print('v=' + v, { reads: await f.inputValue(), broke: await b(), errors: errors.slice(-2), lines: await ph.getByText(/price since/).allTextContents() }); if (v === '') await tp.snap('p12-pro-empty'); }
+await tp.snap('p13-pro-3');
