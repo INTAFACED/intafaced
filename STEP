@@ -1,22 +1,13 @@
-const confirm = page.getByRole('button', { name: /^Confirm buy BTC/ });
-if (await confirm.isVisible().catch(()=>false)) await confirm.click();
-await page.waitForTimeout(9000);
-const d = await page.getByRole('dialog').last().innerText().catch(()=>'none');
-await t.snap('spread-sent');
-await page.getByRole('button', { name: /^(Dismiss|Done)/ }).last().click({ timeout: 3000 }).catch(() => {});
-await page.getByRole('button', { name: 'Close search' }).click({ timeout: 1000 }).catch(() => {});
-await t.go('/home');
-await page.waitForTimeout(4000);
-await t.snap('home-spread');
-const home = await page.locator('.home .coming:visible').innerText().catch(e=>String(e));
 const out = {};
+out.home = await page.locator('.home .coming:visible').innerText().catch(e=>String(e));
 for (const q of ['what do i have open', 'my orders']) {
+  await page.getByRole('button', { name: 'Close search' }).click({ timeout: 1000 }).catch(() => {});
   await page.keyboard.press('Control+k');
-  const input = page.getByRole('combobox', { name: 'Search, trade or do anything' });
+  const input = page.getByRole('combobox', { name: /^Search/ }).last();
   await input.fill(q);
   await page.waitForTimeout(3000);
   out[q] = (await page.locator('.found, .inkbody').filter({ visible: true }).last().innerText()).slice(0, 700);
   await t.snap('search-' + q.split(' ')[0]);
-  await page.getByRole('button', { name: 'Close search' }).click({ timeout: 2000 }).catch(() => {});
 }
-return { d: d.slice(-500), home, out };
+await page.keyboard.press('Escape');
+return out;
