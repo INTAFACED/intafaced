@@ -14,7 +14,7 @@ import type { Also, AlsoRun } from '../../plug/also.ts';
 import type { WalletOrder } from '../../plug/from-wallet.ts';
 import type { PayItem } from '../../plug/pay.ts';
 import type { Asset, Board, Figures, Found, MarketsPart } from '../../plug/markets.ts';
-import type { Activity, Day, Line, Money, Results, Sums, Way } from '../../plug/money.ts';
+import type { Activity, Day, Gap, Line, Money, Results, Sums, Way } from '../../plug/money.ts';
 import type {
   Account,
   Change,
@@ -153,6 +153,27 @@ it('answers with the same last tenth as Home and never offers a remembered balan
   expect(title({ ...plug, account: staleRows(account) }, 'how much money do i have')).toMatch(/^What you had (at|on) .+: \$3\.00$/);
   expect(title(plug, 'how much money do i have')).toBe('You have $3.00');
   expect(title(plug, 'how much money do i have in my wallet')).toContain('can’t be read');
+});
+
+// Catches: "You have $X" as the whole while a wallet of theirs that isn't open couldn't be read, and lines that fall short of the total (review of #23057).
+it('tells what lies in their other wallets, and never calls it all while one of them is unread', () => {
+  const one = plugWith('1', {});
+  const gap: Gap = { id: 'wallet-at-0x9', where: 'wallet', words: 'Your wallet 0x9 couldn’t be read', asset: null, amount: null, since: 0 };
+  const at = (missing: readonly Gap[], wallet: string | null) => ({
+    ...one,
+    account: live(partial<Account>({ everything: '20', here: '8', equity: '8', free: '8' })),
+    money: partial<Money>({
+      ...one.money,
+      gaps: live([]),
+      missing: live(missing),
+      elsewhere: live([{ address: '0x9', ours: true, wallet, trading: '12' }]),
+    }),
+  });
+  const answer = (plug: Plug) => asked(plug, 'how much money do i have', false)!;
+  expect(answer(at([], '0')).title).toBe('You have $20.00');
+  expect(answer(at([], '0')).lines).toContainEqual(expect.objectContaining({ words: 'Trading of your INTAFACED wallet', text: '$12.00' }));
+  expect(answer(at([gap], null)).title).not.toContain('You have');
+  expect(answer(at([gap], null)).lines).toContainEqual(expect.objectContaining({ words: 'INTAFACED wallet', text: 'not read' }));
 });
 
 // Catches: "You own no Bitcoin. From your own account, as it is now." to somebody with 0.049 BTC in trading, and the wallet's 0.00091 ETH told as all of theirs,

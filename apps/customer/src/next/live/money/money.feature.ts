@@ -7,7 +7,7 @@ export default {
   never: [
     'A screen adds no figure itself.',
     'Money between two own places counts once.',
-    'The total is the same whichever wallet is open.',
+    'One total, whatever they trade from.',
     'What is borrowed never counts as theirs.',
     'What waits for a bill or a card purchase is never told as kept by the bank.',
     'What a stop or margin needs can’t leave unnoticed.',

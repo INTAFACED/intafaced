@@ -764,7 +764,6 @@ export function MoneyRoom(): JSX.Element {
         {elsewhere.flatMap(linesElsewhere).map((x) => (
           <Line
             key={x.id}
-            className="place"
             to={{ k: 'worth' }}
             face={<Sign of="wallet" />}
             name={x.name}

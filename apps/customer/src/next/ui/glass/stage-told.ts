@@ -66,6 +66,8 @@ import {
 import { unreadHere, walletHas } from '../columns/can.ts';
 import { nameOf as walletOrder, underOf, walletSays } from '../from-wallet/words.ts';
 import { EVERY, fullDay, withOf } from '../pay/words.ts';
+import { linesElsewhere } from '../columns/beside.tsx';
+import { missingOf } from '../../base/elsewhere.ts';
 import { SOME, hadWords, leftOut, whyNow } from '../columns/state.tsx';
 import { NO_TAX_SUM } from '../../base/tax-words.ts';
 import { NO_YEAR, yearLacks, yearLines } from '../columns/taxes.tsx';
@@ -468,7 +470,8 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     last = drawn.is === 'old' ? drawn.value.everything : undefined,
     equity = accountAmount(account, 'equity'),
     total = account.everything && !isOld(plug.account) ? account.everything : null,
-    unread = total ? unreadHere(plug).filter((g) => !g.aside) : [],
+    unread = total ? unreadHere(plug, undefined, missingOf(plug)).filter((g) => !g.aside) : [],
+    others = total ? (known(plug.money?.elsewhere?.read()) ?? []).flatMap(linesElsewhere) : [],
     // the last total stands with its time, and never as what there is now
     no = last ? null : notSure('balances', plug.account);
   if (no) return no;
@@ -484,6 +487,7 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       ...places.map((p) =>
         says(`${p.name}${p.aside ? NOT_COUNTED : ''}`, p.read !== 'known' || read?.is === 'old' ? NOT_READ : usd(p.value, false)),
       ),
+      ...others.map((one) => says(one.name, one.amount === null ? NOT_READ : usd(one.amount, false))),
       ...(did
         ? [gain(`Your trading account, ${sinceWords(did) ?? 'in 24 hours'}`, madeBy(did))]
         : day.is === 'old' || day.is === 'known'
