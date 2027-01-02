@@ -71,13 +71,10 @@ export function EditMarkets({ page, edit }: Edits): JSX.Element {
       })
       .sort((a, b) => Number(b.tier === EXACT) - Number(a.tier === EXACT) || a.tier - b.tier || b.volume - a.volume)
       .slice(0, SHOWN);
-  const add = (id: MarketId, from: HTMLElement): void =>
-    landAfter(
-      from,
-      edit.change('markets', { markets: [...page.markets, id] }).then((stands) => {
-        if (stands) type('');
-      }),
-    );
+  const add = (id: MarketId): Promise<void> =>
+    edit.change('markets', { markets: [...page.markets, id] }).then((stands) => {
+      if (stands) type('');
+    });
   return (
     <Box
       title="Markets"
@@ -102,14 +99,14 @@ export function EditMarkets({ page, edit }: Edits): JSX.Element {
               spellCheck={false}
               onChange={(e) => type(e.target.value)}
               onKeyDown={(e) => {
-                if (pressedEnter(e) && found[0]) add(found[0].m.id, e.currentTarget);
+                if (pressedEnter(e) && found[0]) landAfter(e.currentTarget, add(found[0].m.id));
               }}
             />
           </label>
           {found.length ? (
             <div className="gp-found" role="group" aria-label="Markets to add">
               {found.map(({ m }) => (
-                <button key={m.id} type="button" disabled={edit.busy !== null} onClick={(e) => add(m.id, e.currentTarget)}>
+                <button key={m.id} type="button" disabled={edit.busy !== null} onClick={(e) => landAfter(e.currentTarget, add(m.id))}>
                   <Face of={m.base} />
                   <b>{m.base}</b>
                   <small>
