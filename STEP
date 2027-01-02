@@ -1,0 +1,6 @@
+await t.long('BTC', 1000);
+await page.evaluate(() => localStorage.setItem('if.speech', 'es')); await page.goto('https://app.local-test.invalid/home'); await page.waitForLoadState('load'); await new Promise((r) => setTimeout(r, 2500));
+for (const [i, w] of ['compra 100 dólares de eth con stop 2%', 'long eth 100 dólares stop 2%', 'compra 1.500 sol', 'pon el stop de btc en la entrada', 'cierra la mitad de btc', 'envía 1.000 a mara', 'retira 1.000,50', 'avísame cuando btc llegue a 200.000', 'vende todo mi eth', 'compra casa'].entries()) {
+  let a; try { a = await t.ask(w); } catch (e) { a = 'ERR ' + e.message; }
+  print(w, '=>', String(a).slice(0, 330)); if (i < 4) await t.snap('es-' + i); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+}
