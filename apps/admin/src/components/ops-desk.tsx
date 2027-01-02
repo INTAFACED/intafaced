@@ -9,7 +9,7 @@ import { DeskSectionSet } from '@/components/desk-section-set';
 import { KycDocumentOpen } from '@/components/kyc-document-open';
 import { KycSelfieDecide } from '@/components/kyc-selfie-decide';
 import { KycApprove } from '@/components/kyc-approve';
-import { ShopAlarmSettle } from '@/components/shop-alarm-settle';
+import { rowCanBeSettled, ShopAlarmSettle } from '@/components/shop-alarm-settle';
 import type { Part } from '@/lib/part';
 import { fetchDesk } from '@/lib/ops-desk/browser';
 import { DESKS } from '@/lib/ops-desk/catalog';
@@ -117,6 +117,8 @@ export interface ListViewProps {
   readonly openKey: string | null;
   readonly onOpen: (key: string | null) => void;
   readonly asOf?: string;
+  /** The row this page is about: it stays open. */
+  readonly pinned?: string;
 }
 
 function ExportCsv({ spec, data, asOf }: { spec: ReadSpec; data: Extract<ReadData, { shape: 'list' }>; asOf: string }) {
@@ -138,7 +140,7 @@ function ExportCsv({ spec, data, asOf }: { spec: ReadSpec; data: Extract<ReadDat
   );
 }
 
-export function ListView({ spec, data, ctx, openKey, onOpen, asOf }: ListViewProps) {
+export function ListView({ spec, data, ctx, openKey, onOpen, asOf, pinned }: ListViewProps) {
   if (data.rows.length === 0) {
     return (
       <p className="dk-muted" data-testid="list-empty">
@@ -163,7 +165,8 @@ export function ListView({ spec, data, ctx, openKey, onOpen, asOf }: ListViewPro
         <tbody>
           {data.rows.map((row) => {
             const key = `${spec.id}:${row.id}`;
-            const open = openKey === key;
+            const open = pinned === row.id || openKey === key;
+            const more = pinned !== row.id && (!spec.cards || detailCells(spec, row).length > 0 || rowCanBeSettled(row));
             return (
               <RowFragment key={row.id} columns={head.length + 1} open={open} detail={<DetailPanel spec={spec} row={row} ctx={ctx} />}>
                 {tableCells(row).map((c) => (
@@ -177,9 +180,11 @@ export function ListView({ spec, data, ctx, openKey, onOpen, asOf }: ListViewPro
                   </td>
                 ))}
                 <td>
-                  <button type="button" className="adm-btn dk-thumb" aria-expanded={open} onClick={() => onOpen(open ? null : key)}>
-                    {open ? 'Close' : 'Open'}
-                  </button>
+                  {more && (
+                    <button type="button" className="adm-btn dk-thumb" aria-expanded={open} onClick={() => onOpen(open ? null : key)}>
+                      {open ? 'Close' : 'Open'}
+                    </button>
+                  )}
                 </td>
               </RowFragment>
             );
@@ -190,9 +195,11 @@ export function ListView({ spec, data, ctx, openKey, onOpen, asOf }: ListViewPro
   );
   return (
     <div className="dk-stack" data-testid="list">
-      <p className="dk-muted" data-testid="list-count">
-        {rowCountText(data.rows.length, data.pageFull, spec.page, data.nextCursor !== undefined)}
-      </p>
+      {pinned === undefined && (
+        <p className="dk-muted" data-testid="list-count">
+          {rowCountText(data.rows.length, data.pageFull, spec.page, data.nextCursor !== undefined)}
+        </p>
+      )}
       {asOf !== undefined && <ExportCsv spec={spec} data={data} asOf={asOf} />}
       {spec.collapsed ? (
         <details data-testid="list-collapsed">

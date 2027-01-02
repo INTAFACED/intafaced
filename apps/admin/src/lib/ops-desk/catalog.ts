@@ -59,14 +59,7 @@ export const SHOP_ALARMS: ReadSpec = {
     text('againWhy', 'Not settled after all, because', { nullable: true, detail: true }),
     text('againByName', 'Said by', { nullable: true, detail: true }),
     text('againBy', 'Said by (account id)', { nullable: true, under: 'againByName' }),
-    text('ends', 'Left to do here', {
-      detail: true,
-      words: {
-        settle: 'Settle it once it is sorted out',
-        open: 'Nothing, unless it isn’t settled after all',
-        none: 'Nothing',
-      },
-    }),
+    text('ends', 'Who ends it', { unseen: true, words: { settle: 'Somebody here', open: 'Settled by somebody here', none: 'Itself' } }),
   ],
   emptyText: 'No alarm about paying shops has been raised.',
   forbiddenText: FORBID_BANK_OPS,
