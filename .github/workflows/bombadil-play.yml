@@ -88,7 +88,7 @@ jobs:
         run: |
           echo .walk >> .git/info/exclude
           mkdir .walk
-          jq -nc '{app: env.GITHUB_SHA, first: true, ownPrices: true, day: "bombadil"}' > .walk/START
+          jq -nc '{app: env.GITHUB_SHA, first: true, ownPrices: true, likeReal: true, day: "bombadil"}' > .walk/START
           node tooling/walk/machine.mjs settings | tee -a "$GITHUB_ENV"
       - name: Build
         env:

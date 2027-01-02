@@ -1,6 +1,6 @@
 # Bombadil: a tester that never gets tired
 
-It uses the whole app by itself on GitHub's free machines, with TEST money, hundreds of presses a minute, in an order nobody would think of. While it does, prices jump, answers get lost, the line is cut and the same person trades on another device. All the time it compares what the desk says with what the exchange holds. What it finds comes back as the shortest list of presses that shows it. No AI takes part, so a night costs nothing.
+It uses the whole app by itself on GitHub's free machines, with TEST money, hundreds of presses a minute, in an order nobody would think of. While it does, prices jump, orders fill bit by bit, answers get lost, the line is cut, a trade ends while nobody can hear it, and the same person trades on another device. All the time it compares what the desk says with what the exchange holds. What it finds comes back as the shortest list of presses that shows it. No AI takes part, so a night costs nothing.
 
 ```sh
 node tooling/bombadil/bombadil.mjs --branch <pushed branch>   # your change, about 9 minutes
@@ -41,6 +41,8 @@ A step without a button (`price: BTC, 1.1`, `lost answer`, `elsewhere closes`) i
 
 ## What catches you out
 
+- The exchange in a game is as rough as the real one: a stop sent with an order works only once that has filled whole, so our own service has to cover the parts. On the beta the exchange does that itself, and `--like-beta` plays it so. The switch (`TEST_VENUE_LIKE_REAL`) reaches only an exchange on made-up prices.
+- `fills half, nothing there` in the weather of a report means that the step came and no order waited. Only `done` and `with a stop` were a test.
 - `rules.ts` may export only rules and the one list of `actions`. Its `extract` runs in the page and can't wait for an answer, so what the exchange holds is fetched beside it by [ears.js](ears.js).
 - In the money rooms the person's own wallet signs by itself, as on the beta, so the robot really moves TEST dollars. A transfer is on its way for some 15 seconds, and `slow chain` makes that half a minute: `onItsWayOnce` judges only then. What left is read off the chain and the exchange ([moved.mjs](moved.mjs)), never off the browser. A double that hides behind a second payment of the same amount to the same address, which never left, goes unseen.
 - Where two people share a browser each has things only they have: a name, a wallet, an alert, a level on the chart and an amount they type ([play.mjs](play.mjs)). `nothingOfAnother` looks for those of the other one in every text and field, and in what is painted on a chart. Something new that belongs to one person needs a mark there, or the robot can't know it. `own …` in the report says which of them it ever saw of whoever was in: what it never sees there it couldn't find under the next one either.

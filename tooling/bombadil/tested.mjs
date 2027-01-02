@@ -19,6 +19,7 @@ export const RULES = {
   talliesAreReal: { is: 'The number beside Positions is not how many trades are open', private: true, as: 'tallies', in: ['desk'] },
   ordersAreReal: { is: 'The waiting orders on the desk are not those at the exchange', private: true, as: 'orders' },
   stopsAreReal: { is: 'A stop on the desk is not the one at the exchange', private: true, as: 'stops' },
+  goneIsGone: { is: 'A trade that ended while the line was cut still stands there', private: true, as: 'gone' },
   availableIsReal: { is: 'Available is not what the exchange lets them use', private: true, as: 'free', in: ['desk', 'phone'] },
   worthIsReal: { is: 'What the account is worth is not what the exchange says', private: true, as: 'worth' },
   walletIsReal: { is: 'The dollars in their own wallet are not those on the chain', private: true, as: 'wallet', in: ['money'] },
@@ -76,7 +77,15 @@ export const RULES = {
 };
 
 /** The rules of trading that have nothing to judge where somebody only looks after their money. */
-const TRADING = ['positionsAreReal', 'ordersAreReal', 'stopsAreReal', 'reviewedIsSent', 'sentOnlyAfterYes', 'sentWithStopHasStop'];
+const TRADING = [
+  'goneIsGone',
+  'positionsAreReal',
+  'ordersAreReal',
+  'stopsAreReal',
+  'reviewedIsSent',
+  'sentOnlyAfterYes',
+  'sentWithStopHasStop',
+];
 export const belongs = (rule, place, two = false) => {
   const { in: only } = RULES[rule];
   if (two && only?.includes('two')) return true;
@@ -88,7 +97,8 @@ const MET = {
   positionsAreReal: (l) => l.positions && some(l.truth?.positions),
   ordersAreReal: (l) => l.orders && some(l.truth?.orders),
   talliesAreReal: (l) => l.tallies?.positions !== null && some(l.truth?.positions),
-  stopsAreReal: (l) => l.positions?.some((p) => p.stop) && l.truth?.orders.some((o) => o.role === 'stop_loss' && !o.waits),
+  stopsAreReal: (l) => l.positions?.some((p) => p.stop) && l.truth?.orders.some((o) => o.role === 'stop_loss' && o.reduceOnly && !o.waits),
+  goneIsGone: (l) => l.positions && some(l.truth?.gone) && l.truth.calmFor > 1000,
   availableIsReal: (l) => l.free !== null && l.truth?.free && l.truth.free !== l.truth.total,
   worthIsReal: (l) => l.equity !== null && !!l.truth?.total,
   walletIsReal: (l) => l.walletDollars !== null && !!l.truth?.wallet,
@@ -248,11 +258,12 @@ export const SITUATIONS = {
   }),
   'a trade is liquidated while the line is cut': met(
     (w, g) =>
-      w.kind === 'cut' &&
-      before(g, w.at)?.positions.some((p) => {
-        const now = g.held.find((t) => t.at > w.at + 4000);
-        return now && wasForced(now, p);
-      }),
+      (w.kind === 'liquidated while away' && w.did === true) ||
+      (w.kind === 'cut' &&
+        before(g, w.at)?.positions.some((p) => {
+          const now = g.held.find((t) => t.at > w.at + 4000);
+          return now && wasForced(now, p);
+        })),
   ),
   // Living on it
   'dollars leave trading while a trade is open': moved((one, g) => one.way === 'out' && before(g, one.at)?.positions.length > 0),
@@ -297,7 +308,7 @@ export const beside = (states, rule) =>
     .map((state) => of(state, 'truth'))
     .filter((l) => l && (MET[rule] ?? (() => true))(l))
     .slice(-60)
-    .map(({ at, path: room, everything, walletDollars, equity, canSpend, wrongFor, truth }) => ({
+    .map(({ at, path: room, positions, everything, walletDollars, equity, canSpend, wrongFor, truth }) => ({
       at: at - truth.began,
       room,
       everything,
@@ -309,6 +320,11 @@ export const beside = (states, rule) =>
       wallet: truth.wallet,
       eth: truth.prices?.ETH,
       pnl: truth.positions.map((p) => p.pnl),
+      // What the page said of each stop, beside those at the exchange.
+      stops: [
+        positions?.map((p) => `${p?.market} ${p?.stop}`),
+        truth.orders.flatMap((o) => (o.role === 'stop_loss' ? `${o.market} ${o.left} at ${o.price}${o.waits ? ', waits' : ''}` : [])),
+      ],
       calmFor: truth.calmFor,
       left: truth.left,
     }));
@@ -368,7 +384,11 @@ export function told(states, { sent, yes, weather }) {
     situations: Object.fromEntries(Object.entries(SITUATIONS).map(([what, is]) => [what, is(game) ? 1 : 0])),
     longest,
     presses: yes.length,
-    weather: counts(weather, (one) => one.kind),
+    // Of what takes seconds: whether there was anything to do it to.
+    weather: counts(
+      weather,
+      (one) => `${one.kind}${one.did === undefined ? '' : one.did === true ? ', done' : `, ${one.did || 'nothing there'}`}`,
+    ),
   };
 }
 

@@ -33,7 +33,7 @@ const markets = Object.keys(PRICES).map((id) =>
   }),
 );
 const sized = (draft: Draft): Partial<Preview> =>
-  draft.do === 'open' && draft.size.in === 'quote' ? { size: '0.01', ownIfStop: '-26.251' } : { size: '0.01' };
+  draft.do === 'open' && draft.size.in === 'quote' ? { size: '0.01', effect: 'adds', ownIfStop: '-26.251' } : { size: '0.01' };
 function plugOf({ offers = true, held = null as 'long' | 'short' | null } = {}): Plug {
   const look = {
     market: (id: string) => markets.find((one) => one.id === id) ?? null,
@@ -254,6 +254,22 @@ describe('a breakout in one line of Search', () => {
   // Catches: (-$26.25) in this line beside -$26.26 in its own side card (#21962).
   it('says what its stop loses in the cents of its review', () => {
     expect(typed('buy stop btc 52000 $1000 stop 2%')[0]!.note).toMatch(/stop 50,960 \([-−]26\.26 USDC\)/);
+  });
+  // Catches: "stop 50,960 (-$26.26)" in this line, counted from the worst entry, beside -$21.01 in the review of the same order.
+  it('names the loss its review leads with, not the one from the worst entry', () => {
+    const plug = plugOf();
+    plug.preview = () =>
+      partial<Preview>({
+        problems: [],
+        size: '0.01',
+        effect: 'opens',
+        ifStop: '-26.251',
+        worstEntry: '52260',
+        filled: { ifStop: '-21.001' } as never,
+      });
+    const note = typed('buy stop btc 52000 $1000 stop 2%', plug)[0]!.note;
+    expect(note).toMatch(/stop 50,960 \([-−]21\.01 USDC\)/);
+    expect(note).not.toContain('26.26');
   });
 
   // Catches: one line that hides which of the two asks first.

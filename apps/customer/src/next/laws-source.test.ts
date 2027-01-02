@@ -7397,7 +7397,6 @@ ui/desk/FirstTrade.tsx
   .left → max·0 | max#1:min·100
   .v → mark
   .width → abs#0:loss
-  =FitRow → mark
   =amount → noBetter#0:div·floor | div#0:mul·floor | mul#0:money
   =byMove → abs#0:by ×2
   =distance → div·half-up | sub#0:price | sub#1:mark | div#1:mark
@@ -7417,6 +7416,7 @@ ui/desk/FirstTrade.tsx
   =stop → price | sub#1:distance | add#1:distance | mark
   =waits → size
   Distance → fits
+  Fit() price#0 → mark
   Follows the side of the visible # opening ticket. Without on → amount
   Max# → leverage
   Median daily move, before fees → usualDay.amount | pct·1 | usualDay.share
@@ -9859,8 +9859,10 @@ ui/desk/slippage.tsx
   · Market closes → most
 ui/desk/waits/cards.tsx
   # with a line at ### now# → mark | price
+  # · # SL PnL# est. from nowAt # # · est. · from nowAt ## → loss
   =foot → min#0:o | min#1:c
   =line → price
+  =loss → makes
   =now → mark
   =out → effect ×2
   =source → leaving
@@ -9884,6 +9886,7 @@ ui/desk/waits/cards.tsx
   WalkFix() tightenButton#1 → fixLoss
   WalkFix() → ready
   className=<b → earns.amount | ownIfStop | ownIfTarget
+  draft=<Does → ask
   height=<rect → max·1
   with a line at # → price
   …As soon as it happens At the trigger → says | price | undefined | effect

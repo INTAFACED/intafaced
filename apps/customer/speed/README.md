@@ -30,6 +30,11 @@ node apps/customer/speed/ruler.mjs --only 'phone home' --runs 3           # one 
 - **`charts.mjs`** is about the charts alone: how busy the browser is with 16 of them, three indicators on each and ten prices a second, and with one of
   them pulled along. It compares two bundles in turns on the thread's own clock, and the pictures they draw. On a quiet machine two runs of the same
   bundle differ by half a percent.
+- **`desk.mjs`** is about the whole desk while the market runs: 8 and 16 charts, prices, candles, trades and the book coming in, a hand that drags and
+  zooms. It says how busy the page is, how much work that was, how many frames came and how long the slowest took. `--dist` twice compares two builds in
+  turn, `--size 5120x1440x1` is the widest screen, `--feed storm` the hardest market, and `--where` says which work it is and, in a build with maps, whose.
+  It needs a computer with a graphics chip and a screen of its own to measure on: a busy machine moves **busy** by 5 points and more from run to run, and
+  **work**, which counts instructions, by a few hundredths. So compare two builds there and never two days. It tells, and stops nobody.
 - **`replay.mjs`** serves the build and the recorded answers, `livePrices` the recorded prices, one message at a time.
 
 ## Timing actions
