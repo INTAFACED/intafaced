@@ -1,7 +1,7 @@
 const g = globalThis, m = g.made.page;
-await g.press(m, 'Take another payment').catch(() => {});
+
 await m.locator('.till form input').first().fill('45000');
-await g.press(m, 'Show code'); await m.waitForTimeout(3000);
+await m.getByRole('button', { name: /^Show code/ }).first().click(); await m.waitForTimeout(3000);
 print((await g.text(m)).split('---')[0]);
 g.code = await m.evaluate(() => { const all = []; for (const e of document.querySelectorAll('.till *')) for (const a of e.attributes) if (/000201/.test(a.value)) all.push(e.tagName + ' ' + a.name + ' ' + a.value); return all.join('\n'); });
 print('CODE', g.code);
