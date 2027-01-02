@@ -4573,6 +4573,9 @@ it('the desk: what the chart offers at a price happens at that price, and its li
     };
   await ask(260);
   await take('Draw a level');
+  // The bar's files come with the first drawing.
+  await act(async () => void (await import('./ui/desk/chart/Drawn')));
+  await settle();
   if ((await draws()) !== 1) wrong.push('no level was drawn');
   for (const ink of ['sky', 'rose']) {
     await press(button(ink, bar()!));
