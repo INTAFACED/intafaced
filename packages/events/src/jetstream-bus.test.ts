@@ -228,10 +228,11 @@ describe.skipIf(!available)('JetStreamEventBus — the at-least-once contract ev
 // Catches: a service that leaves its name and key in the address, where the client doesn't look, and is refused on a server.
 describe('where the bus is', () => {
   it('names who asks, where each service has a key of its own', () => {
-    expect(busAddress('nats://svc-trade:0a1b@nats:4222')).toEqual({
+    const key = randomUUID();
+    expect(busAddress(`nats://svc-trade:${key}@nats:4222`)).toEqual({
       servers: 'nats://nats:4222',
       user: 'svc-trade',
-      pass: '0a1b',
+      pass: key,
       inboxPrefix: '_INBOX.svc-trade',
     });
     for (const open of ['nats://127.0.0.1:4222', 'nats:4222', 'nats://a:4222,nats://b:4222'])
