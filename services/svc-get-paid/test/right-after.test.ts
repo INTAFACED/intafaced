@@ -26,12 +26,18 @@ async function sends({ wallet: account }: Pick<Stranger, 'wallet'>, send: call.T
   const own = createWalletClient({ account, chain: baseSepolia, transport });
   await own.sendTransaction({ to: send.to as `0x${string}`, data: send.data as `0x${string}` });
 }
-/** Paid a moment ago, as the till says it. */
-async function paid(seller: Human, buyer: Human | Stranger): Promise<call.Came> {
+/** Paid a moment ago, as the till says it. `first`: what happens while the network could still undo it. */
+async function paid(
+  seller: Human,
+  buyer: Human | Stranger,
+  first: (came: call.Came) => Promise<void> = async () => undefined,
+): Promise<call.Came> {
   const { code } = await w.offer(seller, { kind: 'sale', title: 'Two coffees', amount: '20' });
   const id = await w.buy(buyer, code);
   if ('browser' in buyer) await sends(buyer, (await w.ok(buyer, call.OPEN_BUY_SEND, { params: { id } })).send);
   await w.until('it to arrive', buyer, id, (p) => p.payments[0]?.state === 'arrived');
+  const [early] = (await w.ok(seller, call.SALE_READ, { params: { code } })).came;
+  if (early) await first(early);
   await w.chain.finish();
   await w.until('it to be final', buyer, id, (p) => p.payments[0]?.state === 'paid');
   const [one] = (await w.ok(seller, call.SALE_READ, { params: { code } })).came;
@@ -51,6 +57,22 @@ it.each(['a stranger', 'somebody with an account'])('held right after a sale of 
   const seller = await w.person('roaster');
   const buyer = who === 'a stranger' ? await w.stranger(100) : await w.person('guest', 100);
   const back = await signed(seller, (await paid(seller, buyer)).id);
+  await sends(seller, (await w.ok(seller, call.BACK_SEND, { params: { id: back } })).send);
+  await until('the refund', () => wentBack(seller, buyer), { good: (all) => all.length > 0 });
+  expect(await wentBack(seller, buyer)).toEqual([usd(2.5)]);
+});
+
+// Catches: a refund given back at once whose yes of svc-money was asked too early and then never again, and money that it goes on keeping after a cancel.
+it.each(['a stranger', 'somebody with an account'])('given back to %s before the sale is final, it goes out once it is', async (who) => {
+  const seller = await w.person('potter');
+  const buyer = who === 'a stranger' ? await w.stranger(100) : await w.person('visitor', 100);
+  let back = '';
+  await paid(seller, buyer, async ({ id }) => {
+    const wrong = await signed(seller, id);
+    await w.ok(seller, call.BACK_CANCEL, { params: { id: wrong } });
+    back = await signed(seller, id);
+    expect(await w.no(seller, call.BACK_SEND, { params: { id: back } })).toBe('409 get_paid.refund_waits');
+  });
   await sends(seller, (await w.ok(seller, call.BACK_SEND, { params: { id: back } })).send);
   await until('the refund', () => wentBack(seller, buyer), { good: (all) => all.length > 0 });
   expect(await wentBack(seller, buyer)).toEqual([usd(2.5)]);

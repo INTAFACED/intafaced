@@ -5040,7 +5040,7 @@ live/rooms/get-paid/book-file.ts
   =soFar → add#0:soFar | add#1:came | sub#1:went
   =went → amount
 live/rooms/get-paid/index.ts
-  .amount → amount ×3
+  .amount → amount ×4
   .backComing → add#0:backComing | add#1:toSend.amount
   .done → done ×9
   .id → sold
@@ -5053,15 +5053,20 @@ live/rooms/get-paid/index.ts
   =backFor → done
   =buy → done | amount
   =came → done
+  =follow → add#0:key
   =giveBack → done
+  =going → add#0:back ×2
   =handOver → done
   =kept → amount
   =leader → trading.leader | value.trading | value
+  =leavesByItself → from ×2
   =mine → value.buys | value
+  =network → value
   =readOf → done
   =renew → done
   =seller → value
   =sendBack → from
+  =sendsNow → done
   =signOffer → done
   =stop → done
   =to → wallet
@@ -13767,6 +13772,7 @@ ui/rooms/get-paid/paid-into.tsx
   Paid into → wallet ×2
 ui/rooms/get-paid/receipt.tsx
   =canTrade → wallet
+  =leaving → leaving
   =left → left
   From wallet → wallet ×2
   From → from | amount
@@ -13866,6 +13872,8 @@ ui/rooms/group/parts.tsx
   style=<i → exchange | leader | ours
   title=<span → leader
   …each time you buy or sell for $ → all
+ui/rooms/leaves.tsx
+  =codes → value
 ui/rooms/limits/parts.tsx
   # more can go → amount
   # of your → wentOut
@@ -14398,7 +14406,7 @@ ui/rooms/shop/rupiah-in.tsx
   =next → value
 ui/rooms/shop/shop.tsx
   .amount → sub#0:minor | sub#1:paid
-  =asked → closed ×2 | paying
+  =asked → closed ×2 | sale | paying
   =backOf → add#1:cash
   =came → sub#1:back | sub#1:going
   =inCash → cash ×2
@@ -14409,6 +14417,7 @@ ui/rooms/shop/shop.tsx
   Today() many#0 → paid ×2 | inCash
   Today() map#0 → by
   Today() show#0 → sub#1:cashBack
+  ask=<Sale → sale
   disabled=<button → most
   onChange=<input → target.value ×3 | target ×3
   pick=<Chips → amount
@@ -14456,7 +14465,7 @@ ui/rooms/till/fill.tsx
   .fee → fee
   onClick=<button → leaves
 ui/rooms/till/sale.tsx
-  .amount → amount ×7 | back | backComing | left | sub#0:left | sub#1:part | noBetter#0:amount
+  .amount → amount ×8 | back | backComing | left | sub#0:left | sub#1:part | noBetter#0:amount
   .by → shared.by | shared
   .limit → upTo
   .owner → shared.by ×2 | shared ×2 | by ×2
@@ -14470,6 +14479,7 @@ ui/rooms/till/sale.tsx
   =fits → left
   =gone → value
   =isAbove → shared ×2 | shared.left | amount
+  =leaving → leaving
   =left → noBetter#0:shared.left | noBetter#0:shared
   =lies → amount
   =much → waiting
@@ -15374,7 +15384,7 @@ live/rooms/card/stop.ts → 1 | 2
 live/rooms/card/try.ts → 0 | 2
 live/rooms/fees/index.ts → 3 | 2
 live/rooms/get-paid/get-paid.feature.ts → 0 | 2
-live/rooms/get-paid/index.ts → 19 | 17
+live/rooms/get-paid/index.ts → 22 | 17
 live/rooms/get-paid/web.ts → 0 | 1
 live/rooms/group/index.ts → 12 | 17
 live/rooms/group/page.ts → 0 | 6
@@ -15772,7 +15782,7 @@ ui/rooms/get-paid/buying.tsx → 1 | 4
 ui/rooms/get-paid/kit.tsx → 0 | 1
 ui/rooms/get-paid/offer.tsx → 1 | 8
 ui/rooms/get-paid/paid-into.tsx → 0 | 1
-ui/rooms/get-paid/receipt.tsx → 1 | 2
+ui/rooms/get-paid/receipt.tsx → 1 | 3
 ui/rooms/get-paid/room.tsx → 4 | 6
 ui/rooms/get-paid/says.ts → 0 | 2
 ui/rooms/get-paid/trading.tsx → 0 | 5
