@@ -1,22 +1,2 @@
-const t = await kit.another();
-const look = () => t.page.evaluate(() => {
-  const s = document.body.innerText;
-  return { wait: (s.match(/Checking your account…|Reading your account…|Reading the newest…/g) ?? []).join(), sums: (s.match(/[^\n]*\n?\$[\d,]+(\.\d+)?/g) ?? []).slice(0, 9).map((x) => x.replace(/\n/g, ' ')).join(' | ').slice(0, 330) };
-}).catch(() => ({ wait: 'nav', sums: '' }));
-await t.page.goto(kit.PUBLIC + '/money'); await t.settle(); await kit.wait(3000);
-print('before ' + JSON.stringify(await look()));
-const moves = [['out 500', () => t.out(500)], ['back 200', () => t.back(200)], ['out 120', () => t.out(120)]];
-for (const [name, move] of moves) {
-  await move().then(() => print('== ' + name), (e) => print('== ' + name + ' FAILED ' + String(e.message).slice(0, 300)));
-  const from = Date.now();
-  await t.page.goto(kit.PUBLIC + '/money', { waitUntil: 'commit' });
-  let was = '', since = Date.now(), longest = 0;
-  while (Date.now() - from < 32000) {
-    const now = await look(), said = JSON.stringify(now);
-    if (now.wait) longest = Math.max(longest, Date.now() - since); else since = Date.now();
-    if (said !== was) { print(`${((Date.now() - from) / 1000).toFixed(1)} ${said}`); was = said; }
-    await kit.wait(200);
-  }
-  print(`longest wait ${(longest / 1000).toFixed(1)} s`);
-}
-await t.both('/money');
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":5,"mood":"fair","phone":false,"from":15}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAxANberf6FR0zkJARNWK0\ndvDaAO8aIGNg8MHYZP95fKG1rfg8IAc3R7nlTsaygdSvSEHUUs1RoSis4JqUOoaX\nzCWksTmdw8tZj+6yGYkD9cR2zxm6a63Da0WBEe+D50xOnMDC/Y20h2WetkjcwFq/\nbEzrhfiN/9MhINjtg29BH7pje996QbILrrzKT/omsqGFfmt3Xr2YJWdMU6AhNqzT\nYveqzuO3xP4gNsqImDjMuAprZHeoZ+Cj7bh7qZoXa5FJ6EAQN7bzpNiRs3GXIe+O\nZRexgJ5uLZagD9wwn5LM0ezvdtIpQF9GmSHdpwIl1cUCJhbpnN50Qt0oNfbCb4FH\nYQ4YHc3us2oBObUQ28Kae9lVAJ1VUUEnMyxrW2Yx63/PMygXl6We6OAM1RvvkpWW\n3gK3NxqgyGzFVMuw8dO74MiiZlpLwcNdu0qhc7A8tt0CAy8ZX1fxp7IrW+ALoUSW\ngryiFK42nVX2Mkh51xo2Lbn7CxjqEUPRWfYmeJJgA4T4iKdZHC8iECsYLhQIC+or\ncpWlQ6tW++Umbg64TB4RRKkD6NFRM6RrHT3TxHvTpt7Q8B9TAzTsqrp3imP53CNJ\nasj9kgsbM68ArZwPJ/SK4owXLYA7XQaBLHSc6s+RImZKUnIzdnW0EcJnA7ZCZXzZ\ntEvaKat7OZS/fbcS1HVziiECAwEAAQ==\n-----END PUBLIC KEY-----\n" });
