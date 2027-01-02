@@ -1,4 +1,5 @@
-const f = globalThis.f = await kit.another('laptop','friend');
+const f = globalThis.f;
+await f.page.getByRole('button',{name:'Home',exact:true}).or(f.page.getByRole('tab',{name:'Home',exact:true})).first().click(); await kit.wait(2500);
 await f.page.getByRole('button',{name:'Your account'}).click(); await kit.wait(2000);
 await f.page.getByRole('button',{name:/Others can find me by it/}).click(); await kit.wait(2000);
 globalThis.fname = (await f.page.locator('body').innerText()).match(/trader_[0-9a-f]+/)[0];
