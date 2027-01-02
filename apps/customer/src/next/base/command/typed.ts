@@ -1178,6 +1178,9 @@ function moneyLine(s: Seen, text: string): Row | null {
   const inTitle = stop !== null || !!s.host.money;
   if (inTitle && leaves) where = `${leaves} ${where}`;
   const title = `${draft.do === 'send' ? 'Send' : draft.from === 'trading' && draft.to === 'wallet' ? 'Withdraw' : 'Move'} ${shown} ${where}`;
+  // the wallet has too little and another place of theirs has the rest: the review stands behind the line and offers to bring it
+  const before = stop !== null && s.host.money ? (s.host.before?.(draft) ?? null) : null;
+  if (before !== null) return made(title, before, null, draft);
   if (stop !== null) return made(title, '', stop, draft);
   return made(
     title,
