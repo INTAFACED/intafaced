@@ -1,7 +1,8 @@
 const p = globalThis.p, pg = p.page;
-await pg.keyboard.press('Escape'); await pg.waitForTimeout(800);
-await pg.getByRole('button',{name:'Close this page'}).first().click({timeout:3000}).catch(()=>{});
-await pg.waitForTimeout(800);
-const o=[(await kit.pressable(pg)).toString().match(/(button|tab) "[^"]*"/g).slice(-20).join(', ')];
-await p.snap('ph-after-close');
-return o.join('\n');
+await pg.getByRole('button',{name:'More',exact:true}).last().click(); await pg.waitForTimeout(800);
+await pg.getByRole('button',{name:'Turn around'}).click(); await pg.waitForTimeout(3000);
+const txt = await pg.locator('body').innerText();
+const m = txt.match(/Est\. exit\s*\n?\s*([\d,.]+)[\s\S]*?Est\. entry\s*\n?\s*([\d,.]+)/);
+await p.snap('ph-reverse2');
+await pg.getByRole('button',{name:'Close this page'}).last().click({timeout:3000}).catch(()=>{});
+return JSON.stringify(m && [m[1],m[2]]);
