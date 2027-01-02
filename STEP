@@ -1,7 +1,8 @@
-await t.page.goto('https://app.local-test.invalid/my/money').catch(()=>{}); await kit.wait(3000);
-await t.go('/money'); await kit.wait(2000);
-await page.getByRole('button',{name:/Protected money/}).first().click(); await kit.wait(3500);
-print(page.url());
-await t.snap('b1-protected');
-print((await page.locator('body').innerText()).slice(100,900));
-print(JSON.stringify(await kit.pressable(page)).slice(150,800));
+const cdp = await page.context().newCDPSession(page);
+await cdp.send('WebAuthn.enable');
+await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true,hasPrf:true}});
+globalThis.cdp = cdp;
+await page.getByRole('button',{name:'Connect main key'}).click(); await kit.wait(7000);
+await t.snap('b2-key');
+print((await page.locator('body').innerText()).slice(100,1400));
+print(JSON.stringify(await kit.pressable(page)).slice(150,1000));
