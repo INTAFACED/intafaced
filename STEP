@@ -1,5 +1,5 @@
 const b = buyer; await b.page.goto('https://app.local-test.invalid/'); await b.page.waitForTimeout(6000);
-await b.page.getByRole('button',{name:'Your account', exact:true}).first().click(); await b.page.waitForTimeout(3000);
+await b.page.getByRole('button',{name:/^Your account/ }).first().click(); await b.page.waitForTimeout(3000);
 const l = b.page.getByRole('button',{name:/^Language/}).first(); await l.scrollIntoViewIfNeeded(); await l.click(); await b.page.waitForTimeout(3000);
 await b.page.goto('https://app.local-test.invalid/'); await b.page.waitForTimeout(6000);
 await b.page.getByRole('button',{name:'Pagar', exact:true}).first().click(); await b.page.waitForTimeout(7000); await b.snap('23-es-pay');
