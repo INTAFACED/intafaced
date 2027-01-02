@@ -1,5 +1,9 @@
 const pg = mm.t.page;
-const r = [];
-for (const n of ['Full legal name','Birth date · DDMMYYYY']) r.push(await pg.getByRole('textbox', { name: n }).inputValue().catch(e=>e.message.slice(0,80)));
-const b = pg.getByRole('button', { name: /Nationality/ });
-return { r, count: await b.count(), html: await pg.locator('text=Nationality').first().evaluate(e=>e.closest('div').outerHTML.slice(0,800)).catch(e=>e.message) };
+await pg.locator('select[name=nationality]').selectOption('ID');
+await pg.locator('select').nth(1).selectOption('ID');
+for (const el of await pg.getByRole('textbox', { name: 'No' }).all()) await el.check().catch(async()=>el.click());
+await pg.getByRole('textbox', { name: 'Choose a password' }).fill('Walk-Tester-pass-2027!');
+await pg.getByRole('button', { name: 'Create account' }).click();
+await pg.waitForTimeout(5000);
+await mm.t.snap('mm-12-created');
+return { url: pg.url(), press: (await kit.pressable(pg)).slice(0,1200) };
