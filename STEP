@@ -1,1 +1,1 @@
-const [o,h,c]=await Promise.all([kit.another('phone','owner'),kit.another('phone','holder'),kit.another('phone','shop')]); globalThis.tO=o; globalThis.tH=h; globalThis.tK=c; globalThis.O=o.page; globalThis.H=h.page; globalThis.K=c.page; for(const x of [o,h,c]){TS.set(x.page,x); x.page.setDefaultTimeout(9000);} print('people '+now());
+const r=await Promise.all([O,H,K].map(p=>LANG(p,'es'))); print(r.join()); globalThis.HNAME=(await S(H,9000)).match(/trader_\w+/)?.[0]; print(HNAME); print('O '+(await S(O,120)));
