@@ -1,5 +1,3 @@
-await page.getByText('Isolated',{exact:true}).last().click(); await page.getByText('2×',{exact:true}).last().click(); await page.waitForTimeout(500);
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-await page.getByPlaceholder(/Size/).first().fill('300').catch(async ()=>{ await page.getByLabel(/Size/).first().fill('300'); });
-await page.getByRole('button',{name:/Review · long/}).click(); await page.waitForTimeout(1500); await t.snap('review');
-return (await page.locator('[role=dialog], .review').last().innerText().catch(async()=> (await page.locator('body').innerText()).slice(-2000)));
+const r = await t.long('SOL', 300, { stop: false });
+await page.waitForTimeout(1500); await t.snap('iso');
+return JSON.stringify(r);
