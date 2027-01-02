@@ -1,6 +1,6 @@
 const out = {};
 const txt = async () => (await page.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ').split('Desk |').pop();
-await t.go('/money'); await t.ask('share a card'); await page.keyboard.press('Enter'); await page.waitForTimeout(5000); await t.draws(20);
-if (!(await page.getByLabel(/Who pays with it/).count())) await page.getByRole('button', { name: 'Share a card' }).first().click(); await page.waitForTimeout(2000);
-await page.getByLabel(/Who pays with it/).fill('@trader_c812cc5c7c44'); await page.getByLabel('Card name').fill('Garden'); await page.getByLabel(/Per day · \$/).last().fill('30'); await page.waitForTimeout(1000); await page.getByRole('button', { name: 'Continue' }).click(); await page.waitForTimeout(6000); await t.draws(20); await t.snap('l-share-review'); out.a = (await txt()).slice(0,1500); out.press=(await kit.pressable(page)).toString().slice(300,1500);
+out.inputs = await page.evaluate(() => [...document.querySelectorAll('input')].filter(i=>i.offsetParent).map(i => (i.labels?.[0]?.innerText||i.getAttribute('aria-label')||i.placeholder)+'='+i.value+' '+i.type).slice(-6));
+const all = page.locator('input:visible'); const c = await all.count(); await page.getByLabel(/Who pays with it/).fill('@trader_c812cc5c7c44'); await page.getByLabel('Card name').fill('Garden');
+await page.locator('form:has(input) label:has-text("Per day") input').last().fill('30'); await page.waitForTimeout(1500); await page.getByRole('button', { name: 'Continue' }).click(); await page.waitForTimeout(6000); await t.draws(20); await t.snap('l-share-review'); out.a = (await txt()).slice(0,1500); out.press=(await kit.pressable(page)).toString().slice(300,1500);
 return JSON.stringify(out);
