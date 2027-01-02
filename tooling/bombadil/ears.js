@@ -13,6 +13,16 @@
     setTimeout(ask, 300);
   };
   void ask();
+  // What is painted on a chart is no text on the page. Which words were painted, and when last: a level somebody drew says its name there.
+  if (sessionStorage.getItem('two people')) {
+    const painted = (window.__painted = new Map());
+    const paint = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (words, ...at) {
+      if (painted.size > 600) painted.clear();
+      painted.set(String(words), Date.now());
+      return paint.call(this, words, ...at);
+    };
+  }
   const clean = (text) => (text ?? '').replace(/\s+/g, ' ').trim();
   const seen = (what) => [...document.querySelectorAll(what)].filter((e) => e.checkVisibility());
   const open = () =>

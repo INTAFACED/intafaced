@@ -15,7 +15,7 @@ pnpm feature --new panel         # every file a new panel, room, action, alert o
 
 - `never` is for the owner's words and for money, privacy and safety: whose money, which order, what must be said. How it works today goes in `note`, so that nobody takes it for a rule.
 - `for`, `never` and `note` have 80 words together. Write only what the code can't say.
-- `called` holds the words somebody would ask with. Two features may share one; a name belongs to one alone.
+- `called` holds the words somebody would ask with. Two features may share one; a name belongs to one alone. A question finds a record by these and its name. The sentences only back that up.
 - `marks` are exact names that belong to this feature alone (`trailing_stop`, not `stop`). Name a state in `reads` or `changes` only when a wrong value of it would make this feature wrong.
 - The app's own rules for words hold here too: no key written by hand, no model provider's name, no word that calls the app a trial.
 
