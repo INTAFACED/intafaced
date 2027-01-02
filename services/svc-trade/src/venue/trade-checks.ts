@@ -4,7 +4,7 @@
  */
 import type { Sql } from 'postgres';
 import { z } from 'zod';
-import { mountRecord } from '@intafaced/contracts/procedure-mount';
+import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-mount';
 import { TRADE_CHECKS_KEEP, TRADE_CHECKS_LIST, TRADE_CHECKS_MAX, type TradeCheck } from '@intafaced/contracts/trade-checks-procedures';
 import { router, TRPCError } from '@intafaced/contracts/trpc';
 
@@ -49,17 +49,29 @@ export const sqlTradeChecks = (sql: Sql): TradeChecksStore => ({
   },
 });
 
+/** Neither call has a no of its own. */
+const NOTHING_REFUSED: RefusalOf = () => undefined;
+
 export function tradeChecksRouter(store: TradeChecksStore | null | undefined, now: () => Date = () => new Date()) {
   const kept = (): TradeChecksStore => {
     if (!store) throw new TRPCError({ code: 'SERVICE_UNAVAILABLE', message: 'No checklists are kept here' });
     return store;
   };
   return router({
-    list: mountRecord(TRADE_CHECKS_LIST, async ({ ctx, input }) => ({
-      checks: await kept().list({ userId: ctx.principal.userId, ...input }),
-    })),
-    keep: mountRecord(TRADE_CHECKS_KEEP, async ({ ctx, input: { account, agoMs, ...sent } }) => ({
-      check: await kept().keep({ userId: ctx.principal.userId, account }, { ...sent, at: new Date(now().getTime() - agoMs).toISOString() }),
-    })),
+    list: mountRecord(
+      TRADE_CHECKS_LIST,
+      async ({ ctx, input }) => ({ checks: await kept().list({ userId: ctx.principal.userId, ...input }) }),
+      NOTHING_REFUSED,
+    ),
+    keep: mountRecord(
+      TRADE_CHECKS_KEEP,
+      async ({ ctx, input: { account, agoMs, ...sent } }) => ({
+        check: await kept().keep(
+          { userId: ctx.principal.userId, account },
+          { ...sent, at: new Date(now().getTime() - agoMs).toISOString() },
+        ),
+      }),
+      NOTHING_REFUSED,
+    ),
   });
 }
