@@ -578,6 +578,7 @@ live/copy/line.ts
 live/copy/look-only.ts
   .backingEquity → value
   .bare → bare
+  .borrowed → borrowed
   .rates → value
   .value → value
   =all → value
@@ -7447,11 +7448,14 @@ ui/desk/chart/Chart.tsx
   =set → price ×2
   =setup → volume
   =signed → v
+  =top → max·4
   =v → target.value | target
   =volume → toFixed·4
   =waits → waits
   Alert at # is set → price
   Alert at # → price
+  Legends() find#0 → used
+  Legends() row#0 → used
   Long Short → size | result
   Reading() → toFixed·2 | abs#0:share
   Today() price#0 → low24h | high24h
@@ -7459,6 +7463,7 @@ ui/desk/chart/Chart.tsx
   aria-label=, not placed yet . Arrows move it, Enter reviews. → says | value
   className=<small → result
   face=<Drop → value ×4
+  key=<div → used
   onChange=<input → target.value | target
   onChange=Words on the chart → target.value | target
   onChange=Your own interval → target.value | target
@@ -7594,7 +7599,8 @@ ui/desk/chart/scale.ts
   stack() → from
   timeLabel() → month
 ui/desk/chart/shapes.ts
-  .x → max#0:x0 | max#1:left | min#0:x1 | min#1:right
+  .exact → exact
+  .x → min#0:x1 | min#1:right
   =at → min#1:x
   =entry → p
   =fillStyle → fall
@@ -7604,14 +7610,16 @@ ui/desk/chart/shapes.ts
   =m → abs#0:ms
   =r → div·half-up | div#0:won | div#1:risk
   =risk → sub#0:entry | sub#1:stop
+  =rungs → next | max#0:x0 | max#1:left
   =share → div·half-up | sub#0:b | sub#1:a | div#1:a
   =stop → p
   =strokeStyle → last
   =target → p
   =to → p
   =top → low | size
+  =v → l
   =won → sub#0:target | sub#1:entry
-  =y → max·16
+  =y → round#0:l | max·16
   VAH → high
   VAL → low
   drawShape() flag#0 → toFixed·2
@@ -7625,6 +7633,7 @@ ui/desk/chart/snap.ts
 ui/desk/chart/stage.ts
   # more# .value → value
   () Number#0 → from
+  () aimed#2 → before ×2
   () arc#2 → min·1.7
   () bodies#2 → min#0:to
   () clip#3 → add#0:id
@@ -7714,6 +7723,7 @@ ui/desk/chart/stage.ts
   =lo → min#0:lo ×5 | min#1:p ×2 | min·0 | quote.low24h
   =loose → drag.mark
   =m → drag.mark | mark
+  =making → before ×2
   =manual → max#1:min·120 | min#1:dy
   =most → max·2 | max·4 | max#0:most | max#1:size
   =n → max·0
@@ -7773,6 +7783,14 @@ ui/desk/chart/studies.ts
   =size → abs#0:v
   loosely() toFixed#0 → max·1 | max#0:places
   loosely() → money·
+ui/desk/chart/tools.ts
+  =far → abs#0:dx | abs#0:dy
+  =from → p
+  =its → up | down
+  =to → p
+  =within → min#0:one | min#1:two | max#0:one | max#1:two
+  drawTool() flag#2 → max·16 ×2
+  drawTool() percent#0 → div·half-up | sub#0:to | sub#1:from | div#1:from
 ui/desk/chart/use-drawn.ts
   =drawings → value
 ui/desk/close-words.ts

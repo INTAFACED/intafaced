@@ -18,7 +18,7 @@ export default {
     'fibonacci',
     'trend line',
   ],
-  about: ['Chart', 'An indicator of your own'],
+  about: ['Chart', 'Drawing on the chart', 'An indicator of your own'],
   opens:
     'The chart shows the price with whatever you put on it: indicators, drawings, and how much was traded at each price. You can also write an indicator of your own in one line.',
   parts: [
