@@ -142,14 +142,32 @@ it('shows the code, then the rupiah that came, and never a dollar or a coin', as
     [open, ['Waiting for payment', 'Rp 45,000', 'not paid yet']],
     // Somebody has said yes, which is no payment yet.
     [{ ...open, paying: true }, ['Waiting for payment', 'Somebody is paying this right now.', 'not paid yet']],
+    // The payment never got here, or was taken back later: whoever stands at the counter hears it before the customer leaves.
+    [
+      { ...open, unpaid: 'missed' },
+      ['Waiting for payment', 'The last payment didn’t arrive. This code can be paid again.', 'not paid yet'],
+    ],
+    [{ ...paid, unpaid: 'reversed' }, ['Rp 45,000 received', 'This payment was reversed after it arrived.']],
     [paid, ['Rp 45,000 received', '1 sale', 'Take another payment']],
   ] as const) {
     const { host, close } = await draw(id, till([sale]));
     for (const each of [...words, 'Simulated money. Not a real payment.', 'Two coffees']) expect(host.textContent).toContain(each);
     // A customer with another app reads at once that it isn't theirs.
-    expect(host.textContent!.includes('Pay with the INTAFACED app')).toBe(sale !== paid);
+    expect(host.textContent!.includes('Pay with the INTAFACED app')).toBe(!sale.arrivedMs);
     expect(host.textContent).not.toMatch(/\$|USD|dollar|crypto/i);
-    expect(!!host.querySelector('svg[aria-label="Scan in Pay"]')).toBe(sale !== paid);
+    expect(!!host.querySelector('svg[aria-label="Scan in Pay"]')).toBe(!sale.arrivedMs);
+    await close();
+  }
+});
+// Catches: a guest who pays first and hears only then that nothing can come back, and a button that is always refused.
+it('says with the code that refunds are in cash, and offers no other one afterwards', async () => {
+  for (const sale of [
+    { ...open, cashBack: true },
+    { ...paid, cashBack: true },
+  ]) {
+    const { host, close } = await draw(id, till([sale]));
+    expect(host.textContent).toContain('Refunds for this sale: cash only.');
+    expect(host.textContent).not.toContain('Give money back');
     await close();
   }
 });

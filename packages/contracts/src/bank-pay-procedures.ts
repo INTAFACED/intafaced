@@ -209,6 +209,10 @@ const tillSale = z.object({
   refusedUntilMs: z.string().nullish(),
   // In rupiah: somebody has said yes to this code, and nobody knows yet whether the shop gets it. It says nothing of who or with what.
   paying: z.boolean().optional(),
+  // Whoever is behind this code gives guests nothing back, so the shop does it in cash. It reads that before anybody pays.
+  cashBack: z.boolean().optional(),
+  // In rupiah, of the last payment for this code. `missed`: it never got to the shop, so the code can be paid again. `reversed`: it was paid, and taken back later.
+  unpaid: z.enum(['missed', 'reversed']).nullish(),
   // Whole rupiah that have gone back. A refund still under way isn't in it, but counts for what can go back.
   refunded: z.string().regex(/^\d{1,12}$/),
   refunds: z.array(tillRefund),

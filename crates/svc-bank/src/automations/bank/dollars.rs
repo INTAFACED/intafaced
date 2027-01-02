@@ -397,7 +397,12 @@ fn sell(d: &Deps<'_>, at: &At, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
     let counter = Counter(d.counter.ok_or_else(unavailable)?);
     let id = text(&ctx.input, "id").to_ascii_lowercase();
     till::sell(d, at, ctx, |of| {
-        counter.sell(owner_of(&at.shop), &id, (of.minor, of.what, of.name))
+        counter
+            .sell(owner_of(&at.shop), &id, (of.minor, of.what, of.name))
+            .map(|is| till::Code {
+                is,
+                cash_back: false,
+            })
     })
 }
 /// Calls off a code that nobody has paid. Whoever is paying at this moment was first, and then the sale comes back open or paid.

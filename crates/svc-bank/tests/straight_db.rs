@@ -10,6 +10,7 @@ use crate::shop_alarms_db::kinds;
 use crate::shop_days_db::{differences, looked};
 use crate::shop_payments_db::{code_of, identity, scan, tick};
 use crate::support::partner_of;
+use crate::till_db::{joins, sales, till as opens_code};
 use service_kit::{
     http::{Fetch, FetchError, HttpRequest, HttpResponse},
     json::{self, Json},
@@ -510,4 +511,67 @@ fn what_nobody_signs_ends_by_itself_and_dollars_that_never_come_back_ring() {
     till.later(0);
     assert_eq!(till.stage(&id), "returned");
     assert!(!kinds(&till.k).contains(&"guest_dollars".to_owned()));
+}
+
+/// What the till of the shop says about the last payment for its newest code.
+fn at_till(till: &Till) -> (Json, Json, bool) {
+    let (_, sales) = sales(&till.k, OTHER);
+    let sale = sales.first().unwrap();
+    let of = |name: &str| sale.get(name).cloned().unwrap_or(Json::Null);
+    (of("unpaid"), of("paying"), of("arrivedMs") != Json::Null)
+}
+#[test]
+fn the_shop_hears_that_a_payment_never_came_and_that_one_was_taken_back() {
+    let Some(till) = Till::opens() else { return };
+    joins(&till.k, OTHER, "Kopi Ubud", "Ubud").ok();
+    let code = text(&opens_code(&till.k, OTHER, &uuid(), MINOR).ok(), "code");
+    let scans = || {
+        let payee = text(&scan(&till.k, HOLDER, &code), "payee");
+        let debit = text(&till.price(HOLDER, &payee, &code), "debit");
+        Bill {
+            code: code.clone(),
+            payee,
+            debit,
+        }
+    };
+    assert_eq!(at_till(&till), (Json::Null, Json::Bool(false), false));
+    // The shop hears before anybody pays that nothing of it goes back from here.
+    let (_, open) = sales(&till.k, OTHER);
+    assert_eq!(
+        open.first().unwrap().get("cashBack"),
+        Some(&Json::Bool(true))
+    );
+    till.bank.hand("ends", &["\"returning\""]);
+    let first = till.pays(&scans());
+    // Somebody is at it, and nobody knows yet.
+    assert_eq!(at_till(&till), (Json::Null, Json::Bool(true), false));
+    till.later(10_000);
+    till.later(0);
+    assert_eq!(till.stage(&first), "returning");
+    let missed = Json::str("missed");
+    assert_eq!(at_till(&till), (missed, Json::Bool(false), false));
+
+    // The same code is paid again, and this time it gets there.
+    let second = till.pays(&scans());
+    assert_eq!(at_till(&till).1, Json::Bool(true));
+    till.later(10_000);
+    till.later(0);
+    assert_eq!(till.stage(&second), "arrived");
+    assert_eq!(at_till(&till), (Json::Null, Json::Bool(false), true));
+    // Its dollars never were with us, so nobody is promised any of them back.
+    let (_, listed) = sales(&till.k, OTHER);
+    let fields = [
+        ("id", &*uuid()),
+        ("sale", &*text(listed.first().unwrap(), "id")),
+        ("minor", MINOR),
+    ];
+    let back = ask(&till.k, OTHER, "bankPay.tillRefund", &fields);
+    assert_ne!(back.0, 200);
+    assert_eq!(count(&till.k, "SELECT count(*) FROM bank.shop_refunds"), 0);
+
+    till.bank.hand("back", &[&format!("\"{second}\"")]);
+    till.later(0);
+    assert_eq!(till.stage(&second), "returned");
+    let reversed = Json::str("reversed");
+    assert_eq!(at_till(&till), (reversed, Json::Bool(false), true));
 }
