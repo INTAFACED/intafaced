@@ -7,8 +7,9 @@ const some = (one: Dec | null | undefined): one is Dec => one != null && cmp(one
 /** What a list calls it. */
 export const walletName = ({ address, ours }: Pick<Elsewhere, 'address' | 'ours'>): string =>
   ours ? 'INTAFACED wallet' : `Wallet ${address.slice(0, 6)}…${address.slice(-4)}`;
-/** `shown`: an amount as the screen writes it. */
-export function elsewhereSays(one: Elsewhere, shown: (amount: Dec) => string): string {
+/** `shown`: an amount as the screen writes it. `de`: somebody asked in German. */
+export function elsewhereSays(one: Elsewhere, shown: (amount: Dec) => string, de = false): string {
+  if (de) return inGerman(one, shown);
   const { address, ours, wallet, trading, onItsWay, copy } = one;
   const it = ours ? 'INTAFACED wallet' : `wallet ${address.slice(0, 6)}…${address.slice(-4)}`;
   if (copy) return `Your ${it} trades with a copied account, so nothing of it is counted here`;
@@ -30,6 +31,26 @@ export function elsewhereSays(one: Elsewhere, shown: (amount: Dec) => string): s
           : null;
   const goes = some(onItsWay) ? `${shown(onItsWay)} of it is on its way between your ${it} and another place of yours` : null;
   return [has, goes, silent].filter((each) => each !== null).join('. ');
+}
+function inGerman({ address, ours, wallet, trading, onItsWay, copy }: Elsewhere, shown: (amount: Dec) => string): string {
+  const it = ours ? 'INTAFACED-Wallet' : `Wallet ${address.slice(0, 6)}…${address.slice(-4)}`;
+  if (copy) return `Deine ${it} handelt mit einem kopierten Konto, davon ist hier nichts mitgezählt`;
+  const silent =
+    wallet === null && trading === null
+      ? `Deine ${it} konnte nicht gelesen werden und ist hier nicht mitgezählt`
+      : wallet === null
+        ? `Deine ${it} konnte nicht gelesen werden, mitgezählt ist nur ihr Handelskonto`
+        : trading === null
+          ? `Das Handelskonto deiner ${it} konnte nicht gelesen werden und ist hier nicht mitgezählt`
+          : null;
+  const lies = [
+    some(wallet) ? `${shown(wallet)} in deiner ${it}` : null,
+    some(trading) ? `${shown(trading)} im Handelskonto deiner ${it}` : null,
+    some(onItsWay) ? `${shown(onItsWay)} unterwegs zwischen deiner ${it} und einem anderen Ort von dir` : null,
+  ].filter((each) => each !== null);
+  return [lies.length > 0 ? `Davon ${lies.length > 1 ? 'sind' : 'liegen'} ${lies.join(' und ')}` : null, silent]
+    .filter((each) => each !== null)
+    .join('. ');
 }
 /** What is missing of the total over all their wallets. `money.gaps` says it of the open one, for whoever trades or pays. */
 export const missingOf = (plug: Pick<Plug, 'money'>): Live<readonly Gap[]> | undefined => plug.money?.missing ?? plug.money?.gaps;

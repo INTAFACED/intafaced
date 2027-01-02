@@ -1,8 +1,7 @@
 /** Everything they have, as Home writes it: the total, what "What you own" lists of it, and what nobody could read. Nothing is worked out anew. */
 import type { Dec, Holding, Known, Live, Plug } from '../../plug.ts';
 import { add } from '../dec.ts';
-import { elsewhereSays, missingOf } from '../elsewhere.ts';
-import { money } from '../format.ts';
+import { missingOf } from '../elsewhere.ts';
 import { clockTime, dayDate, shownZone } from '../shared.ts';
 import { countedIn, liesThere, totalOf, unreadOf } from '../total.ts';
 import type { WholeMoney } from './questions.ts';
@@ -62,7 +61,7 @@ export function wholeOf(p: Plug, now: number): WholeMoney | null {
         : [],
     lines: holdings ? linesOf(holdings) : [],
     ...(borrowed ? { borrowed } : {}),
-    ...(others ? { beside: others.map((one) => elsewhereSays(one, money)) } : {}),
+    ...(others ? { beside: others } : {}),
     copied: copy?.at === 'copied',
   };
 }
