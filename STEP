@@ -1,0 +1,12 @@
+globalThis.guest = await kit.another('phone', 'guest');
+await page.goto(`${kit.PUBLIC}/my/till`); await t.settle();
+const not = page.getByRole('button', { name: 'Not now' });
+if (await kit.vis(not)) await not.click();
+await page.getByLabel('Amount in dollars').fill('20');
+await page.getByRole('button', { name: /^Show code for/ }).click();
+await kit.wait(3000);
+print(page.url());
+print((await kit.squash(page.locator('body'))).slice(0, 900));
+print(JSON.stringify(await page.locator('a[href*="pay/"]').evaluateAll((l) => l.map((a) => a.href))));
+print(JSON.stringify(await page.getByRole('button').allInnerTexts()));
+await t.snap('1-code');
