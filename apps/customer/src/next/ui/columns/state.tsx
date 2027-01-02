@@ -180,7 +180,7 @@ export function leftOut(out: readonly { words: string }[]): string {
       .filter((g) => silent.test(g.words))
       .map((g, i) => {
         const what = g.words.replace(silent, '');
-        return i ? what.replace(/^(Your|What)\b/, (w) => w.toLowerCase()) : what;
+        return i ? what.replace(/^(Your|What|Whether)\b/, (w) => w.toLowerCase()) : what;
       }),
     // "This wallet isn’t connected for trading. …" says it all itself
     own = out.filter((g) => !silent.test(g.words)).map((g) => `${g.words}.`);
