@@ -1110,6 +1110,16 @@ test('savings keep their whole name beside Get paid and a shop, and the three ne
   expect([low(254, '.pays'), low(243, '')]).toEqual([true, true]);
 });
 
+// Catches: "Only you have the key, on Base S…" under Your wallet at 1440 × 900 (#23763).
+test('the line under Your wallet goes on below instead of losing the name of the network', () => {
+  const rules = readFileSync('src/next/ui/glass/money.css', 'utf8').replace(/\s+/g, ' ');
+  const at = rules.indexOf('.money .vessel.wallet .v-head {');
+  expect(at).toBeGreaterThan(-1);
+  const head = rules.slice(at, rules.indexOf('} }', at));
+  expect(head).toContain('height: auto; min-height: 56px;');
+  expect(head).toMatch(/& small \{ white-space: normal;/);
+});
+
 // Catches: rejecting a wallet signature or leaving a move at `needs.what === 'signature'` immediately re-prompting the wallet via `sign()`.
 test('does not automatically re-prompt the wallet when a move waits for a signature', async () => {
   const reply = vi.fn(async () => ({ ok: true as const }));
