@@ -29,6 +29,14 @@ interface Ahead {
 interface PublicAhead {
   readonly at: number;
   readonly of: Record<string, Promise<unknown> | undefined>;
+  readonly done?: Record<string, unknown>;
+}
+
+/** True when a strictly public venue read started in `<head>` is already parsed in RAM and still within `GOOD_MS`. */
+export function hasReadyPublic(url: string): boolean {
+  if (!PUBLIC_SET.has(url)) return false;
+  const pub = (globalThis as { [PUBLIC_NAME]?: PublicAhead })[PUBLIC_NAME];
+  return Boolean(pub?.done && Object.hasOwn(pub.done, url) && pub.done[url] != null && performance.now() - pub.at <= GOOD_MS);
 }
 
 /** The answer to exactly this question: public venue prices/states from `__ifcPublicAhead` (allowlisted), or authenticated desk reads under the exact same sign-in. */
@@ -37,7 +45,10 @@ export function takeAhead(url: string, token: string | undefined): Promise<Respo
     const pub = (globalThis as { [PUBLIC_NAME]?: PublicAhead })[PUBLIC_NAME];
     const answer = pub?.of[url];
     if (pub && answer && performance.now() - pub.at <= GOOD_MS) {
-      void answer.then(() => void delete pub.of[url]);
+      void answer.then(() => {
+        delete pub.of[url];
+        if (pub.done) delete pub.done[url];
+      });
       return answer.then((body) => (body ? parsedResponse({ status: 200, body, id: null }) : null));
     }
   }

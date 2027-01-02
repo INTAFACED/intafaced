@@ -4,7 +4,7 @@ import { createProtocolApi } from '../features/protocol/api';
 import { venueApi } from '../features/trade/venue-api';
 import { createApiClient } from '../shared/api';
 import { askAhead, askPublicAhead } from './ask-ahead';
-import { PUBLIC_NAME, PUBLIC_URLS } from '../shared/ahead';
+import { hasReadyPublic, PUBLIC_NAME, PUBLIC_URLS } from '../shared/ahead';
 
 /** What our services answer the same to everybody. */
 const SAME_FOR_ALL = [
@@ -151,6 +151,8 @@ describe('public venue prices and states asked in <head> before sign-in is known
     await settledPublic();
     expect(asked.flatMap((one) => one.parts)).toEqual([...PUBLIC_URLS]);
     expect(asked.every((one) => one.bearer === null)).toBe(true);
+    expect(PUBLIC_URLS.every((url) => hasReadyPublic(url))).toBe(true);
+    expect(hasReadyPublic('/api/v1/account/balance')).toBe(false);
   });
 
   it('serves the public answers once to a visitor or signed-in reader, expires after 5s, and never serves non-public URLs', async () => {
@@ -163,6 +165,8 @@ describe('public venue prices and states asked in <head> before sign-in is known
     const visitor = app('');
     expect(await visitor.read('/venue/tickers')).toMatchObject({ ok: true, data: { of: '/api/v1/venue/tickers' } });
     expect(visitor.asked).toEqual([]);
+    expect(hasReadyPublic('/api/v1/venue/tickers')).toBe(false);
+    expect(hasReadyPublic('/api/v1/venue/market-states')).toBe(true);
     // Consumed once: a second read asks the server anew.
     expect(await visitor.read('/venue/tickers')).toMatchObject({ ok: false });
     expect(visitor.asked).toHaveLength(1);

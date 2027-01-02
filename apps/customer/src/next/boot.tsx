@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import './base/fonts.css';
 import './boot.css';
+import { hasReadyPublic, PUBLIC_URLS } from '../shared/ahead';
 import { createApiClient } from '../shared/api';
 import { catchTillLink } from './get-paid/came-with.ts';
 import { Waiting } from './enter/waiting';
@@ -113,6 +114,25 @@ export function open(visitor = false): void {
         </Whole>
       ),
     );
-  onceSpoken(draw);
+  const publicReady = !plain() && PUBLIC_URLS.every((url) => hasReadyPublic(url));
+  const onceReady = (go: () => void): void => {
+    if (!publicReady || !plug.markets || !plug.quotes) return go();
+    const ready = () => plug.markets.read().is !== 'loading' && plug.quotes.read().is !== 'loading';
+    if (ready()) return go();
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(cap);
+      offMarkets();
+      offQuotes();
+      go();
+    };
+    const offMarkets = plug.markets.watch(() => ready() && finish());
+    const offQuotes = plug.quotes.watch(() => ready() && finish());
+    // Both JSON bodies are already in RAM; allow one frame to settle into live stores so Frame 1 renders live prices directly.
+    const cap = setTimeout(finish, 16);
+  };
+  onceSpoken(() => onceReady(draw));
   followChoice(draw);
 }

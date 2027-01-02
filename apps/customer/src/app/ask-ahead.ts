@@ -15,11 +15,14 @@ const ALONE = [STATUS, '/api/protocol/trpc/amm.pairs'];
  */
 export const askPublicAhead = `function () {
       if (typeof fetch !== 'function') return;
-      var of = {}, pub = (window.${PUBLIC_NAME} = { at: performance.now(), of: of });
+      var of = {}, done = {}, pub = (window.${PUBLIC_NAME} = { at: performance.now(), of: of, done: done });
       setTimeout(function () { if (window.${PUBLIC_NAME} === pub) delete window.${PUBLIC_NAME}; }, ${GOOD_MS});
       ${JSON.stringify(PUBLIC_URLS)}.forEach(function (url) {
         of[url] = fetch(url, { credentials: 'same-origin' }).then(function (answer) {
           return answer.ok ? answer.json() : null;
+        }).then(function (body) {
+          if (body) done[url] = body;
+          return body;
         }).catch(function () { return null; });
       });
     }`;
