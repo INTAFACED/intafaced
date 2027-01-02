@@ -14045,6 +14045,7 @@ ui/rooms/payday/bill-account.tsx
 ui/rooms/payday/first.ts
   .beside → value
   .enRoute → value.stillComing | value
+  .now → value.today | value
   .stopped → value ×3 | value.today
   .sum → sum | amount | sub#0:gap | sub#1:fromPayday
   .words → cap
@@ -15630,7 +15631,7 @@ ui/rooms/pay/shop-pay.tsx → 0 | 16
 ui/rooms/pay/shops-paid.ts → 1 | 0
 ui/rooms/pay/state.ts → 8 | 13
 ui/rooms/payday/bill-account.tsx → 2 | 3
-ui/rooms/payday/first.ts → 6 | 7
+ui/rooms/payday/first.ts → 7 | 7
 ui/rooms/payday/index.tsx → 16 | 4
 ui/rooms/payday/named-bill.ts → 1 | 0
 ui/rooms/payday/on-its-way.tsx → 2 | 1
