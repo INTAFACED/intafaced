@@ -1,4 +1,5 @@
 const g=globalThis.g, p=g.page;
-await p.getByRole('button',{name:/Scan a shop/}).click(); await p.waitForTimeout(3000);
-await g.snap('guest-scan');
-return [p.url().replace(/^https?:\/\/[^/]+/,''), (await p.locator('main:visible').last().innerText()).slice(0,900), await p.locator('button:visible, input:visible, textarea:visible').evaluateAll(es=>es.map(e=>e.tagName+':'+(e.getAttribute('aria-label')||e.innerText||e.placeholder||e.type).slice(0,50)))];
+await p.getByPlaceholder('000201…').fill(globalThis.code1); await p.waitForTimeout(500);
+await p.keyboard.press('Enter'); await p.waitForTimeout(4000);
+await g.snap('guest-price');
+return [(await p.locator('main:visible').last().innerText()).slice(0,900), await p.locator('button:visible, input:visible').evaluateAll(es=>es.map(e=>e.tagName+':'+(e.getAttribute('aria-label')||e.innerText||e.placeholder||e.type).slice(0,50)+(e.disabled?' (off)':'')))];
