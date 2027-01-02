@@ -10,8 +10,11 @@ import type { TradesStreamWatcher } from './market-stream.js';
  * Two readings of their positions and money that say the same prove it too, for the time between them: every trade changes one or the other, by
  * its fee if by nothing else. Such a reading weighs 2, a list of orders or trades 20 and more.
  *
- * What no trade tells of (money that came in, an order placed on Hyperliquid's own page) is found by reading again every so often: soon while
- * the minute has room, later when it has not. A read that finds something else makes every other answer about that account old at once.
+ * No trade tells of an order that is placed or taken back on Hyperliquid's own page. So a list of orders is never said to be newer than when it was
+ * read, only a page gets one again, and not for long. Everybody else, whoever watches over a stop above all, has it read.
+ *
+ * What else no trade tells of (money that came in) is found by reading again every so often: soon while the minute has room, later when it has
+ * not. A read that finds something else makes every other answer about that account old at once.
  */
 
 /** What the live connection has to offer for this. */
@@ -31,14 +34,14 @@ const OURS_MS = 10_000;
 const LEFT_MS = 120_000;
 /** Money and positions, which weigh 2: read again this often while there is room, and when there is hardly any. */
 const LIGHT_AGAIN_MS = [15_000, 150_000] as const;
-/** What is waiting at the exchange, which weighs 20. */
-const ORDERS_AGAIN_MS = [60_000, 1_200_000] as const;
+/** Orders that wait, for a page. */
+const ORDERS_AGAIN_MS = [60_000, 300_000] as const;
+/** Orders that are over, for a page. */
+const ENDED_AGAIN_MS = [60_000, 1_200_000] as const;
 /** What somebody did. Every change of it is also one of their money, their orders or a trade, which are looked at sooner. */
 const PAST_AGAIN_MS = [600_000, 10_800_000] as const;
 /** Money that came or went in the same seconds as a trade can't be told from that trade, so then the list of payments is read this often. */
 const PAYMENTS_MS = 600_000;
-/** What was worked out from our own orders is compared with the exchange at least this often. */
-const CARRIED_MS = 300_000;
 /** From this share of the minute on it gets later, and at the other it is as late as it gets. */
 const ROOM = [0.3, 0.8] as const;
 
@@ -52,6 +55,8 @@ const hourOf = (ms: number): number => Math.floor(ms / HOUR_MS) * HOUR_MS;
 /** Positions and money. */
 export const MONEY_READS: ReadonlySet<string> = new Set(['clearinghouseState', 'spotClearinghouseState']);
 const ORDERS = 'frontendOpenOrders';
+/** What somebody ordered. It changes without any trade, and then nothing but a reading or a push tells of it. */
+export const ORDER_LISTS: ReadonlySet<string> = new Set([ORDERS, 'openOrders', 'historicalOrders', 'twapHistory']);
 /** Funding is paid at the full hour and at no other time. */
 const FUNDING = 'userFunding';
 /** Orders over time and their pieces. Somebody who never had one gets none by trading or by any other order. */
@@ -211,8 +216,8 @@ export class StandingAnswers {
   }
 
   /**
-   * Until when this kept answer is known to be true. Null where it has to be asked for again. What a position is worth moves with every price:
-   * of an account that holds something, only what it holds is true that long, and `reprice.ts` works out the rest.
+   * Until when this kept answer is known to be true: of orders, when they were read. Null where it has to be asked for again. What a position is
+   * worth moves with every price: of an account that holds something, only what it holds is true that long, and `reprice.ts` works out the rest.
    */
   trueUntil(key: string, user: string, { isAsked = true }: { readonly isAsked?: boolean } = {}): number | null {
     const person = this.people.get(user);
@@ -224,9 +229,11 @@ export class StandingAnswers {
       const sincePaidMs = answer.askedMs - hourOf(now);
       return sincePaidMs >= SURELY_PAID_MS || (sincePaidMs >= PAID_MS && now - answer.askedMs < SURELY_PAID_MS) ? now : null;
     }
-    if (now - answer.askedMs >= Math.min(this.againMs(answer.type), answer.isCarried && answer.type === ORDERS ? CARRIED_MS : Infinity))
-      return null;
-    if (answer.isNone && OVER_TIME_READS.has(answer.type)) return answer.knowsMs < person.overTimeMs ? null : now;
+    if (now - answer.askedMs >= this.againMs(answer.type)) return null;
+    if (answer.isNone && OVER_TIME_READS.has(answer.type)) {
+      if (answer.knowsMs < person.overTimeMs) return null;
+      return ORDER_LISTS.has(answer.type) ? answer.askedMs : now;
+    }
     if (answer.type === PAYMENTS) {
       if (answer.knowsMs < person.paidMs || (answer.knowsMs < person.movedMs && now - answer.askedMs >= PAYMENTS_MS)) return null;
       return Math.max(answer.askedMs, person.known.get(`${STATE}:`)?.askedMs ?? 0);
@@ -246,7 +253,7 @@ export class StandingAnswers {
         untilMs = Math.min(untilMs, heardMs);
       }
     }
-    return Math.max(untilMs, answer.askedMs);
+    return ORDER_LISTS.has(answer.type) ? answer.askedMs : Math.max(untilMs, answer.askedMs);
   }
 
   /** People who left and markets that nobody needs. */
@@ -289,7 +296,13 @@ export class StandingAnswers {
   }
 
   private againMs(type: string): number {
-    const [soon, late] = MONEY_READS.has(type) ? LIGHT_AGAIN_MS : type === ORDERS ? ORDERS_AGAIN_MS : PAST_AGAIN_MS;
+    const [soon, late] = MONEY_READS.has(type)
+      ? LIGHT_AGAIN_MS
+      : type === ORDERS || type === 'openOrders'
+        ? ORDERS_AGAIN_MS
+        : type === 'historicalOrders'
+          ? ENDED_AGAIN_MS
+          : PAST_AGAIN_MS;
     const full = Math.min(1, Math.max(0, (this.of.spent() - ROOM[0]) / (ROOM[1] - ROOM[0])));
     return soon + (late - soon) * full;
   }
