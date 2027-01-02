@@ -1,0 +1,15 @@
+const log=[];
+page.on('request', r => { if (r.method()!=='POST') return; const u=new URL(r.url()); if(/telemetry|together|trpc\/(auth|session)/.test(u.pathname)) return; log.push(u.pathname+' '+(r.postData()??'').slice(0,500)); });
+const L = await import(process.cwd()+'/tooling/life/world.mjs');
+print('before', String(await L.onChain(user)));
+print('back', await t.back(50).catch(e=>'ERR '+e.message));
+print(log.splice(0).join('\n'));
+print('out', await t.out(60).catch(e=>'ERR '+e.message));
+print(log.splice(0).join('\n'));
+await kit.wait(4000);
+print('after', String(await L.onChain(user)), JSON.stringify(await L.transfers(user), (k,v)=>typeof v==='bigint'?String(v):v));
+print(JSON.stringify(await L.exchange(user,'/withdrawals').catch(e=>e.message)).slice(0,1500));
+print(JSON.stringify(await L.exchange(user,'/deposits').catch(e=>e.message)).slice(0,1500));
+print(JSON.stringify(await L.exchange(user,'/withdrawal-terms',{asset:'USDC'}).catch(e=>e.message)).slice(0,1500));
+const ls = await page.evaluate(()=>Object.entries(localStorage).filter(([k])=>/money/.test(k)).map(([k,v])=>k+' = '+v.slice(0,1500)).join('\n'));
+print(ls);
