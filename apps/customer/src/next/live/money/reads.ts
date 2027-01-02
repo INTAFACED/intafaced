@@ -28,6 +28,7 @@ import {
   type DoorIn,
 } from '../../../features/protocol/plain';
 import { reloadVenueReads } from '../../../features/trade/venue/shared-read';
+import { asksOnceConnected } from '../../../shared/account-stands';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { ANY_COINS } from '../../base/total';
 import type { Aside, Coin, Network, Spending } from './have';
@@ -323,9 +324,21 @@ export function walletsRead(get: Get): Answer<{ readonly all: ReturnType<typeof 
   const home = has(made) ? (made.value?.wallet?.address.toLowerCase() ?? null) : null;
   return all([made, brought], () => ({ all: theirWallets(get), home }));
 }
-/** Whether the exchange may be asked for the trading account of that wallet. */
-export const connectedAs = (get: Get, address: string): Answer<boolean> =>
-  map(connections(get), ({ connections: all }) => all.some((one) => one.status !== 'blocked' && one.address.toLowerCase() === address));
+// Somebody has just allowed trading with a wallet: the list of before doesn't have it, and its money would be missing until the next turn.
+asksOnceConnected(() => {
+  const user = userId.read();
+  if (user !== null) reloadVenueReads(`next-money-wallets:${user}`);
+});
+/**
+ * Whether the exchange may be asked for the trading account of that wallet. `never`: it was never connected, so it has none. `off`: it may not be asked
+ * (any more), and money can lie there all the same. The wallet we made needs no connection, and is on no list of them.
+ */
+export const connectedAs = (get: Get, address: string): Answer<'yes' | 'never' | 'off'> =>
+  map(connections(get), ({ connections: all, made }) => {
+    const is = [...all, ...(made ? [made] : [])].find((one) => one.address.toLowerCase() === address);
+    if (is) return is.status === 'blocked' || is.status === 'disconnected' ? 'off' : 'yes';
+    return theirWallets(get).some((one) => one.ours && one.address === address) ? 'off' : 'never';
+  });
 /** What our service said already of the wallet it made, also while the others are still being read. */
 export const homeNow = (get: Get): string | null => {
   const user = get(userId);

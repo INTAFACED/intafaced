@@ -644,7 +644,10 @@ function seenOf(
   const coins = wallets.map((one) => ({ ...one, coins: or(one.coins) }));
   const [behind, ideas, savings, orders] = [or(apart.behind), or(apart.ideas), or(apart.savings), or(apart.orders)];
   // while nobody knows whose account it is, it isn't counted, and is named. What lies in their other places is theirs all the same
-  const whose = !has(copied) && copied.missing === 'unread' ? ({ missing: 'unread', why: `${COPY_UNREAD}.` } as const) : null;
+  const whose: Answer<never> | null =
+    !has(copied) && copied.missing === 'unread'
+      ? { missing: 'unread', why: `${COPY_UNREAD}.`, ...('unconnected' in copied && copied.unconnected ? { unconnected: true } : {}) }
+      : null;
   const [own, prices] = [whose ?? or(now[1]), or(now[2])];
   const till = bank ? intoSpending(get) : null;
   const parts: readonly Answer<unknown>[] = [

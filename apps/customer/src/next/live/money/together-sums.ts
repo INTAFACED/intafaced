@@ -86,15 +86,25 @@ function namedFor(words: string, wallet: string): string {
 }
 const isOwn = ({ where }: Gap): boolean => where === null || where === 'wallet' || where === 'trading' || where === 'orders';
 /** What of the others isn't counted. What belongs to no wallet is named with the open one already, and what may leave another one is no part of a total. */
-const gapsOf = (one: Their, { gaps }: Have): readonly Gap[] =>
-  one.open
-    ? []
-    : gaps
-        .filter(
-          (gap) =>
-            isOwn(gap) && !gap.aside && !gap.unconnected && (lacks(gap.id) || (gap.id.startsWith('price-') && !gap.id.endsWith('-unsure'))),
-        )
-        .map((gap) => ({ ...gap, id: `${gap.id}-at-${one.address}`, words: namedFor(gap.words, called(one)) }));
+function gapsOf(one: Their, { gaps }: Have): readonly Gap[] {
+  if (one.open) return [];
+  // whoever hears that an account isn't counted isn't told the same of what is on its way there
+  const isOff = gaps.some((gap) => gap.unconnected);
+  return gaps
+    .filter(
+      (gap) =>
+        isOwn(gap) &&
+        !gap.aside &&
+        !(gap.id === 'between' && isOff) &&
+        (lacks(gap.id) || (gap.id.startsWith('price-') && !gap.id.endsWith('-unsure'))),
+    )
+    .map(({ unconnected, ...gap }) => ({
+      ...gap,
+      id: `${gap.id}-at-${one.address}`,
+      // only the open one is offered to be connected
+      words: unconnected ? `The trading account of ${called(one)} isn’t connected, so it isn’t counted` : namedFor(gap.words, called(one)),
+    }));
+}
 
 /** Since when a transfer between two of them lies in both of its places, or in neither. */
 const aparts = { one: null as { readonly whose: string; readonly since: Time } | null };

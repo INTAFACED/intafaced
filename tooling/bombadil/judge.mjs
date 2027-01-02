@@ -27,7 +27,8 @@ function allows({ words, label }) {
   if ((/cancel/i.test(words) && !/close/i.test(words)) || wayOfYes({ words })) return { in: 0, out: 0 };
   // One-click trading: one press is one order, and the way it goes stands in it.
   if (/^One (press|row): /.test(words)) return /: Close/.test(words) ? { in: 0, out: 1 } : { in: 1, out: 0 };
-  if (/reverse/i.test(about)) return { in: 1, out: 1 };
+  // The phone says "Hold to turn BTC around".
+  if (/reverse|\bturn \w+ around/i.test(about)) return { in: 1, out: 1 };
   // A ladder is one yes for each of its rungs, whichever way it goes.
   const rungs = Number(/with (\d+) orders/i.exec(about)?.[1] ?? 1);
   if (/close|half|reduce|sell/i.test(about))
@@ -85,10 +86,10 @@ export function judge({ at, positions, orders, yes, sent, elsewhere = 0, marks =
     const coin = o.symbol.replace(/^\w+:/, '').split('-')[0];
     const amounts = (words.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map(units);
     const side = o.reduceOnly
-      ? /\b(close|half|reduce|sell|buy|reverse)/i
+      ? /\b(close|half|reduce|sell|buy|reverse|turn \w+ around)/i
       : o.side === 'buy'
-        ? /\b(buy|long|reverse|add)\b/i
-        : /\b(sell|short|reverse|add)\b/i;
+        ? /\b(buy|long|reverse|turn \w+ around|add)\b/i
+        : /\b(sell|short|reverse|turn \w+ around|add)\b/i;
     if (!words.includes(coin) || !side.test(words) || !amounts.includes(units(o.amount)))
       say('reviewedIsSent', `the review said "${words.slice(0, 120)}", sent was ${o.side} ${o.amount} ${o.symbol}`);
     // So are the price of a limit order and the price its stop goes off at. ears.js cuts a long review off, and then what is missing proves nothing.

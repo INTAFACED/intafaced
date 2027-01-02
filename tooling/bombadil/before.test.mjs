@@ -8,9 +8,9 @@ const world = await load(process.cwd());
 const at = (...files) => picks(files, world);
 
 // Catches: a change to how orders leave that goes in without a game, because its file moved or its record lost a word.
-test('what sends an order or keeps a stop is played on two devices and on the phone', async () => {
+test('what sends an order or keeps a stop is played on the desk and on the phone', async () => {
   for (const file of ['apps/customer/src/next/live/orders/engine.ts', 'services/svc-trade/src/venue/user-venue-door.ts'])
-    assert.deepEqual((await at(file)).slice(0, 2), ['Two devices', 'Phone'], file);
+    assert.deepEqual((await at(file)).slice(0, 2), ['Desk', 'Phone'], file);
 });
 test('what moves dollars, or adds up what somebody has, is played in the money rooms', async () => {
   for (const file of ['apps/customer/src/next/live/moves/sending/book.ts', 'apps/customer/src/next/live/money/have.ts'])
@@ -21,7 +21,7 @@ test('a change to the robot is played by the robot', async () => {
   for (const file of ['tooling/bombadil/world.mjs', 'tooling/bombadil/rules.ts', 'tooling/bombadil/ears.js'])
     assert.deepEqual(await at(file), ['Phone', 'Money rooms'], file);
   assert.deepEqual(await at('tooling/bombadil/world.mjs', 'services/svc-trade/src/venue/user-venue-door.ts'), [
-    'Two devices',
+    'Desk',
     'Phone',
     'Money rooms',
   ]);

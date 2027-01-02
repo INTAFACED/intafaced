@@ -1,3 +1,4 @@
+import { logLine } from '@intafaced/feature-kit';
 import { PRACTICE_VENUE_ID } from '@intafaced/venue-contracts';
 import { isOfAnAlgo, takesSpreads } from './spread.js';
 import type { PaidSignatureGate } from './paid-signatures.js';
@@ -5071,7 +5072,7 @@ export class UserVenueDoor {
   /** An order never waits for it. If it gets lost, they hear one message too many. */
   private backAtTheDesk(userId: string, account: UserVenueAccount): void {
     this.deps.cameBack?.({ ...account, userId }, this.deps.now()).catch((error: unknown) => {
-      process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.walk_away.came_back_failed', message: String(error) })}\n`);
+      process.stderr.write(logLine({ level: 'warn', msg: 'trade.walk_away.came_back_failed', message: String(error) }));
     });
   }
 

@@ -1,6 +1,7 @@
 import Fastify, { LogController } from 'fastify';
 import { createDb } from '@intafaced/db/drizzle';
 import { createEdgeContext } from '@intafaced/contracts/edge';
+import { endsPlainly, logged } from '@intafaced/feature-kit';
 import { checkAccess, edgeTrustFromEnv, urlForLog } from '@intafaced/config';
 import { env } from './env.js';
 import { NullChainSource } from './chain/memory-source.js';
@@ -15,6 +16,7 @@ import { createIndexerRouter } from './router.js';
 import { registerIndexerPublicHttp } from './public-http.js';
 import { closeWhenAnswered, loggedRequest, quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 
+endsPlainly();
 registerProcessHooks(
   startTelemetry({
     serviceName: env.SERVICE_NAME,
@@ -54,7 +56,7 @@ const chainSource = evmSource ? 'evm' : 'null';
 const ingestEnabled = env.INDEXER_INGEST_ENABLED;
 
 const app = Fastify({
-  logger: { level: env.LOG_LEVEL, serializers: { req: loggedRequest } },
+  logger: { level: env.LOG_LEVEL, serializers: { req: loggedRequest, err: logged.err } },
   logController: quietFastifyLogController(LogController),
   maxParamLength: 5_000,
 });

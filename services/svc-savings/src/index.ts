@@ -1,6 +1,8 @@
+import { endsPlainly } from '@intafaced/feature-kit';
 import { readSettings } from './env.js';
 import { build } from './server.js';
 
+endsPlainly();
 const settings = readSettings();
 const { server, watch, close } = await build(settings);
 await server.listen({ host: settings.env.HTTP_HOST, port: settings.env.HTTP_PORT });

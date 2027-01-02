@@ -5,9 +5,9 @@ export default {
   called: ['pay from MetaMask', 'pay from my own wallet', 'external wallet'],
   for: 'Pays a person, a shop or a bill straight from MetaMask or another wallet.',
   never: [
-    'One payment is signed by one wallet, also when its form is used again.',
+    'One form makes one payment, signed by one wallet.',
     'What an ended connection signed never goes.',
-    'A late yes never pays twice.',
+    'A late yes never pays twice, or after they went back.',
     'The limit, a freeze and our pause count for the person, over all their wallets.',
     'A wallet that is a contract is refused before anybody types.',
   ],
@@ -20,6 +20,7 @@ export default {
   code: [
     'apps/customer/src/next/live/pay/index.ts',
     'apps/customer/src/next/live/pay/spend.ts',
+    'apps/customer/src/next/live/pay/asked.ts',
     'apps/customer/src/next/base/brought.ts',
     'apps/customer/src/next/ui/pay/wallet-asks.tsx',
     'services/svc-personal-pay/src/people.ts',
