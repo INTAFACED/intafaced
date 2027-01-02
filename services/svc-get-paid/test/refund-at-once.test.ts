@@ -114,6 +114,12 @@ it('a second part waits beside the first, each goes once, and never more than wa
     const next = (await came())?.toSend;
     await sends(w, seller, await handed(sold, next?.back ?? ''));
     await until('the next part', came, { good: (one) => one?.back === back });
+    // It stands in a block that the network could still take back, so nobody reads that it is there.
+    expect([(await came())?.backAt, (await read())?.backAt]).toEqual([null, null]);
+    if (back === '5') {
+      await w.chain.finish();
+      await until('the first part for good', came, { good: (one) => one?.backAt != null });
+    }
   }
   expect(await came()).toMatchObject({ left: '2.5', toSend: null });
   expect(sumOf(await wentBack(sold))).toBe(usd(17.5));

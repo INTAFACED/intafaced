@@ -66,6 +66,9 @@ export const REFUSED = 'Payment refused. Nobody can pay this code before {time}.
 export const thereSays = (final: boolean) => (final ? 'Paid' : 'Received');
 /** What a list calls money that is there and not final yet. The sale itself says "Received" (`thereSays`), so no list has another word for it. */
 export const THERE_IN_LIST = 'received';
+/** What went back of a payment: it is there only once nothing can undo it, and until then it is on its way. The sale and every list ask here. */
+export const refundIs = ({ back, backComing, backAt }: Pick<Payment, 'back' | 'backComing' | 'backAt'>): 'none' | 'going' | 'there' =>
+  parseAmount(backComing) > 0n || (parseAmount(back) > 0n && backAt === null) ? 'going' : parseAmount(back) > 0n ? 'there' : 'none';
 /** To whoever gives back, while it waits for the payment to be final. `byItself`: nobody has to press again. */
 export const waitsSays = (
   { amount, finalAt, byItself }: { readonly amount: string; readonly finalAt?: string | undefined; readonly byItself: boolean },

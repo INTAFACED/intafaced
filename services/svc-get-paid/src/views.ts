@@ -78,8 +78,9 @@ function backsOf(pay: PaymentRow, backs: readonly PaymentRow[]) {
   const open = mine.filter((b) => !isIn(b) && !isGone(b) && b.signature !== null);
   const own = open.filter((b) => b.own_send);
   const alive = own.filter(isToSend);
+  const there = mine.filter(isIn);
   return {
-    back: sumOf(mine.filter(isIn).map(cameUnits)),
+    back: sumOf(there.map(cameUnits)),
     coming: sumOf(open.filter((b) => !b.own_send).map((b) => BigInt(b.units))),
     // Signed for the seller's own wallet to send. Nobody is told that it is on its way before the network shows it, and it goes back nowhere else meanwhile.
     kept: sumOf(own.map((b) => BigInt(b.units))),
@@ -87,13 +88,10 @@ function backsOf(pay: PaymentRow, backs: readonly PaymentRow[]) {
     /** Signed before the payment is there for good. It leaves after that, and until then its seller can take it back. */
     waiting: pay.outcome === null ? alive : [],
     agreed: sumOf(alive.map((b) => BigInt(b.units))),
-    // Only one that nothing can take back has reached them.
-    backAt: isoOr(
-      mine
-        .filter((b) => b.outcome === 'paid')
-        .map((b) => b.seen_at)
-        .reduce((a, b) => (a === null || (b !== null && b > a) ? b : a), null),
-    ),
+    // Only what nothing can take back has reached them, and a second part isn't there because the first one is.
+    backAt: there.every((b) => b.outcome === 'paid')
+      ? isoOr(there.map((b) => b.seen_at).reduce((a, b) => (a === null || (b !== null && b > a) ? b : a), null))
+      : null,
   };
 }
 

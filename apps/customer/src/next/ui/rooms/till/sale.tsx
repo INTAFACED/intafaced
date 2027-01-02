@@ -12,7 +12,7 @@ import { Meant } from '../../../speech/meant.tsx';
 import { useSpeech } from '../../../speech/speech.ts';
 import { Sign, cash, useKnown } from '../../columns/kit.tsx';
 import { Hold } from '../../glass/hold.tsx';
-import { agreedSays, isAgain, MAY_BE_UNDONE, REFUSED, thereSays, undoneSays, waitsSays } from '../../../get-paid/words.ts';
+import { agreedSays, isAgain, MAY_BE_UNDONE, REFUSED, refundIs, thereSays, undoneSays, waitsSays } from '../../../get-paid/words.ts';
 import { TestMoney } from '../test-money.tsx';
 import { asksSix, isLarge, isTheirs, isSwapped, scannedWith } from '../../../get-paid/whose.ts';
 import { BackByHand, CameLoose } from '../loose.tsx';
@@ -60,8 +60,9 @@ function Receipt({
     speech = useSpeech(),
     { say, money } = speech,
     agreed = buyer ? agreedSays(line, speech) : null;
-  const returned = !!line.backAt && cmp(line.back, line.amount) >= 0,
-    going = cmp(line.backComing, '0') > 0 || (!line.backAt && cmp(line.back, '0') > 0);
+  const refund = refundIs(line),
+    going = refund === 'going',
+    returned = refund === 'there' && cmp(line.back, line.amount) >= 0;
   return (
     <section className="till-receipt" role="status">
       <h2 className={!buyer && !going && !returned ? 'till-paid' : undefined}>
