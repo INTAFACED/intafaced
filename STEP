@@ -1,0 +1,143 @@
+const NAME = 'The patient breakout and funding traders'; // 40 letters
+const DAY = 86_400_000, now = Date.now();
+const iso = (ms) => new Date(ms).toISOString();
+const sessions = [...Array(20)].map((_, i) => ({
+  id: `s-${i}`, title: i === 1 ? 'How we read the book before the New York open, with questions from the whole group' .slice(0, 80) : ['Live: reading the book', 'Risk first', 'Funding, explained', 'Weekly plan'][i % 4] + ` ${i + 1}`,
+  at: i % 3 === 0 ? null : i % 3 === 1 ? iso(now + (i + 1) * 5 * 3_600_000) : iso(now - (i + 3) * DAY),
+  link: i === 1 ? 'https://a-very-long-name-for-the-place-where-we-meet-every-week.trading-sessions.example.com/room/1' : `https://meet.example.com/room/${i}`,
+}));
+const METRICS = ['strength', 'turnover', 'range', 'day', 'funding', 'open', 'interest', 'rsi'];
+const scans = [...Array(12)].map((_, i) => ({
+  id: `c-${i}`, name: i === 1 ? 'Breakouts with funding that is not crowd' : `Breakouts ${i + 1}`,
+  set: { span: [1, 4, 24][i % 3], sort: 'strength', up: false, which: 'all', floor: 1e6, when: METRICS.slice(0, 1 + (i % 4)).map((of) => ({ of, way: 'least', than: 2 + i })) },
+}));
+const coins = ['BTC', 'ETH', 'SOL', 'DOGE', 'XRP', 'BNB', 'AVAX', 'SUI', 'LINK', 'AAVE'];
+const days = [...Array(90)].map((_, i) => ({ day: iso(now - (89 - i) * DAY).slice(0, 10), closed: 3, unknown: 0, net: String(Math.round(Math.sin(i * 1.7) * 90000) / 100 + 60) }));
+const results = {
+  venue: 'Hyperliquid', from: iso(now - 89 * DAY), asOf: iso(now), closed: 270, won: 141, lost: 128, even: 1, unknown: 0,
+  net: '1234567.89', gains: '2345678.9', losses: '-1111111.01', best: '123456.78', worst: '-98765.43',
+  rest: { open: 3, earlier: 2, taken: '-12345.67', running: '-54321.09' }, days,
+  trades: [...Array(30)].map((_, i) => ({ market: i === 2 ? 'xyz:SP500-PERP' : `${coins[i % 10]}-PERP`, side: i % 2 ? 'short' : 'long', openedAt: iso(now - (i + 2) * 7_200_000), closedAt: iso(now - (i + 1) * 7_200_000), net: i === 4 ? '-1111111.01' : String((i % 3 - 1) * 1234.56 || 12.3) })),
+};
+let full = true;
+const mocks = (on) => on.route(/groups\/results/, async (r) => (full ? r.fulfill({ json: { shown: true, results } }) : r.fallback()));
+const sizes = [['ultra', 5120, 1440], ['laptop', 1710, 980]];
+const looks = async (tt, name) => {
+  for (const [s, width, height] of sizes) {
+    await tt.page.setViewportSize({ width, height });
+    await kit.wait(1500);
+    await tt.snap(`${name}-${s}`);
+  }
+};
+const measure = (p) => p.evaluate(() => {
+  const main = document.querySelector('.gp')?.getBoundingClientRect(), out = [];
+  for (const el of document.querySelectorAll('.gp *')) {
+    const b = el.getBoundingClientRect();
+    if (b.width && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible' && !el.closest('.gp-desk')) out.push(`${el.tagName}.${el.className}: ${el.textContent.slice(0, 60)}`);
+  }
+  return { page: main && [main.x, main.y, main.width, main.height].map(Math.round), boxes: [...document.querySelectorAll('.gp-box')].map((b) => { const r = b.getBoundingClientRect(); return `${b.getAttribute('aria-label')}: ${[r.x, r.y, r.width, r.height].map(Math.round).join(' ')}`; }), cut: out };
+});
+
+await page.setViewportSize({ width: 1710, height: 980 });
+await page.goto(`${kit.PUBLIC}/my/group`);
+await t.settle();
+await page.getByLabel('Group name').fill(NAME);
+await page.getByLabel('Your name there').fill('The patient breakout traders of Lisbon');
+await page.getByRole('button', { name: 'Start group' }).click();
+await page.getByText('You lead').waitFor();
+await looks(t, 'leader-new');
+print(JSON.stringify(await measure(page)));
+// A full page in one real change: the first market somebody adds is sent with everything else.
+const open = await page.evaluate(async () => (await fetch('/api/v1/markets')).ok);
+print(`markets answer ${open}`);
+const list = (await page.evaluate(async () => { const r = await fetch('https://api.hyperliquid-testnet.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"type":"meta"}' }).then((x) => x.json()).catch((e) => ({ no: String(e) })); return r.no ?? r.universe?.filter((u) => !u.isDelisted).map((u) => u.name); }));
+print(`list ${JSON.stringify(list)?.slice(0, 200)}`);
+const names = Array.isArray(list) ? list : 'BTC ETH SOL DOGE XRP BNB AVAX SUI LINK AAVE LTC BCH ADA DOT ATOM APT ARB OP NEAR INJ TIA SEI WIF JUP PYTH ENA ONDO TON TRX XLM HBAR FIL UNI CRV LDO MKR ICP FET RENDER PENDLE'.split(' ');
+const markets = [...new Set(['BTC', 'ETH', 'SOL', ...names])].slice(0, 40).map((n) => `${n}-PERP`);
+await page.route(/groups\/page/, async (r) => {
+  if (r.request().method() !== 'POST' || !full) return r.fallback();
+  const body = r.request().postDataJSON();
+  if (!body.change.markets) return r.fallback();
+  return r.fallback({ postData: JSON.stringify({ ...body, change: { ...body.change, markets, sessions, scans } }) });
+});
+await mocks(page);
+await page.getByLabel('Add a market').first().fill('BTC');
+await page.getByRole('group', { name: 'Markets to add' }).getByRole('button').first().click();
+await page.getByText('40 of 40').waitFor();
+await page.unroute(/groups\/page/);
+const pick = page.getByLabel('Your desks');
+const value = await pick.locator('optgroup option').first().getAttribute('value');
+await pick.selectOption(value);
+await page.getByRole('button', { name: /^Share “/ }).click();
+await page.getByText(/^Desk: /).waitFor();
+await page.getByRole('switch').click();
+await page.getByText('Members see this').waitFor();
+await page.reload();
+await t.settle();
+await page.getByText('270 closed trades').waitFor();
+await looks(t, 'leader-full');
+for (const [s, width, height] of sizes) { await page.setViewportSize({ width, height }); await kit.wait(700); print(`${s} ${JSON.stringify(await measure(page), null, 1)}`); }
+
+// ---- the keyboard
+await page.setViewportSize({ width: 5120, height: 1440 });
+const at = (p) => p.evaluate(() => { const a = document.activeElement, c = a && getComputedStyle(a); return `${a?.getAttribute('aria-label') ?? a?.textContent?.slice(0, 50) ?? '-'} [${a?.tagName}] ${c?.outlineStyle} ${c?.outlineWidth}`; });
+const off = page.getByRole('button', { name: /^Remove / });
+print(`removes: ${await off.count()}`);
+await off.filter({ visible: true }).first().focus();
+for (let i = 0; i < 2; i++) { await page.keyboard.press('Enter'); await kit.wait(2500); print(`after a removal: ${await at(page)}`); }
+await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab');
+await t.snap('keys-session');
+await page.getByRole('button', { name: 'Remove SOL' }).focus();
+await page.keyboard.press('Enter'); await kit.wait(2500);
+print(`after SOL: ${await at(page)}`);
+await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab');
+await t.snap('keys-market');
+const link = new URL((await page.locator('.gp-url').textContent()).replace(/^/, 'https://')).pathname;
+// The order of the keyboard.
+await page.locator('.gp').evaluate((el) => { el.tabIndex = -1; el.focus(); });
+const went = [];
+for (let i = 0; i < 260; i++) {
+  await page.keyboard.press('Tab');
+  const one = await page.evaluate(() => { const a = document.activeElement; if (!a?.closest('.gp')) return null; const r = a.getBoundingClientRect(), s = getComputedStyle(a), box = a.closest('.rk-field'); return { n: (a.getAttribute('aria-label') ?? a.textContent ?? '').slice(0, 24), x: Math.round(r.x), y: Math.round(r.y), seen: s.outlineStyle !== 'none' || !!box || s.boxShadow !== 'none', in: r.y >= 0 && r.bottom <= innerHeight }; });
+  if (!one) break;
+  went.push(one);
+}
+print(`tab: ${went.length} stops, without a mark: ${JSON.stringify(went.filter((x) => !x.seen || !x.in))}`);
+print(went.map((x) => `${x.n}@${x.x},${x.y}`).join(' | '));
+
+const phone = await open_phone();
+async function open_phone() { const p = await home('phone'); await mocks(p.page); await p.page.goto(`${kit.PUBLIC}/my/group`); await p.settle(); await p.page.getByText('You lead').waitFor(); return p; }
+await phone.snap('leader', { fullPage: true });
+print(`phone ${JSON.stringify((await measure(phone.page)).cut)}`);
+
+// ---- a member
+const m = await kit.another('laptop', 'member');
+await mocks(m.page);
+await m.page.setViewportSize({ width: 5120, height: 1440 });
+await m.page.goto(`${kit.PUBLIC}${link}`);
+await m.settle();
+await kit.wait(1500);
+await m.snap('invite-ultra');
+await m.page.getByRole('button', { name: /^Join / }).click();
+await m.page.getByText('You trade in').waitFor({ timeout: 60_000 });
+await m.page.getByText('270 closed trades').waitFor();
+await looks(m, 'full');
+for (const [s, width, height] of sizes) { await m.page.setViewportSize({ width, height }); await kit.wait(700); print(`member ${s} ${JSON.stringify(await measure(m.page), null, 1)}`); }
+await m.page.setViewportSize({ width: 5120, height: 1440 });
+await m.page.getByRole('button', { name: 'Copy Breakouts 1' }).focus();
+await m.page.keyboard.press('Enter'); await kit.wait(600);
+print(`after a copy: ${await at(m.page)}; said: ${await m.page.locator('[role=status]').allTextContents()}`);
+await m.snap('copied-ultra');
+await m.page.getByRole('button', { name: 'Copy desk' }).focus();
+await m.page.keyboard.press('Enter'); await kit.wait(600);
+print(`after the desk: ${await at(m.page)}; said: ${await m.page.locator('[role=status]').allTextContents()}`);
+await m.page.evaluate(() => { document.documentElement.dir = 'rtl'; });
+await kit.wait(500);
+await looks(m, 'rtl');
+await m.page.evaluate(() => { document.documentElement.dir = 'ltr'; });
+await m.page.emulateMedia({ reducedMotion: 'reduce' });
+print(`moves with reduced motion: ${await m.page.evaluate(() => document.getAnimations().filter((a) => a.effect?.target?.closest?.('.gp')).length)}`);
+const mp = await kit.sameAt('phone', m, m.who, { shotName: (x) => `member-phone-${x}.webp` });
+await mocks(mp.page);
+await mp.page.goto(`${kit.PUBLIC}/my/group`); await mp.settle(); await mp.page.getByText('You trade in').waitFor();
+await mp.snap('full', { fullPage: true });
