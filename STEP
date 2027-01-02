@@ -1,5 +1,12 @@
-await page.getByRole('tab', { name: 'Activity' }).click(); await page.waitForTimeout(3000);
-print(page.url()); print((await page.locator('body').innerText()).split('\n').slice(0, 90).join(' / '));
-await t.snap('activity');
-await ph.page.getByRole('tab', { name: /Activity/ }).or(ph.page.getByRole('button', { name: /Activity/ })).first().click({ timeout: 5000 }).catch((e) => print(String(e).slice(0, 200))); await ph.page.waitForTimeout(2500); await ph.snap('p-activity');
-print(ph.page.url(), (await ph.page.locator('body').innerText()).split('\n').slice(0, 60).join(' / '));
+const P = ph.page;
+await page.keyboard.press('Control+k'); await page.waitForTimeout(500);
+for (const ask of ['payout desk', 'pay my team', 'payroll']) { await t.ask(ask).catch((e) => print(String(e).slice(0, 150))); await page.waitForTimeout(1200); print(ask, '→', (await page.locator('[role=listbox],[role=dialog]').allInnerTexts()).join(' | ').replace(/\s+/g, ' ').slice(0, 300)); await t.snap('search-' + ask.split(' ').at(-1)); }
+await P.goto(new URL('/my/payouts/new', P.url()).href); await P.waitForTimeout(2500);
+await P.getByLabel('For', { exact: true }).fill('Extra');
+await P.getByLabel(/One person a line/).fill('0x' + '7'.repeat(40) + ', 10.25, Ada\n' + b.user + ', 5, Second');
+await ph.snap('p-new');
+await P.getByRole('button', { name: 'Check the list' }).click(); await P.waitForTimeout(3000); await ph.snap('p-draft');
+print(P.url(), (await P.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 700));
+globalThis.extra = P.url();
+// Somebody else with an account opens that payout by its address.
+await b.page.goto(new URL(new URL(extra).pathname, b.page.url()).href); await b.page.waitForTimeout(3000); await b.snap('not-yet'); print('B on a draft:', (await b.page.locator('.po-main').first().innerText()).replace(/\s+/g, ' ').slice(0, 250));
