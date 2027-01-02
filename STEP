@@ -4,4 +4,16 @@ globalThis.yesAll = async (tag, n = 300) => { for (let i = 0; i < 5; i++) { cons
 globalThis.wal = async (name) => { const p = mm.t.page; await p.goto(kit.PUBLIC + '/home'); await kit.wait(3000); await p.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(1200); await p.getByRole('button', { name: /^Your wallet/ }).first().click(); await kit.wait(1800); await p.getByRole('dialog').last().getByRole('button', { name }).click(); await kit.wait(3500); };
 globalThis.text = async (pg, n = 900) => say((await kit.squash(pg.locator('body'))).slice(0, n));
 const p = mm.t.page, g = t.page;
-await kit.wait(90000); for (let i = 0; i < 3; i++) { await text(p, 1100); await text(g, 800); await kit.wait(20000); } await mm.t.snap('8-shop-after'); await t.snap('9-guest-after'); const a = await mm.asks().catch(() => null); say('open questions', JSON.stringify(a)?.slice(0, 200));
+await p.goto(kit.PUBLIC + '/my/till'); await kit.wait(3500);
+await p.getByRole('textbox').first().fill('11'); await p.getByRole('textbox').nth(1).fill('Lunch').catch(()=>{}); await kit.wait(500);
+await p.getByRole('button', { name: 'Show code' }).click(); await kit.wait(3500);
+globalThis.code = p.url().split('/').at(-1);
+await g.goto(kit.PUBLIC + '/my/till/pay/' + code); await kit.wait(4500);
+await g.getByRole('textbox').last().fill('867460'); await kit.wait(800);
+await hold(g, /Hold to pay/); await kit.wait(7000);
+await p.getByRole('button', { name: 'Refund a part' }).click(); await kit.wait(600); await p.getByRole('textbox').last().fill('4.25'); await kit.wait(500);
+say((await p.getByRole('button').allInnerTexts()).join('|').slice(0, 500));
+await hold(p, /Hold to refund/); await kit.wait(3000); await yesAll('part'); await kit.wait(2000); await text(p, 1000);
+await p.getByRole('button', { name: /Cancel the refund/ }).click(); await kit.wait(3000); await text(p, 900); await text(g, 500);
+await hold(p, /Hold to refund/); await kit.wait(3000); await yesAll('again', 900); await kit.wait(1500); await text(p, 1000);
+await kit.wait(110000); await text(p, 900); await text(g, 700); await mm.t.snap('10-shop-part');
