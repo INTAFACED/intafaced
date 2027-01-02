@@ -1,4 +1,2 @@
-const ctx = await page.context().browser().newContext({ignoreHTTPSErrors:true, viewport:{width:1440,height:900}}); globalThis.g = await ctx.newPage();
-await g.goto(inv); await g.waitForTimeout(7000);
-await g.getByRole('button',{name:'Use a new wallet with $500'}).click(); await g.waitForTimeout(12000);
+await g.bringToFront(); await g.getByRole('button',{name:'Use a new wallet with $500'}).click({force:true}); await g.waitForTimeout(15000);
 let all = await g.locator('body').innerText(); print(all.slice(all.indexOf('Invoice INV'), all.indexOf('How it works'))); print(JSON.stringify(await kit.pressable(g)).slice(-500));
