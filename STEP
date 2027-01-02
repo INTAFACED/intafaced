@@ -1,10 +1,5 @@
-globalThis.byHand = (g, to, dollars) => g.page.evaluate(async ([to, units]) => {
-  const p = await new Promise((done) => { addEventListener('eip6963:announceProvider', (e) => done(e.detail.provider)); dispatchEvent(new Event('eip6963:requestProvider')); setTimeout(() => done(null), 3000); });
-  if (!p) return 'no provider';
-  const [from] = await p.request({ method: 'eth_requestAccounts' });
-  const data = '0xa9059cbb' + to.slice(2).toLowerCase().padStart(64, '0') + BigInt(units).toString(16).padStart(64, '0');
-  try { await p.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x14a34' }] }); } catch (e) {}
-  try { return await p.request({ method: 'eth_sendTransaction', params: [{ from, to: '0x000000000000000000000000000000000000d011', data, value: '0x0' }] }); } catch (e) { return 'ERR ' + String(e.message).slice(0, 300); }
-}, [to, String(dollars * 1e6)]);
-const t0 = Date.now(); print('SENT', await byHand(b, to, 120));
-print('SHOWN', await until(page, /Sent without the link/, 60), (Date.now() - t0) / 1000, 's', (await words(page)).slice(60, 1300)); await t.snap('hand-1-link');
+globalThis.raw = await b.page.evaluate(async (to) => {
+  const p = await new Promise((done) => { addEventListener('eip6963:announceProvider', (e) => done(e.detail.provider)); dispatchEvent(new Event('eip6963:requestProvider')); });
+  const data = '0xa9059cbb' + to.slice(2).toLowerCase().padStart(64, '0') + (120000000).toString(16).padStart(64, '0');
+  try { return await p.request({ method: 'eth_sendTransaction', params: [{ to: '0x000000000000000000000000000000000000d011', data }] }); } catch (e) { return 'ERR ' + String(e.message).slice(-500) + ' | ' + String(e.cause?.message ?? '').slice(-300); }
+}, to); print(raw);
