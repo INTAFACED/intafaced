@@ -1,9 +1,5 @@
-globalThis.prot = '0x148b2275509ffc3242884dfe7688056102e18d97';
-globalThis.total = async () => (await t.page.locator('body').innerText()).match(/Everything you have\n([^\n]*(\n\.\d\d)?)/)?.[1]?.replace('\n','');
-await t.page.goto('https://app.local-test.invalid/my/till').catch(()=>{}); await kit.wait(2000);
-await t.page.getByRole('tab',{name:'Money',exact:true}).first().click(); await kit.wait(9000);
-print('BEFORE', await total());
-await t.page.getByRole('button',{name:'Transfer from Trading'}).first().click(); await kit.wait(2000);
-await t.page.getByRole('radio',{name:'An address'}).click(); await kit.wait(1500);
-await t.snap('b16-address');
-print(JSON.stringify(await t.page.evaluate(()=>[...document.querySelectorAll('input,textarea')].filter(e=>e.offsetParent).map(e=>e.getAttribute('aria-label')||e.placeholder))));
+await t.page.getByPlaceholder('0x…').fill(prot); await kit.wait(1000);
+await t.page.getByRole('textbox',{name:/Amount/}).last().fill('501').catch(async()=>{ await t.page.getByPlaceholder('0').last().fill('501'); }); await kit.wait(2000);
+await t.snap('b17-filled');
+print(JSON.stringify(await kit.pressable(t.page)).match(/button \\"[^\\]*(Review|Save|Continue|Add)[^\\]*/g));
+print((await t.page.locator('body').innerText()).match(/An address[\s\S]{0,500}/)?.[0]);
