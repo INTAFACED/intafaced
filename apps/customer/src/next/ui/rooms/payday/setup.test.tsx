@@ -194,7 +194,7 @@ it('keeps an example and another person’s public trades out of setup', async (
 
 it('never rounds away part of a bill to produce a payable draft', async () =>
   visit(async (el, save) => {
-    await enter(el.querySelector<HTMLInputElement>('.pd-cost input')!, '100.001');
+    await enter(el.querySelector<HTMLInputElement>('.pd-cost input')!, '1000.001');
     expect(el.textContent).toContain('whole cents');
     expect(btn(el, 'Set up this bill and Friday')).toBeUndefined();
     expect(save).not.toHaveBeenCalled();

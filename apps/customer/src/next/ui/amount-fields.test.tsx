@@ -15,6 +15,7 @@ import type { Came, GetPaidPart, Morning, Offer } from '../plug/rooms/get-paid.t
 import type { LimitsPart, Ward } from '../plug/rooms/limits.ts';
 import type { SavingsPart } from '../plug/rooms/savings.ts';
 import { HouseIs, type House } from './columns/kit.tsx';
+import { useAmount } from './columns/which-number.tsx';
 import { BillsPane } from './glass/money-bills.tsx';
 import { MobileTicket } from './replay/mobile-ticket.tsx';
 import { Back, type Borrow } from './rooms/borrow/parts.tsx';
@@ -270,6 +271,32 @@ it('reads the stop of a replay by the price of then', async () => {
   await press('Review decision');
   await press('Run both futures');
   expect(sent).toEqual(['48000']);
+});
+
+// Catches: "1.000" typed as a percent, and one dollar out of it once the same field counts dollars.
+it('asks again when a percent becomes dollars', async () => {
+  function Share(): JSX.Element {
+    const [value, set] = useState(''),
+      [dollars, turn] = useState(false),
+      { field, which } = useAmount(value, set, dollars ? {} : { counts: null });
+    return (
+      <>
+        <input {...field} />
+        {which}
+        <button type="button" onClick={() => turn(true)}>
+          Dollars
+        </button>
+        <output>{value}</output>
+      </>
+    );
+  }
+  await act(async () => root.render(<Share />));
+  await type('input', '1.000');
+  expect(two()).toHaveLength(0);
+  await press('Dollars');
+  expect(two().map((b) => b.textContent)).toEqual(['$1', '$1,000']);
+  await act(async () => two()[1]!.click());
+  expect(box.querySelector('output')!.textContent).toBe('1000');
 });
 
 // Catches: the next field for an amount that reads what is typed by itself. What counts no money is named here with its reason.
