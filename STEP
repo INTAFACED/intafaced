@@ -1,17 +1,2 @@
-const line = page.locator('[data-row=line]').first();
-await line.focus();
-for (let i = 0; i < 2; i++) await page.keyboard.press('ArrowRight');
-await page.waitForTimeout(800);
-print(await page.locator('.line-told').allInnerTexts());
-await t.snap('laptop-stop');
-const p = await home('phone');
-await p.page.waitForTimeout(4000);
-const s = p.page.locator('.scrub');
-const b = await s.boundingBox();
-await p.page.mouse.move(b.x + b.width * 0.7, b.y + b.height / 2);
-await p.page.mouse.down();
-for (const f of [0.75, 0.8, 0.85]) { await p.page.mouse.move(b.x + b.width * f, b.y + b.height / 2); await p.page.waitForTimeout(150); }
-await p.page.waitForTimeout(600);
-print(await p.page.locator('.t-head, .t-more').allInnerTexts());
-await p.snap('phone');
-await p.page.mouse.up();
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"plants":["a waiting order that is not listed","a stop that is gone after the fill","a page wider than the window"]}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAw6goc/22lTMkX2vT3IYd\n2y4A+15fAjsDBQ7Wn4dCBE04jtrqgb3JW82D4A+4Mk2nNl7PI9sHBSVzXrGxozR/\nXTpfXhxdKZGIJk1xccm74YewRZZw0qWwnL8ZqwWDc3vYP4E/3GXUuxfQwlzQk0Nj\nLOXac6MXu4SU+Zb0Zktp475gKTTqQ66lENbK3CEFZP5NsAyWR4m84z9Aq43+UA0D\nBmXUJg73vEzdHT1LS2pPHBlQRWBTpRbdmA/bVZ1hCCxRt2s2cdfoxKP7JmQTmhP+\nZTbAPqndi0MYARJhYGx/u+kLQluEfmhQfNdyznpW36RMOkACdfCmKJDyow1Ix5jv\nEnnoLzI6UL/2qtCExoC8hxJycfKJvNjbhzdpPOA/cVgKSS37sEtAKJheUt3GkWFE\ndhcBzCDoLD+dNdTzBbdv6EEQ15/Kmka7mOnPPslkB9ZwcSGjkIZY14MXL6aAk/oQ\nNlD3SVAZRQeK11jopX3vXmPbi496kuw4NHrJbaLmPXp/V/51nscSlcEVNNedJ6tG\nfXHJF8aN4bWjDGxxQVNgo36veDusaY2oQD/8l6wHxQPsOuTF2PNhiF2+tssObgOo\n81FdI494x8tiZayeWhXhfbEzse34J3wkY/gkBUYoACZTrczB7U2evY9WeM+crw7O\nHioCjEnPMQqgKSq3wnmteW8CAwEAAQ==\n-----END PUBLIC KEY-----\n" });
