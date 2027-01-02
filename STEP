@@ -1,11 +1,2 @@
-const q=r.page, p=o.page;
-await p.getByRole('button',{name:'No',exact:true}).click(); const at=Date.now();
-let tillAt=null, buyerAt=null, tillTxt='', buyerTxt='';
-for(let i=0;i<60 && (tillAt===null||buyerAt===null);i++){
- await page.waitForTimeout(1000);
- const a=await page.locator('body').innerText(), b=await q.locator('body').innerText();
- if(tillAt===null && !/Somebody is paying this/.test(a)){tillAt=Date.now()-at; tillTxt=a.slice(60,700); await t.snap('till-after-no');}
- if(buyerAt===null && !/Waiting for|Checking payment/.test(b)){buyerAt=Date.now()-at; buyerTxt=b.slice(100,600); await r.snap('buyer-after-no');}
-}
-await o.snap('owner-after-no');
-return 'till '+tillAt+'ms\n'+tillTxt+'\n===buyer '+buyerAt+'ms\n'+buyerTxt+(buyerAt===null?(await q.locator('body').innerText()).slice(100,500):'')+(tillAt===null?(await page.locator('body').innerText()).slice(60,500):'');
+await page.goto(new URL('/my/more/limits',page.url()).href); await page.waitForTimeout(8000); await t.snap('limits');
+return page.url()+'\n'+(await page.locator('body').innerText()).slice(60,1200)+'\nPRESS '+JSON.stringify(await kit.pressable(page)).slice(-800);
