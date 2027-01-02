@@ -38,6 +38,8 @@ const LOW = 10_000_000n;
 const ANSWERS = 1_200;
 /** It may cost so many hundredths of a percent more than it said, and a cent for rounding. */
 const SLACK_BP = 50n;
+/** After so long somebody at svc-bank hears that a refund has no answer. */
+const WAITS = 60 * MINUTE;
 const PAGE = 200;
 const dayOf = (at) => Math.floor((at + JAKARTA) / DAY);
 const dateOf = (day) => new Date(day * DAY).toISOString().slice(0, 10);
@@ -281,7 +283,7 @@ export function connection({ db, format, clock, samples = () => null }) {
     return { paying };
   }
   /** Beside the partner's own balance: what came in, and what nobody can explain. Only while no payment and no refund is open, or it would look like a loss
-   * or a gain. */
+   * or a gain. A refund holds it up for `WAITS` and no longer: one that never gets its answer would hide everything else that is off. */
   async function compare() {
     if (isGuests) {
       for (const { ref } of open.all(...OPEN)) await refresh(ref);
@@ -292,7 +294,7 @@ export function connection({ db, format, clock, samples = () => null }) {
     if (book.get().units === null) return;
     const before = changes;
     const [came, units] = [await format.added(book.get().began), await format.balance()];
-    if (before !== changes || open.all(...OPEN).length > 0 || refunds.isOpen()) return;
+    if (before !== changes || open.all(...OPEN).length > 0 || refunds.isOpen(undefined, clock() - WAITS)) return;
     const { perDollar } = isRupiah ? { perDollar: '1' } : await format.price('50000');
     atomic(() => {
       const write = (ref, kind, moved) =>

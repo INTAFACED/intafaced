@@ -58,6 +58,8 @@ export function tillBook({
   const unitsIn = (debit) => BigInt(debit) * 10n ** BigInt(places - 2);
   const learn = (ref, word) =>
     atomic(() => {
+      // Two can ask at once. The first answer stands, whichever of them was asked first.
+      if (!OPEN.includes(refund.get(ref).state)) return;
       const { state, came = null } = typeof word === 'string' ? { state: word } : word;
       if (isGuests && state === 'done' && !came) throw new Unknown('it doesn’t say where the dollars went back');
       db.prepare('UPDATE refunds SET state=?,done=?,came=? WHERE ref=?').run(state, state === 'done' ? clock() : null, came, ref);
@@ -70,14 +72,15 @@ export function tillBook({
   async function found(ref) {
     const one = refund.get(ref);
     if (one.state === 'unknown' || one.state === 'taken') {
+      const asked = clock();
       const word = await till.refunded(about(one));
-      const never = one.state === 'unknown' && lateMs !== undefined && clock() - one.at > lateMs;
+      const never = one.state === 'unknown' && lateMs !== undefined && asked - one.at > lateMs;
       if ((word.state ?? word) === 'done') learn(ref, word);
       else if (never) learn(ref, 'refused');
     }
     return told(refund.get(ref));
   }
-  const open = db.prepare(`SELECT ref,paid FROM refunds WHERE state IN (${OPEN.map((one) => `'${one}'`).join()})`);
+  const open = db.prepare(`SELECT ref,paid,at FROM refunds WHERE state IN (${OPEN.map((one) => `'${one}'`).join()})`);
   const openOf = (paid) => open.all().filter((one) => paid === undefined || one.paid === paid);
   /** Looks for every refund without an answer, or for those of one payment. One that still has none changes nothing. */
   async function settle(paid) {
@@ -165,5 +168,5 @@ export function tillBook({
     refund_lookup: async ({ ref }) =>
       !isRef(ref) ? null : refund.get(ref) ? found(ref) : { ref, state: 'missing', numbers: 'ever', day: today() },
   };
-  return { answers, settle, isOpen: (paid) => openOf(paid).length > 0 };
+  return { answers, settle, isOpen: (paid, since = -Infinity) => openOf(paid).some((one) => one.at > since) };
 }
