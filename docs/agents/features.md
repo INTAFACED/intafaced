@@ -4,7 +4,7 @@ Reference. `pnpm feature` says what it can do; `node tooling/features/feature.mj
 
 ```sh
 pnpm feature "trailing stop"     # what it is for, what must never change, where it is on the desktop and the phone, its code now, what it reaches
-pnpm feature live/account.ts     # the features a file belongs to, and what they must never lose
+pnpm feature live/account.ts     # the features a file belongs to, what they must never lose, and what Bombadil plays and tests of it
 pnpm feature --state protection  # every place that has to agree about it, and who reads or changes it
 pnpm feature --new panel         # every file a new panel, room, action, alert or key touches, and with `money` whatever moves money
 ```

@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // `pnpm feature "trailing stop"` prints one feature: what it is for, what it must never change, where it stands in the code now, and what shares a state with it.
-// `pnpm feature <a file>` prints which features that file belongs to. `pnpm feature --check` is the gate. It needs no packages. How to write a record: docs/agents/features.md.
+// `pnpm feature <a file>` prints which features that file belongs to, and what Bombadil plays and tests of it. `pnpm feature --check` is the gate. It needs no packages. How to write a record: docs/agents/features.md.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { picks } from '../bombadil/before.mjs';
 import { RULES } from '../bombadil/tested.mjs';
 
 const HERE = resolve(fileURLToPath(new URL('../..', import.meta.url)));
@@ -656,14 +657,36 @@ export function ofFile(world, path) {
   };
 }
 
-function fileWords(world, path) {
+/** The promises of a record as they are listed everywhere, and how many of them the robot tries to break (`keeps` in tooling/bombadil/tested.mjs). */
+function triedOf({ rules }, f) {
+  const tried = new Set(
+    Object.values(rules).flatMap(({ keeps = [] }) => keeps.filter(([path]) => path === f.path).map(([, words]) => words)),
+  );
+  return {
+    tried: tried.size,
+    said: f.never.map((words) => `${words}${tried.has(words) ? ' (Bombadil tries to break this each night)' : ''}`),
+  };
+}
+
+/** What a change of this file plays before it goes in, by the same choice as its pull request (`picks` in tooling/bombadil/before.mjs). */
+async function playsFor(world, path, promised) {
+  const rows = await picks([path], world);
+  return (
+    (rows.length ? `BOMBADIL PLAYS a change here in its pull request: ${rows.join(', ')}.` : 'BOMBADIL PLAYS nothing for a change here.') +
+    (promised ? ' It tries only the promises marked so. Try the others yourself.' : '')
+  );
+}
+
+async function fileWords(world, path) {
   const { starts, proof, words, states } = ofFile(world, path),
     out = [path],
     list = (title, items) => items.length && out.push(title, ...items.map((x) => `  ${x}`)),
     full = (f) =>
-      [`${f.name}: ${f.for}`, ...f.never.map((n) => `  never: ${n}`), ...explained(world, f).map((page) => `  manual: ${page}`)].join(
-        '\n  ',
-      );
+      [
+        `${f.name}: ${f.for}`,
+        ...triedOf(world, f).said.map((n) => `  never: ${n}`),
+        ...explained(world, f).map((page) => `  manual: ${page}`),
+      ].join('\n  ');
   list('PART OF', starts.map(full));
   list('ALSO HOLDS WORDS OF', words.map(full));
   list(
@@ -681,22 +704,21 @@ function fileWords(world, path) {
     );
   }
   if (out.length === 1) out.push('No record names it. Ask for the feature it serves: pnpm feature "<name>"');
+  out.splice(1, 0, await playsFor(world, path, starts.length + words.length > 0));
   return out.join('\n');
 }
 
 /** What changes one of these can lose somebody an order, a stop or money. */
 const NEAR_MONEY = ['order', 'protection', 'balance', 'spendable', 'transfer'];
-/** What it must never lose, and which of that the robot tries to break (`keeps` in tooling/bombadil/tested.mjs). */
-function promises({ rules }, f) {
-  const tried = new Set(
-    Object.values(rules).flatMap(({ keeps = [] }) => keeps.filter(([path]) => path === f.path).map(([, words]) => words)),
-  );
-  const lines = f.never.map((words) => `  ${words}${tried.has(words) ? ' (Bombadil tries to break this each night)' : ''}`);
+/** What it must never lose, and where money is near, how much of that the robot tries. */
+function promises(world, f) {
+  const { tried, said } = triedOf(world, f);
+  const lines = said.map((words) => `  ${words}`);
   if (!f.changes?.some((state) => NEAR_MONEY.includes(state))) return lines;
-  const rest = tried.size < f.never.length ? ' What it doesn’t try, try yourself.' : '';
+  const rest = tried < f.never.length ? ' What it doesn’t try, try yourself.' : '';
   return [
     ...lines,
-    `Bombadil tries ${tried.size} of ${f.never.length}.${rest} It plays your branch with: node tooling/bombadil/bombadil.mjs --branch <branch>`,
+    `Bombadil tries ${tried} of ${f.never.length}.${rest} It plays your branch with: node tooling/bombadil/bombadil.mjs --branch <branch>`,
   ];
 }
 
@@ -982,7 +1004,7 @@ async function main(args) {
   const path = asked.replace(/^\.\//, '').replace(/#.*$/, '');
   if (path.includes('/') || /\.[\w]+$/.test(path)) {
     const file = !path.startsWith('/') && !path.split('/').includes('..') && [path, `${NEXT}/${path}`].find(world.isFile);
-    if (file) return void console.log(fileWords(world, file));
+    if (file) return void console.log(await fileWords(world, file));
     if (
       !/\s/.test(path) &&
       (/^(apps|packages|crates|services|tooling|live|base|ui)\//.test(path) || /\.(tsx?|rs|m?js|json|md|css)$/.test(path))
