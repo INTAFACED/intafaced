@@ -188,7 +188,9 @@ const thumbDraft = ownStep('write an order on the phone', async (document, windo
   const worth = sheet?.querySelector('input[aria-label="Worth"]');
   if (!worth) return;
   const words = sheet.innerText.replace(/\s+/g, ' ');
-  const price = Number(/(?:rises|falls) ([\d.,]+)/.exec(words)?.[1].replace(/,/g, ''));
+  // The head says "You earn when it falls", or "You add to your short" on top of a trade they have: the price and the side stand in both.
+  const price = Number(/ ([\d.,]+) \S+% in 24h/.exec(words)?.[1].replace(/,/g, ''));
+  const isShort = /(?:^| )Short \S/.test(words.split('% in 24h')[0]);
   const write = (input, value) => {
     Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value);
     input.dispatchEvent(new window.Event('input', { bubbles: true }));
@@ -200,7 +202,7 @@ const thumbDraft = ownStep('write an order on the phone', async (document, windo
   if (isPro || /gets smaller/.test(`${words} ${sheet.innerText}`)) return;
   const stop = sheet.querySelector('input[aria-label="Stop loss, a price"]');
   if (!(price > 0) || !stop) throw new Error('no price, or no box for a stop');
-  write(stop, String(Number((price * (1 + (/falls/.test(words) ? away : -away) / 100)).toPrecision(5))));
+  write(stop, String(Number((price * (1 + (isShort ? away : -away) / 100)).toPrecision(5))));
 });
 /** Nobody's addresses (FRIENDS in world.mjs). */
 const FRIENDS = ['1', '2', '3'].map((n) => `0x${n.repeat(36)}5${n}7${n}`);

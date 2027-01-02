@@ -64,6 +64,7 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
       ourStepsWork: look0?.broken,
       waitingEnds: look0?.waiting,
       nothingOfAnother: look0?.strangers?.join(', '),
+      unknownIsNoZero: look0?.falseZero,
     };
     const error = own[rule] || thrown(states, at);
     const says = (run.wrong[rule]?.[0] ?? error?.split('\n')[0] ?? '').slice(0, 300);
@@ -107,6 +108,7 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
       positions: look.positions,
       orders: look.orders,
       free: look.free,
+      money: { trading: look.equity, wallet: look.walletDollars, everything: look.everything, canSpend: look.canSpend },
       waiting: look.waiting,
       wrongFor: look.wrongFor,
       truth: look.truth,
