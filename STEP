@@ -1,1 +1,1 @@
-print(await K.run('close', { down: 30000 }))
+print(await K.run('close', { twice: true }))
