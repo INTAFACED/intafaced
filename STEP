@@ -1,1 +1,1 @@
-await HO(H,/^Tahan/,2300); await H.waitForTimeout(6000); print(await LOOK(H,'shop-refunded-id',700)); print('M '+(await S(M,400,40)));
+await H.getByRole('button',{name:/^Refund/}).last().click({timeout:5000}); await H.waitForTimeout(1200); print(await IN(H)); await H.locator('input:visible').last().fill('18500'); await H.waitForTimeout(800); print(await LOOK(H,'shop-refund-id',700)); print(await BT(H));
