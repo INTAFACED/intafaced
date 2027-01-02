@@ -1,0 +1,10 @@
+const sl = (n) => new Promise((r) => setTimeout(r, n)); const ph = await home('phone'), p = ph.page; globalThis.ph = ph; await sl(1500);
+await p.getByRole('navigation', { name: 'Rooms' }).getByRole('button', { name: 'Markets', exact: true }).click(); await sl(2500);
+await p.getByRole('region', { name: 'Markets', exact: true }).getByRole('button', { name: /^(Bitcoin|BTC)\b/ }).first().click(); await sl(2500);
+await p.getByRole('button', { name: 'Long', exact: true }).click(); await sl(2500);
+const sw = p.getByRole('switch', { name: /^Pro\b/ }); if (await sw.getAttribute('aria-checked') !== 'true') await sw.click(); await sl(3000);
+await p.getByRole('group', { name: 'Order type' }).getByRole('button', { name: 'Market', exact: true }).click(); await p.getByRole('textbox', { name: 'Size', exact: true }).fill('500'); await sl(2500);
+const sb = p.locator('.p-slip'); await sb.scrollIntoViewIfNeeded(); await ph.snap('sl-row'); print('row', await kit.squash(p.locator('.fct', { hasText: 'Worst price' }))); await sb.click(); await sl(800); await ph.snap('sl-open'); print(await kit.squash(p.locator('.p-slips')));
+await p.getByRole('textbox', { name: 'Market orders', exact: true }).fill('9'); await sl(300); await p.locator('.p-slips').scrollIntoViewIfNeeded(); await ph.snap('sl-wrong'); print(await kit.squash(p.locator('.p-slips')));
+await p.getByRole('textbox', { name: 'Market orders', exact: true }).fill('0.5'); await p.locator('.p-slips').getByRole('button', { name: 'Save' }).click(); await sl(2500); print('after', await kit.squash(p.locator('.fct', { hasText: 'Worst price' })));
+await p.locator('.sh-body.pro').evaluate((e) => (e.scrollTop = 0)); await p.getByRole('button', { name: 'Review', exact: true }).click(); await sl(3500); await ph.snap('sl-review'); print('review', (await kit.squash(p.getByRole('dialog').last())).slice(0, 900));
