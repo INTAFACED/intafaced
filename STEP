@@ -1,7 +1,3 @@
-await me.page.locator('select:visible').nth(1).selectOption({ label: 'Philippines' }, { timeout: 5000 });
-await me.page.mouse.click(828 * W(), 1815 * W());
-await me.page.mouse.click(450 * W(), 1984 * W());
-await me.page.keyboard.type(me.who.password, { delay: 20 });
-await me.page.waitForTimeout(300);
-await me.snap('14a');
-return await watch(async () => { await at(585, 2230)(); globalThis.paid = kit.getFunded(me).catch((e) => String(e)); }, '14') + ' ' + me.who.password.length + ' ' + me.page.url().replace(/^https?:\/\/[^/]+/, '');
+await me.snap('15');
+const e = await me.page.evaluate(() => { const n = performance.now(); return performance.getEntriesByType('resource').slice(-25).map((r) => [Math.round(r.startTime - n), Math.round(r.duration), r.name.split('/').slice(3).join('/').slice(0, 60)].join(' ')).join('\n'); });
+return me.page.url().replace(/^https?:\/\/[^/]+/, '') + '\n' + e;
