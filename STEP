@@ -1,2 +1,9 @@
-const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
-await step({ kit, print, job: {"plants":["a stop at another price","an account that reads as empty","NaN on the screen"]}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAjSJcxxRANtI/SJBHGtfp\n/Qcg2/eItRMnbDzLiaAPTehp7DP+yMoNDfkfQOVUSdwOVDvDgF0LCHTAKFYH2uAx\nHpVrIH34i5yB4l89du06y4/Q6yaYk0o7qQi8DiY+B7jlsksraTrODK5d4F3WgRax\nKnSklCEyEJs63OMKxCkF7pFnADKPCVLsXwC62N29R3W7fD67A5HSuUr+xhodq7XV\nbOmA/u/i2slVCDt8DtxL1tXmrNvOPdNWF6e1uOtA8dODscFmscexMYy16xe/oaDw\nxtVwOd26rNG+c56j37EWX/B7gIsk0D5yo4Qk4PUzAEe9PQUApxxzjj7+NLn6BJrn\nL/ZYlNhyHqxYxn6XZEL/CjCQSUQaAO4lgFcPNPYZRejStlByq/9e4ktjgsLksSVh\n7NL313l3YZFNWtpB3dk1+ksALW5+w3Da86quxYaX3cgBrfFYfkxs6cZOnCMIZEBM\nd7XAOyafjr+TQf4kUgdD2gxn6XjV5NUEmxUFy5vnESnyzIZ5HHRTy2/wmquxqB2B\nnOglKkBqdaRb0CCerf5YlPpTWdQYcsu+tlwjKpiB2RqHFJgrQPWMjs9LG0YuJRDq\n03p/1tOSD+gLwiBspXvk3F/rMR/WFfvb8zQk2MjGQ402XxlJge35x6gpwCpqEwRm\ns/Mnme8Zu1mhOXW73zX7n4kCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
+// The phone is sent elsewhere in the same moment, as the app does after a close: the next step still opens its coin.
+const t = await kit.another('phone');
+await t.long('ETH', 300); await t.long('SOL', 300);
+await t.close('ETH', { half: true });
+let dropped = 0;
+t.page.on('requestfailed', (r) => { if (r.isNavigationRequest()) dropped++; });
+await t.page.route('**/coin/SOL', async (r) => { await t.page.unroute('**/coin/SOL'); await r.abort('aborted'); });
+print(await t.close('SOL'));
+print('page loads dropped on the way: ' + dropped);
