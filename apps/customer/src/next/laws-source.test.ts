@@ -6492,23 +6492,29 @@ ui/columns/cents-of.ts
   .sold → sold
   =afterwards → after
   =booked → of | plus ×2 | v | max·2
+  =both → sub#0:closed | sub#1:sold | sold
+  =cents → sub#0:figure
   =costs → noLess#0:of
-  =digits → add#0:closed | add#1:funding | add#2:fees
   =digitsOf → cut#0:x | cut#1:n ×3 | cut#0:whole
   =each → nearest#0:x
-  =left → sub#0:whole
+  =figureOf → cut·2 | made
+  =inDigits → nearest#0:figure
+  =inFull → cut·2 | cut#0:x
+  =isSmall → abs#0:x
+  =left → sub#0:whole | sub#0:figure
   =listed → x ×2 | plus ×2
   =listedLine → what | plus
+  =partsIn → closed | funding | fees
   =rest → sub#0:whole
   =rounded → nearest#0:x
-  =small → abs#0:x
+  =said → booked·6 | x
   =sums → sum
   =target → add#0:left
+  =to → cut#0:x | cut#1:n
   =v → cut#0:of | cut#1:least
+  comeTo() cmp#0 → cut·2
   knownSubtotal() → add#0:closed | add#1:funding | add#2:fees
-  partsIn() booked#0 → x
-  partsIn() booked#2 → digits
-  partsIn() cash#0 → x
+  rowsIn() comeTo#0 → funding ×2 | fees ×2 | closed
 ui/columns/cents.ts
   =arrived → amount ×2 | money·
   =exact → x | plus
@@ -10595,7 +10601,7 @@ ui/glass/activity-best.tsx
   =zero → max·0
   Day by day. Enter shows what happened on it → cents
   Known subtotal · ## .## → pct·0 | winRate
-  Lead() booked#0 → closed | funding | fees | subtotal
+  Lead() booked#0 → subtotal
   Lead() cash#0 → made
   One() cash#0 → result
   Outcomes() map#0 → made | add#1:booked
@@ -12091,7 +12097,7 @@ ui/glass/stage-told.ts
   =bought → makes
   =buy → fee
   =cents → made
-  =closed → sub#0:closed | sub#1:sold | closed
+  =closed → closed
   =costs → plain#0:words
   =cut → money.cut
   =da → move
@@ -12115,12 +12121,11 @@ ui/glass/stage-told.ts
   =last → value.everything | value ×2 | coins
   =limited → most
   =lines → many·5 | amount | leverage
-  =linesOf → funding | fees
   =loose → most
   =lose → makes ×2
   =loseInAll → noBetter#0:change
   =lying → value | amount
-  =made → v | digits | abs#0:v
+  =made → v | abs#0:v
   =mark → mark
   =missing → value
   =move → sub#0:div·half-up | div#0:target | div#1:mark | mul·half-up | mul#0:div·half-up
@@ -12147,7 +12152,6 @@ ui/glass/stage-told.ts
   =same → closed ×2
   =share → v
   =short → from
-  =sold → sold
   =source → leaving
   =span → closed
   =subtotal → v
@@ -12186,9 +12190,10 @@ ui/glass/stage-told.ts
   couldLose() map#0 → neg#0:most
   days() usd#0 → cents | abs#0:v
   dealIn() say#0 → plain#0:words
+  everMade() centsTo#0 → closed | sub#0:openNow | sub#1:openBefore | funding | fees
+  everMade() centsTo#1 → nearest#0:total
   everMade() endedOf#0 → lost
-  everMade() endedOf#2 → closed
-  everMade() gain#1 → sub#0:openNow | sub#1:openBefore | funding | fees
+  everMade() usd#0 → closed
   fired, # → goes
   funding() gain#1 → c.amount
   funding() map#0 → c.amount
@@ -13707,12 +13712,9 @@ ui/phone/room-activity.tsx
   =values → booked
   What each day brought → cents
   amount=<Made → amount ×2
-  before fees → closed
   figure=Known subtotal · ### since ###, until ## → figure ×2
   more=<Title → sum
   savings=<Made → savings
-  · Funding → funding
-  · Known fees → fees
 ui/phone/room-markets.tsx
   =change → move
   =choices → volume

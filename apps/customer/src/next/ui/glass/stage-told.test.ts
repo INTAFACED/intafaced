@@ -402,6 +402,7 @@ it('answers for a longer time from everything that was booked, never from the se
       funding: '-0.5',
       fees: '-0.25',
       booked: '-20.75',
+      cents: '-20.75',
       won: 0,
       lost: 1,
       markets: [{ market: 'BTC-PERP', booked: '-20.75', made: '-20.75' }],
@@ -470,6 +471,60 @@ it('keeps a missing network fee to its own time and never calls a subtotal the r
   expect(worst.lines).toContainEqual({ words: 'Not compared, a network fee isn’t known', text: '1 day' });
   expect(title(plug(on(5, '-9', gap)), 'what was my worst day')).toBe('Your worst day isn’t known');
 });
+// Catches: +$1,672.83, +$1.23, −$26.79 and −$610.35 under "+$1,036.91", a cent less than they come to (#23793).
+it('writes the rows of a past period so that they come to the figure above them', () => {
+  const now = new Date(),
+    day = (fees: string, cents: string, more: Partial<Day> = {}) =>
+      partial<Day>({
+        at: new Date(now.getFullYear(), now.getMonth(), now.getDate() - 3).getTime(),
+        closed: '1674.052',
+        sold: '1.226',
+        funding: '-26.792',
+        fees,
+        booked: cents,
+        cents,
+        won: 1,
+        lost: 0,
+        markets: [],
+        ...more,
+      }),
+    results = partial<Results>({
+      since: Date.UTC(2026, 0, 1),
+      total: '1036.914',
+      closed: '1672.826',
+      openNow: '2.226',
+      openBefore: '1',
+      coins: '0',
+      funding: '-26.792',
+      fees: '-610.346',
+      won: 1,
+      lost: 0,
+    }),
+    inCents = (text: string): number => Math.round(Number(text.replace('−', '-').replace(/[$,+]/g, '')) * 100),
+    told = (one: Day, ask: string): { figure: string; rows: string[] } => {
+      const plug: Plug = {
+          ...plugWith('5000', {}),
+          money: partial<Money>({ people: live([]), places: live([]), days: () => live([one]), results: () => live(results) }),
+        },
+        said = asked(plug, ask, false)!,
+        rows = said.lines.map((x) => x.text ?? '').filter((x) => x.includes('$'));
+      expect(
+        rows.reduce((n, x) => n + inCents(x), 0),
+        ask,
+      ).toBe(inCents(/[+−]?\$[\d,.]+\d/.exec(said.title)![0]));
+      return { figure: said.title, rows };
+    },
+    MONTH = 'how did i do in the last 30 days';
+  const part = told(day('-610.346', '1036.91', { missingFees: 5 }), MONTH);
+  expect(part.figure).toBe('Known subtotal in the last 30 days: +$1,036.91');
+  expect(part.rows).toHaveLength(4);
+  for (const ask of [MONTH, 'best day', 'worst day', 'best week', 'worst month'].map((x) => (x === MONTH ? x : `what was my ${x}`))) {
+    told(day('-610.346', '1036.91'), ask);
+    // the rounding of the days before can move a day's own figure by a cent
+    told(day('-610.346', '1036.92'), ask);
+  }
+  told(day('-610.346', '1036.91'), 'how much did i make all-time');
+});
 // Catches: "can't be read" for good, and nobody ever learns what is missing (#23192).
 it('names what is missing where past trades can’t be added up', () => {
   const why = 'Your funding at the exchange couldn’t be read.',
@@ -520,6 +575,7 @@ it('keeps what a closed part and a sold coin brought apart from the count of tra
       funding: '0',
       fees: '-117.35',
       booked: '-132472.68',
+      cents: '-132472.68',
       won: 0,
       lost: 0,
       markets: [{ market: 'BTC-PERP', booked: '-132472.68', made: '-132472.68' }],

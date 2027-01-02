@@ -259,11 +259,7 @@ export function Lead({
     sums = useMemo(() => (read ? madeIn(days) : null), [read, days]),
     missing = missingFees(days),
     pending = pendingIn(days),
-    [closed, funding, fees] = !sums
-      ? [gap, gap, gap]
-      : missing
-        ? [booked(sums.closed, true), booked(sums.funding, true), booked(sums.fees, true)]
-        : partsIn(sums),
+    [closed, funding, fees] = !sums ? [gap, gap, gap] : partsIn(sums, missing),
     busy = days.filter((d) => Number(d.booked)).length,
     ended = useMemo(() => [...trades.values()].flat(), [trades]),
     results = useMemo(() => tradeResults(ended), [ended]),
