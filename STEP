@@ -1,21 +1,9 @@
-globalThis.me = await kit.openTester({ size: 'phone', shotName: (x) => `me-${x}.webp` });
-me.who = kit.freshTester();
-const c = await me.ctx.newCDPSession(me.page);
-await c.send('Network.enable');
-await c.send('Network.emulateNetworkConditions', { offline: false, latency: 300, downloadThroughput: 90000, uploadThroughput: 45000 });
-const s = Date.now();
-const log = [];
-let done = false;
-const g = me.page.goto('/', { timeout: 120000 }).then(() => { done = true; log.push('load ' + (Date.now() - s)); }).catch((e) => { done = true; log.push(String(e).slice(0, 200)); });
-const txt = async () => { try { return await Promise.race([me.page.evaluate(() => (document.body?.innerText || '').replace(/\s+/g, ' ').trim()), new Promise((r) => setTimeout(() => r('<busy>'), 1500))]); } catch { return '<err>'; } };
-let last = null, shot3 = false;
-while (Date.now() - s < 90000) {
-  const t = await txt();
-  if (t !== last) { log.push((Date.now() - s) + ': ' + t.slice(0, 300)); last = t; }
-  if (!shot3 && Date.now() - s >= 3000) { shot3 = true; try { await me.snap('01-3s'); } catch (e) { log.push('shot ' + e); } log.push('shot3 at ' + (Date.now() - s)); }
-  if (done && t.length > 30 && Date.now() - s > 25000) break;
-  await new Promise((r) => setTimeout(r, 250));
-}
-await me.snap('01');
-log.push('snap ' + (Date.now() - s));
-return me.who.email + ' ' + me.who.password + '\n' + log.join('\n');
+me.watch = async (name, ms, act) => {
+  const s = Date.now(); const log = []; let last = null;
+  const txt = () => Promise.race([me.page.evaluate(() => (document.body?.innerText || '').replace(/\s+/g, ' ').trim()).catch(() => '<err>'), new Promise((r) => setTimeout(() => r('<busy>'), 1500))]);
+  await act(); log.push('pressed ' + (Date.now() - s));
+  while (Date.now() - s < ms) { const t = await txt(); if (t !== last) { log.push((Date.now() - s) + ': ' + t.slice(0, 160)); last = t; } await new Promise((r) => setTimeout(r, 200)); }
+  await me.snap(name);
+  return log.slice(0, 14).join('\n') + '\nEND ' + (last || '').slice(0, 1500);
+};
+return me.watch('02', 4000, () => me.page.getByText('Skip', { exact: true }).last().click({ timeout: 8000 }));
