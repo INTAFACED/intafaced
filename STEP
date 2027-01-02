@@ -1,4 +1,1 @@
-const p = c.page; await p.goto('https://app.local-test.invalid/home'); await p.waitForTimeout(3500); await p.getByRole('button',{name:'Your account'}).click(); await p.waitForTimeout(2000);
-const lang = p.getByRole('button',{name:/^(Bahasa |Language |Idioma )/}); await lang.click(); await p.waitForTimeout(1500); print((await lang.innerText()).replace(/\s+/g,' '));
-await p.goto('https://app.local-test.invalid/my/pay/shop'); await p.waitForTimeout(4500);
-await p.getByRole('button',{name:/Kopitiam One · SGD/}).click(); await p.waitForTimeout(4000); await c.snap('h-short'); const all = await p.locator('body').innerText(); print(all.slice(0,900)); print(JSON.stringify(await kit.pressable(p)).slice(0,900));
+const p = c.page; await p.getByRole('button',{name:'Revisar transferencia de $5.05'}).click(); await p.waitForTimeout(3000); await c.snap('h-review'); let all = await p.locator('body').innerText(); print(all.slice(0,800)); print(JSON.stringify(await kit.pressable(p)).slice(0,500));
