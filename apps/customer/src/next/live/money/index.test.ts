@@ -2740,6 +2740,229 @@ describe('whose money it is', () => {
       vi.useRealTimers();
     }
   });
+  describe('on a page left open while money moves between Spending and the wallet', () => {
+    const began = Date.parse('2026-12-24T12:00:00Z');
+    const from = '2026-12-17T14:24:00.000Z';
+    const [HOUR, TILL] = [3_600_000, '0xtill'];
+    const at = (t: number) => new Date(t).toISOString();
+    const readNow = (value: unknown) => ({ ...ok(value), at: Date.now() });
+    type Says = Record<string, (key: string) => unknown>;
+    const row = { network: 'Test', asset: 'USDC', sure: true, failed: false, link: null };
+    const passed = (hash: string, way: 'in' | 'out', amount: string, block: number) => ({
+      ...{ ...row, hash, id: hash, way, amount, block, with: way === 'in' ? '0xbank' : TILL },
+      at: block < 200 ? began - HOUR : began + 1_000,
+    });
+    const paid = (id: string, amount: string, sentAt: number, status = 'sent') => ({
+      ...{ id, amount, status, direction: 'out', assetId: 'USDC', wallet: '0xann', partner: 'sim', partnerRef: null, partnerFee: '0' },
+      ...{ depositTx: null, depositConfirmed: false, depositAt: null, createdAt: at(sentAt) },
+      ...(status === 'sent' ? { deliveryTx: `0x${id}`, sentAt: at(sentAt) } : { deliveryTx: null, sentAt: null }),
+    });
+    const passage =
+      (...rows: ReturnType<typeof passed>[]) =>
+      () =>
+        readNow({
+          network: 'Test',
+          chainId: 84532,
+          from: Date.parse(from),
+          coins: null,
+          costs: [],
+          whole: Date.now() > began ? 210 : 150,
+          rows,
+        });
+    const lies = (amount: string) => () =>
+      readNow({ rows: [{ symbol: 'USDC', token: '0xdollar', amount }], unread: [], block: Date.now() > began ? 210 : 150 });
+    const heldAt = { label: 'Partner', asOf: at(began) };
+    const spaces = (balance: string) => () => readNow([{ assetId: 'USDC', balance, heldAt }]);
+    /** What the bank's book says had come and left: nothing when the month began. */
+    const book = (came: string, left: string) => (key: string) => {
+      const moments = key.split(':')[1]!.split(' ').map(Number);
+      const lay = (one: number) => (one === Math.min(...moments) ? { came: '0', left: '0' } : { came, left });
+      return readNow({ held: true, moments: moments.map((one) => ({ at: at(one), assets: [{ assetId: 'USDC', ...lay(one) }] })) });
+    };
+    const payIn = { address: TILL, chainId: 84532, token: '0xdollar', tokenDecimals: 6, asset: 'USDC', confirmations: 1 };
+    const till =
+      (...credits: object[]) =>
+      () =>
+        readNow({ payIn, partnerFee: null, credits, dollarsIn: 'wallet' });
+    const moves =
+      (...all: object[]) =>
+      () =>
+        readNow(all);
+    /** One that this browser just sent. */
+    const sent = {
+      ...{ id: 'p', owner: '0xann', asset: 'USDC', coin: 'USDC', fee: '0', is: 'going', to: null, into: null, by: null, door: null },
+      ...{ takes: 10, network: 'Test', way: null, gas: null, code: false, approval: null, at: began, sentAt: began, confirmedAt: null },
+      ...{ endedAt: null, nonce: null, count: null, tx: null, why: null, back: false, doubt: false },
+    };
+    const QUIET: Says = {
+      'next-money-partner-holds:': () => readNow({ held: false }),
+      'next-money-spent:': () => readNow({ rows: [], more: false }),
+    };
+    const box = new Map<string, string>();
+    /** Opens the page with what stood there before, and looks at the month and the total. */
+    async function opened(before: Says) {
+      box.clear();
+      vi.setSystemTime(began);
+      reload();
+      w.readings.clear();
+      w.askedAgain.length = 0;
+      account('0xann', 'ann', '1020.5');
+      history('0xann');
+      for (const [key, one] of Object.entries({ ...QUIET, ...before }))
+        w.answers.set(key.startsWith('next-money-') ? `${key}ann` : key.slice('next-'.length, -1), one(`:${began}`));
+      const deposit = { chainId: 84532, token: '0xdollar', asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
+      w.venueSays.set({ value: { venue: { id: 'v', displayName: 'Hyperliquid' }, chainId: 84532, deposit }, at: 2 });
+      w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
+      w.answers.set('months', ok({ opening: { at: from, value: '0', made: '0', prices: [] }, months: [] }));
+      const { statements } = (await openStatements()).moneyWith();
+      const { ownAccount } = await load('./index');
+      const put = (key: string, all: Says) => {
+        for (const [name, one] of w.readings) if (name.startsWith(key)) one.set(all[key]!(name));
+      };
+      const say = () => {
+        const [month, all] = [statements.read(), ownAccount.read()];
+        const { in: came, out, end, unlisted = '0', corrected = '0', rounding = '0' } = 'value' in month ? month.value[0]! : ({} as never);
+        return { came, out, end, unlisted, corrected, rounding, all: 'value' in all ? all.value.everything : all.is };
+      };
+      statements.read();
+      put('next-money-spending-past:', before);
+      return { put, say };
+    }
+    beforeEach(() => {
+      vi.stubGlobal('localStorage', {
+        get length() {
+          return box.size;
+        },
+        key: (i: number) => [...box.keys()][i] ?? null,
+        getItem: (key: string) => box.get(key) ?? null,
+        setItem: (key: string, text: string) => void box.set(key, text),
+        removeItem: (key: string) => void box.delete(key),
+      });
+      vi.useFakeTimers({ toFake: ['Date'], now: began });
+      return () => {
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+      };
+    });
+    const ordersOf = (all: readonly string[]): string[][] =>
+      all.length < 2 ? [[...all]] : all.flatMap((one) => ordersOf(all.filter((each) => each !== one)).map((rest) => [one, ...rest]));
+
+    const [OLD, NEW] = [passed('0xm1', 'in', '400', 100), passed('0xm2', 'in', '600', 200)];
+    const before: Says = {
+      'next-money-own-moves:': moves(paid('m1', '400', began - HOUR)),
+      'next-money-spaces:': spaces('600'),
+      'next-money-spending-past:': book('1000', '400'),
+      'next-passage:': passage(OLD),
+      'next-wallet:': lies('400'),
+      'next-money-pay-yourself:': till(),
+    };
+    const after: Says = {
+      'next-money-own-moves:': moves(paid('m2', '600', began), paid('m1', '400', began - HOUR)),
+      'next-money-spaces:': spaces('0'),
+      'next-money-spending-past:': book('1000', '1000'),
+      'next-passage:': passage(OLD, NEW),
+      'next-wallet:': lies('1000'),
+    };
+    const stranger = { ...passed('0xs', 'in', '600', 100), with: '0xstranger' };
+    // Catches: "Went out −$600.00" beside "Came in +$1,601.51" for some seconds while the rest was taken back from Spending (#23816).
+    it.each([
+      ['the rest comes back', before, after, { kind: 'payout', key: 'm2', amount: '600' }, {}],
+      [
+        'the bank is still sending it',
+        before,
+        { ...after, 'next-money-own-moves:': moves(paid('m2', '600', began, 'opening'), paid('m1', '400', began - HOUR)) },
+        { kind: 'payout', key: 'm2', amount: '600' },
+        after,
+      ],
+      [
+        'all of it comes back at once, the first time ever',
+        {
+          ...before,
+          'next-money-own-moves:': moves(),
+          'next-money-spaces:': spaces('1000'),
+          'next-money-spending-past:': book('1000', '0'),
+          'next-passage:': passage(),
+          'next-wallet:': lies('0'),
+        },
+        { ...after, 'next-money-own-moves:': moves(paid('m2', '1000', began)), 'next-passage:': passage({ ...NEW, amount: '1000' }) },
+        { kind: 'payout', key: 'm2', amount: '1000' },
+        {},
+      ],
+      [
+        'it goes into Spending',
+        {
+          ...before,
+          'next-money-own-moves:': moves(),
+          'next-money-spaces:': spaces('400'),
+          'next-money-spending-past:': book('400', '0'),
+          'next-passage:': passage(stranger),
+          'next-wallet:': lies('600'),
+        },
+        {
+          'next-money-spaces:': spaces('1000'),
+          'next-money-spending-past:': book('1000', '0'),
+          'next-passage:': passage(stranger, passed('0xf', 'out', '600', 200)),
+          'next-wallet:': lies('0'),
+          'next-money-pay-yourself:': till({ key: 'c', txHash: '0xf', amount: '600', status: 'available' }),
+        },
+        {
+          kind: 'fill',
+          key: 'k',
+          amount: '600',
+          into: TILL,
+          tx: '0xf',
+          door: { chainId: 84532, token: '0xdollar', decimals: 6, address: TILL },
+        },
+        {},
+      ],
+    ] as const)('never tells it as money in or out, in whatever order the answers come: %s', async (_, had, has, mine, then) => {
+      const right = { came: '2000', out: '0', corrected: '0', rounding: '0' };
+      const bad: string[] = [];
+      for (const order of ordersOf(Object.keys(has))) {
+        const page = await opened(had);
+        const look = (when: string) => {
+          const { end, unlisted, all, ...now } = page.say();
+          // on its way into Spending the total itself can have it twice for a moment, and the month ends on that
+          const isWhole = mine.kind === 'fill' ? end === all : [end, all, unlisted].join() === '2020.5,2020.5,0';
+          if (!isWhole || JSON.stringify(now) !== JSON.stringify(right))
+            bad.push(`${order.join()} ${when} ${JSON.stringify({ ...now, end, unlisted, all })}`);
+        };
+        look('opened');
+        const { books } = await load('../moves/sending/own');
+        books('0xann').put({ ...sent, signed: mine.amount, ...mine } as never);
+        look('sent');
+        for (const [i, key] of order.entries()) {
+          vi.setSystemTime(began + 2_000 * (i + 1));
+          page.put(key, has);
+          look(key);
+        }
+        for (const seconds of [12, 20, 35]) {
+          vi.setSystemTime(began + 1_000 * seconds);
+          for (const key of order) page.put(key, { ...has, ...then });
+          look(`${seconds}`);
+        }
+      }
+      expect(bad).toEqual([]);
+    });
+    // Catches: a card payment that the month never tells, or only minutes later, because it could have been a move of their own.
+    it('tells what a shop took as gone out once the bank was asked again, and until then ends on what they have', async () => {
+      const page = await opened(before);
+      const paidOut = { ...before, 'next-money-spaces:': spaces('595'), 'next-money-spending-past:': book('1000', '405') };
+      expect(page.say()).toMatchObject({ came: '2000', out: '0', end: '2020.5', unlisted: '0' });
+      vi.setSystemTime(began + 2_000);
+      page.put('next-money-spending-past:', paidOut);
+      expect(page.say()).toMatchObject({ came: '2000', out: '0', end: '2020.5', unlisted: '0' });
+      await Promise.resolve();
+      const again = ['next-money-own-moves:ann', 'next-money-spaces:ann', expect.stringMatching(/^next-money-spending-past:[\d ]+:ann$/)];
+      expect(w.askedAgain).toEqual(expect.arrayContaining(again));
+      vi.setSystemTime(began + 2_300);
+      page.put('next-money-spaces:', paidOut);
+      expect(page.say()).toMatchObject({ came: '2000', out: '0', end: '2015.5', unlisted: '-5' });
+      vi.setSystemTime(began + 2_600);
+      for (const key of ['next-money-own-moves:', 'next-money-spaces:', 'next-money-spending-past:']) page.put(key, paidOut);
+      expect(page.say()).toMatchObject({ came: '2000', out: '-5', end: '2015.5', unlisted: '0' });
+    });
+  });
   // Catches: $0.89 of interest told as a correction of the time before the account began (#22226), and a month that waits for good for savings.
   it('tells the interest that came back from savings as what savings made, and never as a correction', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-24T12:00:00Z') });

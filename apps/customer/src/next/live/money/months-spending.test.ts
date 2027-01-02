@@ -1,10 +1,10 @@
 import { BANK_PARTNER_PAST } from '@intafaced/contracts/bank-partner-past-procedures';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { dec, str, sumOf, ZERO } from '../../../data/decimal';
 import type { Holding } from '../../plug';
 import type { Statement } from '../../plug/money';
 import type { Moved } from './moved';
-import { withoutThat, withSpendingOf, WITHOUT_SPENDING } from './months-spending';
+import { createStrange, withoutThat, withSpendingOf, WITHOUT_SPENDING } from './months-spending';
 
 const partial = <T extends object>(one: Partial<T>): T => one as T;
 const [DEC, JAN, FEB] = [Date.UTC(2026, 11, 1), Date.UTC(2027, 0, 1), Date.UTC(2027, 1, 1)];
@@ -154,5 +154,52 @@ describe('Spending in a month', () => {
     expect(withSpendingOf({ ...all, said: inside('EUR', [JAN, '0', '0'], [FEB, '5', '0']) })).toBe(all.months);
     expect(withSpendingOf({ ...all, said: said([JAN, '0', '0']) })).toBe(all.months);
     expect(withSpendingOf({ ...all, said: said([JAN, '0', '0'], [FEB, '5', '0']), holdings: lies('5', 'EUR') })).toBe(all.months);
+  });
+});
+
+describe('a sum in Spending that nothing explains yet', () => {
+  afterEach(() => void vi.useRealTimers());
+  const begins = () => {
+    vi.useFakeTimers({ now: 1_000_000 });
+    const ask = vi.fn();
+    const now = createStrange(ask);
+    /** `read`: when the bank and the other lists were read, in seconds from the beginning. */
+    const look = (came: string, gone: string, [bank, lists]: readonly [number, number], more: { waits?: boolean; whose?: string } = {}) => {
+      const value = [month({ in: came, out: `-${gone}` })];
+      const [bankAt, listsAt] = [1_000_000 + bank * 1_000, 1_000_000 + lists * 1_000];
+      const stands = now({ whose: 'ann 2027-01', waits: false, ...more, value, came: dec(came)!, gone: dec(gone)!, bankAt, listsAt });
+      return stands ? `still ${stands[0]!.in} ${stands[0]!.out}` : 'right';
+    };
+    const at = (seconds: number) => void vi.setSystemTime(1_000_000 + seconds * 1_000);
+    return { ask, look, at };
+  };
+
+  // Catches: money from the person's own trading account told as "Came in", because the exchange's list was given out again from before.
+  it('believes what came in only once the other places were read too, and what went out once the bank was', () => {
+    const { ask, look, at } = begins();
+    expect(look('1000', '0', [0, 0])).toBe('right');
+    at(1);
+    expect(look('1000', '5', [1, 0])).toBe('still 1000 -0');
+    expect(ask).toHaveBeenCalledTimes(1);
+    at(2);
+    expect(look('1000', '5', [2, 0])).toBe('right');
+    expect(look('1600', '5', [2, 0])).toBe('still 1000 -5');
+    at(10);
+    expect(look('1600', '5', [10, 10])).toBe('still 1000 -5');
+    at(18);
+    expect(look('1600', '5', [17, 17])).toBe('right');
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+
+  // Catches: a month that stands still for good because one list doesn't answer, and the month of one person shown to the next.
+  it('waits a minute at most, and never with what another person had', () => {
+    const { look, at } = begins();
+    look('1000', '0', [0, 0]);
+    at(1);
+    expect(look('1000', '5', [1, 0])).toBe('still 1000 -0');
+    expect(look('70', '7', [1, 0], { whose: 'ben 2027-01' })).toBe('right');
+    expect(look('70', '9', [1, 0], { whose: 'ben 2027-01' })).toBe('still 70 -7');
+    at(62);
+    expect(look('70', '9', [1, 0], { whose: 'ben 2027-01' })).toBe('right');
   });
 });

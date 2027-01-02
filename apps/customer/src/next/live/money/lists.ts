@@ -379,6 +379,20 @@ export function outOfSpending(get: Get): Answer<readonly Way[]> {
   });
   return { ...own, value };
 }
+/**
+ * What can explain that Spending holds more or less than before: when the bank's answers were read, and the lists of the other places, of each the one that
+ * was read longest ago. `sends`: it is just sending something to a wallet of theirs. Its book has that as gone, and its list doesn't say yet that it went.
+ */
+export function spendingExplained(get: Get): { readonly bankAt: Time; readonly listsAt: Time; readonly sends: boolean } {
+  const [own, lies] = [ownMoves(get), spendingKept(get)];
+  const oldest = (all: readonly (Answer<unknown> | null)[]): Time => Math.min(...all.map((one) => (one && has(one) ? one.at : -Infinity)));
+  const isNew = (one: { readonly createdAt: string }) => Date.now() - Date.parse(one.createdAt) < UNREAD_MS;
+  return {
+    bankAt: oldest([own, lies]),
+    listsAt: oldest([account.withdrawals(get), ...passages(get).map(({ now }) => now)]),
+    sends: has(own) && own.value.some((one) => one.status !== 'sent' && isNew(one)),
+  };
+}
 /** Asks Spending now what lies there and what it paid out, and not at its next turn. */
 export const askSpending = (): void => {
   const user = userId.read();

@@ -2036,13 +2036,14 @@ live/money/index.ts
   seenNow() → one ×4
   seenOf() or#0 → behind | ideas | savings
 live/money/lists.ts
-  .amount → fee | decimals ×2 | amount ×2 | token.decimals | row.amount
+  .amount → fee | amount ×2 | row.amount
   .by → from
   .costs → costs
   .credits → value
   .fresh → value ×2
   .note → value
   .ordered → value
+  .sends → value
   .unread → value
   .with → from ×2 | to ×2
   = → min#0:at | min#1:at
@@ -2103,6 +2104,7 @@ live/money/months-shared.ts
   =at → to
   =pinsOf → made
 live/money/months-spending.ts
+  .came → add#0:net | add#1:gone
   .fees → sub#0:fees | sub#1:fees | fees
   .in → add#0:net | add#1:gone
   .moved → moved
@@ -2128,7 +2130,9 @@ live/money/months-spending.ts
   =seen → add#0:moves | add#1:fee
   =there → amount
   =wentOut → add#0:wentOut | add#1:seen
+  createStrange() → value ×2
   inSpendingNow() dec#0 → value
+  strangeIn() get#0 → from
 live/money/months-unseen.ts
   .each → value | many
   .price → price | each
@@ -2547,6 +2551,7 @@ live/money/stands.ts
 live/money/statements.ts
   .apart → apart
   .at → min#0:at
+  .bankAt → min#0:bankAt | min#1:at
   .corrected → corrected
   .fees → fees
   .flying → value.worth | value
@@ -2554,7 +2559,7 @@ live/money/statements.ts
   .funding → funding
   .holdings → value
   .in → add#0:in | add#1:brought
-  .months → value ×2
+  .months → value
   .moved → value.moved ×2 | value ×2
   .opening → value
   .out → out
@@ -2566,6 +2571,7 @@ live/money/statements.ts
   .to → max#0:to
   .trading → trading
   .unlisted → unlisted
+  .value → add#1:lies
   .why → value ×3
   = → min#0:at | min#1:at
   =apart → add#0:apart | add#1:goes
@@ -2580,7 +2586,7 @@ live/money/statements.ts
   =left → sub#1:end
   =lies → value ×2 | worth
   =months → apart | rounding | unlisted
-  =ofOne → value
+  =ofOne → value ×2 | had
   =paper → value ×2
   =rounding → add#0:rounding | add#1:left
   =unlisted → sub#0:end | add#0:unlisted | add#1:left
@@ -16755,7 +16761,7 @@ live/money/have.ts → 32 | 40
 live/money/ideas-moves.ts → 1 | 0
 live/money/ideas.ts → 13 | 6
 live/money/index.ts → 90 | 16
-live/money/lists.ts → 50 | 15
+live/money/lists.ts → 52 | 15
 live/money/loan-sold.ts → 1 | 0
 live/money/months-kept.ts → 1 | 4
 live/money/months-savings.ts → 4 | 2

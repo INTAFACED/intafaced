@@ -10,9 +10,10 @@ import { centsNear } from '../../base/cents.ts';
 import type { Holding, Time } from '../../plug';
 import type { Statement } from '../../plug/money';
 import { perKey, type Answer, type Get } from '../store';
-import { api } from '../services';
+import { api, userId } from '../services';
 import type { Leg, Moved } from './moved';
 import { isDollar } from './past';
+import { reloadVenueReads } from '../../../features/trade/venue/shared-read';
 import { mine } from './reads';
 import { WITHOUT_SPENDING } from './months-shared';
 
@@ -71,6 +72,8 @@ const endOf = (one: Statement): Time => {
 /** The months that are asked about, newest first, and at which moments. */
 const momentsOf = (months: readonly Statement[]): readonly Time[] =>
   [...new Set(months.flatMap((one) => [one.from, endOf(one)]))].sort((a, b) => b - a).slice(0, MOST);
+/** Asks the bank for its past now, and not at its next turn. */
+export const askSpendingThen = (at: readonly Time[]): void => reloadVenueReads(`next-money-spending-past:${at.join(' ')}:${userId.read()}`);
 export function spendingThen(get: Get, months: readonly Statement[]): { readonly now: Answer<Said>; readonly at: readonly Time[] } {
   const at = momentsOf(months);
   return { now: asked(at.join(' '))(get), at };
@@ -108,8 +111,24 @@ function ownIn(moved: readonly Moved[], from: Time, to: Time): Moves {
   return { into, out, cameIn, wentOut, apart, fees };
 }
 
-const LINES = ['in', 'out', 'apart', 'trading', 'coins', 'savings', 'funding', 'fees', 'rounding', 'corrected', 'unlisted'] as const;
 const more = (sum: Scaled): Scaled => (sum > ZERO ? sum : ZERO);
+interface Ends {
+  readonly a: Until;
+  readonly b: Until;
+  readonly moved: readonly Moved[];
+  readonly now: Scaled;
+}
+/** What lay in Spending at both ends of a month, and what the person's own moves don't explain of it: that went to somebody else, or came from there. */
+function spentIn(one: Statement, { a, b, moved, now }: Ends) {
+  const lay = (at: Until): Scaled => centsNear(sub(at.came, at.left));
+  const [start, end] = [lay(a), one.running ? centsNear(now) : lay(b)];
+  const own = ownIn(moved, one.from, one.running ? Infinity : one.to);
+  const net = sub(sub(end, start), centsNear(sub(own.into, own.out)));
+  const paid = centsNear(more(sub(sub(b.left, a.left), own.out)));
+  return { start, end, own, net, gone: paid > -net ? paid : -net };
+}
+
+const LINES = ['in', 'out', 'apart', 'trading', 'coins', 'savings', 'funding', 'fees', 'rounding', 'corrected', 'unlisted'] as const;
 /**
  * The same months with Spending in them. `now`: what lies there now, with what is on its way there, as "Everything you have" counts it.
  * What moved between the person's own places is gone from both sums, and what Spending paid or was paid from outside is in them.
@@ -122,13 +141,7 @@ export function withSpending(
   const all = months.map((one) => {
     const [a, b] = [past.get(one.from), past.get(endOf(one))];
     if (!a || !b) return one;
-    const lay = (at: Until): Scaled => centsNear(sub(at.came, at.left));
-    const [start, end] = [lay(a), one.running ? centsNear(now) : lay(b)];
-    const own = ownIn(moved, one.from, one.running ? Infinity : one.to);
-    // what the person's own moves don't explain went to somebody else, or came from there
-    const net = sub(sub(end, start), centsNear(sub(own.into, own.out)));
-    const paid = centsNear(more(sub(sub(b.left, a.left), own.out)));
-    const gone = paid > -net ? paid : -net;
+    const { start, end, own, net, gone } = spentIn(one, { a, b, moved, now });
     const sums = {
       in: add(sub(dec(one.in)!, centsNear(own.cameIn)), add(net, gone)),
       out: sub(sub(dec(one.out)!, centsNear(own.wentOut)), gone),
@@ -171,4 +184,70 @@ export function withSpendingOf(all: {
 }): readonly Statement[] {
   const [past, now] = [pastOf(all.said, all.at), inSpendingNow(all.holdings)];
   return past === null || now === null ? all.months : withSpending(all.months, { past, moved: all.moved, now });
+}
+
+/** What came into Spending from outside in the month that runs, and what went out of it to somebody else. */
+export interface Strange {
+  readonly came: Scaled;
+  readonly gone: Scaled;
+}
+/** `lies`: what lies there now. Null: no month runs, or the past of Spending isn't known in dollars. */
+export function strangeIn({
+  months,
+  said,
+  at,
+  moved,
+  holdings,
+}: Parameters<typeof withSpendingOf>[0]): (Strange & { readonly lies: Scaled }) | null {
+  const [one, past, now] = [months[0], pastOf(said, at), inSpendingNow(holdings)];
+  const [a, b] = one?.running && past ? [past.get(one.from), past.get(endOf(one))] : [];
+  if (!one || !a || !b || now === null) return null;
+  const { end, net, gone } = spentIn(one, { a, b, moved, now });
+  return { came: add(net, gone), gone, lies: end };
+}
+
+/** Our service gives a list of the exchange out again for so long, and says of it that it is new (`READ_FRESH_MS.heavy`). */
+const GIVEN_AGAIN_MS = 15_000;
+/** Every list was read again more than once by then. What they still don't agree on, nobody waits for any more. */
+const MOST_MS = 60_000;
+interface Look extends Strange {
+  /** The person, the account and the month that runs. */
+  readonly whose: string;
+  readonly value: readonly Statement[];
+  /** The months of the other places are of the moment before, or the bank is just sending something to a wallet of theirs. */
+  readonly waits: boolean;
+  /** When the bank's answers were read, and the lists of the other places: of each the one that was read longest ago. */
+  readonly bankAt: Time;
+  readonly listsAt: Time;
+}
+/**
+ * What lies in Spending, its book, the list of the person's own moves and the wallet are read at different moments. So for some seconds $600 on its way from
+ * Spending to the wallet is gone from one and explained by none: "Went out −$600.00" (#23816). Such a sum counts only once everything that could explain it
+ * was read after it was first seen, and until then the months of the moment before stand. Remembers for one person at a time, and believes the first look.
+ *
+ * Null: what was given is right. `ask`: reads the bank again at once, so that a real payment waits for a second and not for the next turn.
+ */
+export function createStrange(ask: () => void): (look: Look) => readonly Statement[] | null {
+  let last: Pick<Look, 'whose' | 'value' | keyof Strange> | null = null;
+  let seen: (Strange & { readonly since: Time }) | null = null;
+  let from: Time | null = null;
+  return (look) => {
+    const { whose, came, gone, waits, bankAt, listsAt } = look;
+    if (last?.whose !== whose) [last, seen, from] = [null, null, null];
+    const isSame = (one: Strange | null): boolean => one !== null && one.came === came && one.gone === gone;
+    const believe = () => {
+      [last, seen, from] = [look, null, null];
+      return null;
+    };
+    if (last === null) return waits ? null : believe();
+    if (waits) return last.value;
+    if (isSame(last)) return believe();
+    from ??= Date.now();
+    if (!seen || !isSame(seen)) {
+      seen = { came, gone, since: Date.now() };
+      ask();
+    }
+    const isRead = bankAt > seen.since && (came <= last.came || listsAt >= seen.since + GIVEN_AGAIN_MS);
+    return isRead || Date.now() - from >= MOST_MS ? believe() : last.value;
+  };
 }
