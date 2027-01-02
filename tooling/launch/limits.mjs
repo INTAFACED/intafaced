@@ -176,6 +176,7 @@ export async function limits({ note, fail, ca, report }) {
       people: everyone.length,
       ways,
       oldest: Object.fromEntries(['balance', 'account', 'trades', 'orders'].map((figure) => [figure, oldest(figure)])),
+      empty: Math.max(...everyone.map(({ empty }) => empty)),
       old: everyone.reduce((n, one) => n + one.old, 0) / everyone.reduce((n, one) => n + one.looks, 0),
       most,
       refusedByLimit: Object.values(spent).reduce((n, { refused }) => n + refused, 0),
@@ -192,7 +193,7 @@ export async function limits({ note, fail, ca, report }) {
     table.push(row);
     const way = (what) => `${ways[what].all} ${what}s, ${ways[what].no} refused, ${ways[what].late} over a second`;
     note(
-      `${name}: ${['close', 'cancel', 'stop', 'order'].map(way).join('; ')}. Orders: half under ${ways.order.half} ms, 19 of 20 under ${ways.order.most} ms, the slowest ${ways.order.worst} ms. The oldest balance shown was ${seconds(row.oldest.balance)}, the account ${seconds(row.oldest.account)}, trades ${seconds(row.oldest.trades)}, orders ${seconds(row.oldest.orders)}; ${(row.old * 100).toFixed(0)}% of the time something was older than ten seconds. The exchange counted at most ${most} in a minute and turned away ${row.refusedByLimit} requests`,
+      `${name}: ${['close', 'cancel', 'stop', 'order'].map(way).join('; ')}. Orders: half under ${ways.order.half} ms, 19 of 20 under ${ways.order.most} ms, the slowest ${ways.order.worst} ms. The oldest balance shown was ${seconds(row.oldest.balance)}, the account ${seconds(row.oldest.account)}, trades ${seconds(row.oldest.trades)}, orders ${seconds(row.oldest.orders)}; ${(row.old * 100).toFixed(0)}% of the time something was older than ten seconds${row.empty > 0 ? `; somebody new had all of it only after ${seconds(row.empty)}` : ''}. The exchange counted at most ${most} in a minute and turned away ${row.refusedByLimit} requests`,
     );
     console.log(
       `  a minute: ${Object.entries(row.aMinute)
