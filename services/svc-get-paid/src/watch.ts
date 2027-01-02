@@ -92,7 +92,7 @@ export class Watch {
   async stop(): Promise<void> {
     this.going = false;
     await this.round;
-    await Promise.all([...this.others.values(), ...this.late]);
+    await Promise.all([...this.others.values(), ...this.late, this.following]);
   }
   private async run(): Promise<void> {
     const { app } = this;
@@ -126,14 +126,15 @@ export class Watch {
     app.promises?.round();
     this.beside('what became of the card payments could not be read', () => this.hearNoes());
     if (app.practice !== null) await this.keepTime();
-    const read = notBehind(app.head, await app.network.head());
+    const newest = notBehind(app.head, await app.network.head());
     const asked = Date.now();
-    if (app.practice === null && read.time > BigInt(Math.floor(asked / 1000) + 120)) throw new Error('the network clock is ahead');
+    if (app.practice === null && newest.time > BigInt(Math.floor(asked / 1000) + 120)) throw new Error('the network clock is ahead');
     // Receipts belong to their actual blocks. A deadline needs two readings,
     // including on startup. Keep the raw time so a later round can advance.
     const previous = this.previousTime;
-    const head = previous !== null && read.time > previous ? { ...read, time: previous } : read;
-    await this.lookAtPayments(read, previous === null ? null : head.time);
+    const time = previous !== null && newest.time > previous ? previous : newest.time;
+    const read = await this.lookAtPayments(newest, previous === null ? null : time);
+    const head = { ...read, time };
     this.beside('the founders’ day could not be read', () => app.gate.free(this.alone, read.final));
     this.previousTime = read.time;
     if (previous === null) return;
@@ -174,31 +175,31 @@ export class Watch {
   }
 
   /** `until`: the time that whatever nobody has used by now is written down with. Null: no second reading has confirmed one yet. */
-  private async lookAtPayments(head: Head, until: bigint | null): Promise<void> {
+  private async lookAtPayments(newest: Head, until: bigint | null): Promise<Head> {
     const { sql } = this.app;
     // `yes`: somebody has signed it or it was seen. The others are looked at too: whoever opened it has the words, and can send the payment without us.
     const openOnes = (yes: boolean, most: number) => sql<PaymentRow[]>`
       UPDATE payments SET looked_at = now() WHERE id IN (
-        SELECT id FROM payments WHERE outcome IS NULL AND how = 'wallet' AND hand_tx IS NULL AND NOT waits AND (valid_after < ${head.time} OR stop_signature IS NOT NULL OR seen IS NOT NULL)
+        SELECT id FROM payments WHERE outcome IS NULL AND how = 'wallet' AND hand_tx IS NULL AND NOT waits AND (valid_after < ${newest.time} OR stop_signature IS NOT NULL OR seen IS NOT NULL)
           AND (signature IS NOT NULL OR agreed OR seen IS NOT NULL OR undone_at IS NOT NULL) = ${yes}
         ORDER BY looked_at NULLS FIRST, id LIMIT ${most}) AND outcome IS NULL RETURNING *`;
     const open = [...(await openOnes(true, A_ROUND)), ...(await openOnes(false, EMPTY_A_ROUND))];
     // What nobody signed here is looked at once more, when its time is over: then it is written down as gone.
     const empty = await sql<PaymentRow[]>`
       UPDATE payments SET looked_at = now() WHERE id IN (
-        SELECT id FROM payments WHERE waits AND n = 1 AND outcome IS NULL AND (signature IS NOT NULL OR valid_before <= ${head.final.time})
+        SELECT id FROM payments WHERE waits AND n = 1 AND outcome IS NULL AND (signature IS NOT NULL OR valid_before <= ${newest.final.time})
         ORDER BY looked_at NULLS FIRST, id LIMIT ${EMPTY_A_ROUND}) AND outcome IS NULL RETURNING *`;
     // The months after it go only once its money has come. Without that each ends when its own time is over, stopped or not.
     const later = await sql<PaymentRow[]>`
       UPDATE payments SET looked_at = now() WHERE id IN (
-        SELECT id FROM payments WHERE waits AND n > 1 AND signature IS NOT NULL AND outcome IS NULL AND valid_before <= ${head.final.time}
+        SELECT id FROM payments WHERE waits AND n > 1 AND signature IS NOT NULL AND outcome IS NULL AND valid_before <= ${newest.final.time}
         ORDER BY looked_at NULLS FIRST, id LIMIT ${EMPTY_A_ROUND}) AND outcome IS NULL RETURNING *`;
     // What the seller took from their wallet has no number at the token: the transfer itself is looked for.
     const hands = await sql<PaymentRow[]>`
       UPDATE payments SET looked_at = now() WHERE id IN (
         SELECT id FROM payments WHERE outcome IS NULL AND hand_tx IS NOT NULL ORDER BY looked_at NULLS FIRST, id LIMIT ${EMPTY_A_ROUND}) AND outcome IS NULL RETURNING *`;
     const all = [...open, ...empty, ...later];
-    await this.prove([...all, ...hands], head);
+    const head = await this.prove([...all, ...hands], newest);
     const rows = [...hands, ...all].filter((p) => !this.asked.has(p.id));
     const byId = new Map(rows.map((p) => [p.id, p]));
     for (const id of this.quiet) if (!byId.has(id) && !this.asked.has(id)) this.quiet.delete(id);
@@ -210,6 +211,7 @@ export class Watch {
     const waits = sleep(WAITS_MS, undefined, { signal: isOver.signal }).catch(() => undefined);
     await Promise.race([this.ask(company, { network: this.together, head, until }), waits]);
     isOver.abort();
+    return head;
   }
   /** Being asked about right now. Nobody asks a second time meanwhile: of two answers the older one could come last. */
   private readonly asked = new Set<string>();
@@ -320,13 +322,33 @@ export class Watch {
       await fund(this.app, p.member_id, { at: await lies(this.app, from, head), came });
     if (!came && p.dead_at === null) await letGo(this.app, p.member_id);
   }
-  /** Back to the oldest block that one of these waits for. Each final block is held to the one before it, whether or not anybody waits. Otherwise the round ends here. */
-  private async prove(open: readonly PaymentRow[], { final }: Head): Promise<void> {
+  /** Being followed right now: one way at a time, however many rounds it takes. */
+  private following: Promise<unknown> | null = null;
+  /**
+   * Back to the oldest block that one of these waits for. Each final block is held to the one before it, whether or not anybody waits. Where they contradict
+   * each other the round ends here. Where the node only keeps silent about one of them, the round goes on with the last final block that is proven: what came
+   * is seen, and nothing new is said to be there for good.
+   */
+  private async prove(open: readonly PaymentRow[], head: Head): Promise<Head> {
+    const { final } = head;
     const waits = open.flatMap((p) => (p.seen_block !== null && p.seen_block <= final.number ? [p.seen_block] : []));
-    await this.line.follow(
-      final,
-      waits.reduce((a, b) => (b < a ? b : a), final.number),
-    );
+    this.following ??= this.line
+      .follow(
+        final,
+        waits.reduce((a, b) => (b < a ? b : a), final.number),
+      )
+      .then(
+        () => null,
+        (err: unknown) => err,
+      )
+      .finally(() => (this.following = null));
+    const isOver = new AbortController();
+    const wrong = await Promise.race([this.following, sleep(WAITS_MS, null, { signal: isOver.signal }).catch(() => null)]);
+    isOver.abort();
+    if (wrong !== null && !saidNothing(wrong)) throw wrong;
+    if (this.line.at(final.number) === final.hash) return head;
+    if (this.app.head === null) throw new Error('no final block could be read yet');
+    return { ...head, final: this.app.head.final };
   }
   /** Seen the same way in an earlier round too, in a block that nothing can take back. */
   private forGood(was: { readonly seen_block_hash: Hex | null }, { block, blockHash }: Trace): boolean {
