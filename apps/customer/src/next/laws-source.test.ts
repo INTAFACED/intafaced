@@ -12898,7 +12898,7 @@ ui/phone/room-money.tsx
   onChange=<input → target.value ×4 | target ×4
   onClick=<button → safeMoney ×2
   repeat(#,minmax(0,1fr)) → max·4 | max#1:min·4 | min#1:length
-  sub=<Line → from
+  sub=<Line → says | from
   to=<Line → to
   …to pay by name → part
 ui/phone/scrub.tsx
